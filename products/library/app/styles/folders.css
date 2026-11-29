@@ -1,0 +1,14 @@
+/* The folders pass: what goes into a space or a folder (AddPages), and a folder's page (FolderView).
+   Chassis variables only; the controls are ui.css's. */
+
+/* ---------- a new page, a new folder, an upload ---------- */
+.lib-add-pages { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--fx-space-2); }
+/* A desk shows the upload, the folder and the artifact as buttons; a phone has them in one menu (AddPages). */
+@media (min-width: 640px) { .lib-add-more { display: inline-flex; align-items: center; gap: var(--fx-space-2); } }
+@media (max-width: 639px) {
+  /* On a phone the folder and the upload show their icons alone (each named by its label), so the row stays one line. */
+  .lib-wide-label { display: none; }
+  .lib-add-pages > .fx-btn:has(> .lib-wide-label) { width: var(--fx-control-h); padding: 0; }
+  .lib-add-pages > .fx-btn-sm:has(> .lib-wide-label) { width: var(--fx-control-h-sm); }
+}
+

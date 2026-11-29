@@ -1,0 +1,56 @@
+/* Version comparison. The marks are typographic, never a hue: added text is
+   ink, underlined, on the neutral mark ground; removed text is muted and
+   struck through. Green and red are statuses and the accent is the selection
+   (canon 6), and a change between two versions is neither. A sign in the
+   margin and words for a screen reader carry the same meaning again. */
+@layer components {
+  .fx-diff { container: version-diff / inline-size; inline-size: 100%; min-inline-size: 0; box-sizing: border-box; display: grid; gap: 12px; color: var(--fx-ink); font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-diff-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+  .fx-diff-summary, .fx-diff-legend, .fx-diff-empty { margin: 0; color: var(--fx-muted); font-size: 13px; line-height: 1.4; }
+  .fx-diff-legend { display: inline-flex; gap: 12px; }
+
+  .fx-diff-ins { color: var(--fx-ink); background: var(--fx-grey-soft, var(--fx-surface-2)); text-decoration: underline 2px var(--fx-ink); text-decoration-skip-ink: none; text-underline-offset: 3px; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .fx-diff-del { color: var(--fx-muted); text-decoration: line-through 1.5px var(--fx-muted); }
+  /* A replacement reads as two words, not one run together. */
+  .fx-diff-del + .fx-diff-ins { margin-inline-start: 3px; }
+  /* Words for a screen reader that stay out of a copied selection. */
+  .fx-diff-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; user-select: none; }
+
+  .fx-diff-inline { display: grid; gap: 4px; }
+  .fx-diff-block { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; padding: 6px 12px 6px 4px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-diff-sign { color: var(--fx-muted); font: 500 15px/1.6 var(--fx-instrument-mono, "Fragment Mono", monospace); text-align: center; user-select: none; }
+  .fx-diff-text { min-width: 0; margin: 0; overflow-wrap: break-word; white-space: pre-wrap; }
+  .fx-diff-block[data-kind="equal"] .fx-diff-text { color: var(--fx-ink-2, var(--fx-ink)); }
+  /* A whole new paragraph keeps its underline but not the ground: the sign already says it is new. */
+  .fx-diff-block[data-kind="insert"] .fx-diff-ins { background: none; }
+
+  .fx-diff-split { display: grid; gap: 4px; }
+  .fx-diff-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 16px; }
+  .fx-diff-columns { position: sticky; top: 0; z-index: 1; padding-block: 6px; border-bottom: 1px solid var(--fx-line); background: var(--fx-surface); color: var(--fx-muted); font-size: 13px; font-weight: 600; line-height: 1.4; }
+  .fx-diff-cell { min-width: 0; padding: 6px 12px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-diff-columns .fx-diff-cell { padding-block: 0; }
+  .fx-diff-cell[data-empty] { border: 1px dashed var(--fx-line); }
+  .fx-diff-row[data-kind="insert"] .fx-diff-ins, .fx-diff-row[data-kind="delete"] .fx-diff-del { background: none; }
+  .fx-diff-cell-side { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .fx-diff-fold { display: grid; gap: 4px; }
+  .fx-diff-fold > summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 32px; padding: 4px 10px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-pill); background: var(--fx-surface); color: var(--fx-muted); font-size: 13px; font-weight: 500; cursor: pointer; list-style: none; transition: background-color var(--fx-motion) var(--fx-ease); }
+  .fx-diff-fold > summary::-webkit-details-marker { display: none; }
+  .fx-diff-fold > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); }
+  .fx-diff-fold[open] > summary::before { transform: rotate(45deg); }
+  .fx-diff-fold > summary:hover { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  .fx-diff-fold > summary:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); }
+  .fx-diff-fold > summary:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+
+  /* Side by side needs room: below 640px each change stacks, earlier above later, each named. */
+  @container version-diff (max-width: 640px) {
+    .fx-diff-row { grid-template-columns: minmax(0, 1fr); }
+    .fx-diff-columns { display: none; }
+    .fx-diff-row[data-kind="equal"] .fx-diff-cell[data-side="before"], .fx-diff-cell[data-empty] { display: none; }
+    .fx-diff-cell-side { position: static; display: block; width: auto; height: auto; margin: 0 0 2px; overflow: visible; clip-path: none; color: var(--fx-muted); font-size: 12px; font-weight: 600; }
+    .fx-diff-row[data-kind="equal"] .fx-diff-cell-side { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-diff-fold > summary { transition: none; animation: none; }
+  }
+}

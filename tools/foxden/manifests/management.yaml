@@ -1,0 +1,487 @@
+# Admin / Codefox Auth (product id: management) — foxden's Phase 2 manifest.
+#
+# Sources of truth: products/admin/apps/auth/docker-compose.deploy.yml (the
+# stack run from /opt/codefox-auth), products/admin/apps/auth/.env.example
+# (the env contract), products/admin/apps/auth/deploy/backup.sh (the fleet
+# backup design + the 01:30 stagger slot), and the health route at
+# src/app/api/health/route.ts ({ok, version} where version = GIT_SHA).
+
+id: management
+name: Admin
+installDir: /opt/codefox-auth
+# The app lives at apps/auth inside the product — compose file, env contract
+# and deploy scripts are all under this path, so init fetches from here (a
+# `products/admin` root would leave every relative path below pointing at
+# nothing). The image itself is built from the REPO root (it needs
+# packages/shared) and pulled prebuilt — init never builds it.
+productPath: products/admin/apps/auth
+envExample: products/admin/apps/auth/.env.example
+
+stack:
+  # CONSTANT — the deploy has always run from /opt/codefox-auth so the compose
+  # project name (and the codefox-auth_pgdata volume) stay stable. Pinning it
+  # here keeps that true regardless of installDir.
+  name: codefox-auth
+  nameSource: manifest
+  composeFiles:
+    # The deploy compose IS the production compose — no build sections, pulls
+    # ghcr.io/codefox-technologies/foxden-suite/codefox-auth. It already sets
+    # HOSTNAME=0.0.0.0 on the app service (Next standalone binds to
+    # process.env.HOSTNAME; without it the container healthcheck fails
+    # forever while traffic still flows) — verified present, so no
+    # docker-compose.foxden.yml overlay is needed.
+    - docker-compose.deploy.yml
+  # The updater sidecar (packages/updater) — what `foxden update` drives.
+  profiles:
+    - updater
+  overlays: []
+
+sizing:
+  # One Next app + one Postgres, no workers: the lightest stack in the fleet.
+  # Its `files` volume holds the gateway's files only standalone (on a linked
+  # box they are Library's), at most 1 GB per organisation for seven days.
+  # One tier; there is nothing to scale up to.
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 4
+      diskGb: 20
+  headroomGb: 1.0
+
+# Loopback-only (127.0.0.1:3020) behind the shared ingress — the product
+# itself binds no host ports; the ingress stack owns 80/443.
+ports: []
+
+ingress:
+  mode: shared
+  subdomain: admin
+  upstreamPort: 3020
+
+health:
+  # The route is deliberately minimal ({ok, version}) — it is unauthenticated.
+  # `version` is the GIT_SHA build-arg stamped into the image; null on an
+  # unstamped build.
+  url: http://127.0.0.1:3020/api/health
+  versionField: version
+
+images:
+  registryEnv: ADMIN_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  repos:
+    # One image for both the app and the migrate one-shot.
+    - codefox-auth
+    # The suite's updater sidecar, published at the same commit.
+    - codefox-updater
+    # The control service: foxden's own commands for Admin's console, published at the same commit.
+    - codefox-control
+
+backup:
+  # The identity crown jewel — deploy/backup.sh is the fleet-standard
+  # dump -> gpg -> rclone flow; restore-verify.sh proves restores.
+  script: deploy/backup.sh
+  # Admin's real slot: 01:30, staggered off Fennec 01:15, Pulse 01:20,
+  # Corsac 01:25 (and ahead of Arctic's 01:35) so no two dumps overlap on a
+  # shared box. Matches the cron line backup.sh itself documents.
+  cron: "30 1 * * *"
+  # backup.sh names artifacts codefox_auth-<stamp>.dump[.gpg] — NOT
+  # `management-`, the code's manifest.id default. Without this,
+  # `foxden backup` never sees a single artifact the script actually wrote.
+  artifactPrefix: codefox_auth-
+
+# `foxden restore` — eject onto a different box (R14; no v2 PRD exists —
+# see src/manifest/schema.ts §"Sovereignty matrix"). Admin
+# is the identity crown jewel: rotating APP_SECRET orphans the Ed25519
+# keyring, so it MUST carry across (the archive holds the wrapped keys and
+# the passphrase that opens them). This is the one product where regenerating
+# the app secret is not an option — the block below reflects that.
+restore:
+  script: deploy/restore.sh
+  # Deliberately empty: the identity keyring is wrapped with APP_SECRET, and
+  # a fresh APP_SECRET on the new host would render every FEED_SECRET_* on
+  # every consuming product's box unable to verify anything Admin signed.
+  # A full re-key is a separate operation (not R14) — for eject, everything
+  # must survive verbatim.
+  # Preserve the app and sidecar pairing across a database restore.
+  regenerateSecrets: []
+  providerHandoff:
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+    - name: "Google sign-in redirect URI"
+      note: "if GOOGLE_CLIENT_ID is set, add https://admin.<new-domain>/api/auth/google/callback and /api/directory/google/callback in the Google Cloud console."
+    - name: "Microsoft Entra redirect URI"
+      note: "if ENTRA_CLIENT_ID is set, add https://admin.<new-domain>/api/auth/entra/callback and /api/directory/entra/callback to the app registration's redirect URIs (and remove the old host's)."
+    - name: "Resend for email-link sign-in"
+      key: RESEND_API_KEY
+      note: "the lockout-proof second door; re-verify the sender domain on the new host before pointing DNS."
+    - name: "Anthropic API key"
+      key: ANTHROPIC_API_KEY
+      note: "the estate's one LLM-gateway key; leave verbatim unless you are also rotating it."
+    - name: "Sibling FEED_SECRET_* mirrors"
+      note: "each product's own .env carries the matching CODEFOX_AUTH_FEED_SECRET; those keep working from the archive. Verify none was rotated between backup and restore."
+
+# The suite's updater sidecar (packages/updater; the `updater` service in
+# docker-compose.deploy.yml). No urlEnv: the app reaches the sidecar at UPDATER_URL (compose) for Settings > Updates (/updates).
+updater:
+  container: updater
+  secretEnv: UPDATER_SECRET
+  appId: admin-updater
+
+migrate:
+  service: migrate
+
+# The first owner's way in. Admin has no password, so on a box with no Google
+# client, no Entra app and no mail key this link is how the owner signs in the
+# first time: the hand-over prints it first, and `foxden console link` prints
+# it again. Admin's /welcome page takes the token (/setup is taken there: it
+# leads to Products); once the owner has signed in it opens nothing.
+setupLink:
+  tokenKey: ADMIN_SETUP_TOKEN
+  path: /welcome?token=
+
+# Outbound email (R12 — deliverability). Email-link sign-in is the
+# lockout-proof second door: `resend` when RESEND_API_KEY + RESEND_FROM_EMAIL
+# are both set, otherwise off. Both are unmanaged (operator-set). Doctor reads
+# RESEND_FROM_EMAIL when present to know the sending domain; when it is empty
+# the check falls back to the wizard's --domain. No webhook path declared —
+# the auth app does not consume Resend delivery events today, so the
+# webhook-registration check stays off for this product.
+email:
+  used: true
+  sendingDomainEnv: RESEND_FROM_EMAIL
+  resendApiKeyEnv: RESEND_API_KEY
+  fromEnv: RESEND_FROM_EMAIL
+  dkimSelectors:
+    - resend
+
+# NOTE on registry credentials: the UPDATER_REGISTRY_* rows below (answerKeys
+# registryUsername / registryToken). The updater sidecar pulls with its own
+# docker client, so the pair has to be in .env; init's host-side `docker
+# login` reads the same answers.
+
+# The env contract (products/admin/apps/auth/.env.example, verified
+# `grep -c '^[A-Za-z_][A-Za-z0-9_]*='` = 52 on 2026-09-29). Every KEY= line appears below, either as a
+# managed row or in `unmanaged` — the drift test fails the build otherwise.
+env:
+  # --- generated. APP_SECRET derives every per-purpose key AND wraps the
+  # Ed25519 signing keys at rest — rotating it orphans the keyring, so it is
+  # generated once at init and never rewritten. POSTGRES_PASSWORD is read by
+  # the compose file, not the app. The seven FEED_SECRETs are one-per-app by
+  # design (a shared secret would let one product read another's feed); each
+  # is mirrored as CODEFOX_AUTH_FEED_SECRET on that product's own stack.
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  # The runtime login admin_app's, which the console connects as (compose
+  # builds its DATABASE_URL); `migrate` makes it and sets this password on every
+  # run. Random, never derived from CODEFOX_BOX_KEY.
+  - key: ADMIN_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_RECALL
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_FENNEC
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_CORSAC
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_PULSE
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_PAMPAS
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_COMMUNICATIONS
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_CAPE
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: FEED_SECRET_LIBRARY
+    kind: generated
+    gen: hex32
+    secret: true
+  # The setup link's token (`setupLink` above): 64 hex characters, made once at
+  # init and never rewritten, like every other generated secret here.
+  - key: ADMIN_SETUP_TOKEN
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- derived. DATABASE_URL: the compose file assembles the same URL from
+  # POSTGRES_PASSWORD for the containers; this .env value is only read
+  # outside Docker, and writing the matching value keeps the two from
+  # drifting. APP_ORIGIN becomes the `iss` of every assertion.
+  # BOOTSTRAP_ADMIN_EMAIL makes the installer's admin address the first
+  # `management` owner on the empty database (a no-op once that owner
+  # exists).
+  - key: DATABASE_URL
+    kind: derived
+    from: template
+    template: postgres://auth:${POSTGRES_PASSWORD}@db:5432/codefox_auth
+  - key: APP_ORIGIN
+    kind: derived
+    from: domain
+    shape: https-url
+  - key: BOOTSTRAP_ADMIN_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+    initialOnly: true
+  # HOME_ORG_ID names the installing company's own org (^org_[a-z0-9_]+$, the
+  # one kind='home' row). Derived from the adminEmail answer's domain —
+  # ops@acme.io -> org_acme_io — so no wizard step is needed and the
+  # example's org_codefox never survives onto a third-party box (a derived
+  # row always overwrites; the auth app's ensureHomeOrg creates the org row
+  # under this id on first sign-in, so any valid slug works).
+  - key: HOME_ORG_ID
+    kind: derived
+    from: adminEmail
+    shape: org-id
+  # SIGNIN_ALLOWED_DOMAINS gates who may self-provision an identity. The
+  # example pins codefox.ai, which locks a third-party operator out of their
+  # own console — derive the operator's own email domain instead. (The app's
+  # unset-fallback — home org's domain, NOT open — would land in the same
+  # place, but the example does not ship it unset, so an explicit derived
+  # overwrite is the only safe path.)
+  - key: SIGNIN_ALLOWED_DOMAINS
+    kind: derived
+    from: adminEmail
+    shape: email-domain
+
+  # --- prompted. ANTHROPIC_API_KEY: the one Anthropic credential in the
+  # estate post-centralization; blank leaves the LLM gateway refusing with
+  # `gateway_not_configured` until the operator sets it here or pastes any
+  # vendor's key on the console's AI gateway page (/usage → Keys), which
+  # places it by its shape and stores it encrypted in Admin's database.
+  - key: ANTHROPIC_API_KEY
+    kind: prompted
+    prompt: "Anthropic API key for the LLM gateway (blank = gateway off)"
+    # `foxden init` writes the gateway's key by the vendor the key is from (suite-answers.ts
+    # `aiFor`): an OpenAI key goes to OPENAI_API_KEY. No wizard step answers
+    # `anthropicApiKey` any more, so this row is never written by init.
+    answerKey: anthropicApiKey
+    secret: true
+    optional: true
+  # ORG_NAME: the company's name as init was given it (`--org-name`, or the
+  # suite's ORG_NAME fact). The home organization is created with it on the
+  # first sign-in, so every product that reads the name from Admin starts with
+  # the one typed at install rather than the email's domain (FL-54). Optional:
+  # with Admin in the install the step is worked out from the owner's email
+  # unless a name is supplied, and a box from before this row has none.
+  - key: ORG_NAME
+    kind: prompted
+    prompt: "Organisation name (shown in the app and on outbound email)"
+    answerKey: orgName
+    optional: true
+  # Email delivery is collected before the first sign-in on a fresh install.
+  # Optional at runtime so existing SSO-only installations still pass doctor.
+  - key: RESEND_FROM_EMAIL
+    kind: prompted
+    prompt: "Sender on a domain verified in Resend"
+    answerKey: resendFromEmail
+    optional: true
+  - key: RESEND_API_KEY
+    kind: prompted
+    prompt: "Resend API key with sending access"
+    answerKey: resendApiKey
+    optional: true
+    secret: true
+  # Sign-in AND the directory import (/directory): Google and Microsoft Entra
+  # are each a complete way in, so both are optional — each pair (or trio) is
+  # all or nothing, fail-closed, and an empty tenant allowlist counts as unset.
+  # The same answers fill Fennec's and Arctic's rows, so one client serves the
+  # suite. The tenant answer is one id; widen the allowlist with `config set`.
+  - key: GOOGLE_CLIENT_ID
+    kind: prompted
+    prompt: "Google OAuth client id"
+    answerKey: googleClientId
+    optional: true
+  - key: GOOGLE_CLIENT_SECRET
+    kind: prompted
+    prompt: "Google OAuth client secret"
+    answerKey: googleClientSecret
+    secret: true
+    optional: true
+  - key: ENTRA_CLIENT_ID
+    kind: prompted
+    prompt: "Microsoft Entra app (client) id"
+    answerKey: entraClientId
+    optional: true
+  - key: ENTRA_CLIENT_SECRET
+    kind: prompted
+    prompt: "Microsoft Entra client secret"
+    answerKey: entraClientSecret
+    secret: true
+    optional: true
+  - key: ENTRA_ALLOWED_TENANTS
+    kind: prompted
+    prompt: "Microsoft Entra directory (tenant) id"
+    answerKey: entraTenantId
+    optional: true
+
+  # --- kill switches. Presence-checked levers (any value at all is ON, so a
+  # garbage value fails safe), shaped `presence` so the console draws each as a
+  # switch: on sets the key, off clears it. Deliberately env, not a database
+  # row: a kill switch must work while the thing it kills is what is broken.
+  - key: LLM_GATEWAY_DISABLED
+    kind: optional
+    shape: presence
+    about: "Kill switch for the LLM gateway: while it is set, every product's AI refuses, whatever keys are pasted."
+  - key: MCP_DISABLED
+    kind: optional
+    shape: presence
+    about: "Kill switch for Admin's own MCP endpoints: while it is set, the connections, tokens and tools answer nothing."
+  - key: SUITE_MCP_SCHEDULER_DISABLED
+    kind: optional
+    shape: presence
+    about: "Kill switch for the suite gateway's scheduled work: while it is set, the scheduler idles (MCP_DISABLED, above, stops the whole endpoint)."
+
+  # --- the version pin (audit 16 blocker 2) and the updater sidecar
+  # (packages/updater). COMPOSE_PROFILES turns the sidecar on and is this
+  # stack's own; every other row is the suite's, spelled out once in _shared.yaml.
+  - shared: tag-pin
+  - shared: updater-secret
+  - shared: updater-pull
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "updater"
+  - shared: updater-knobs
+  - shared: compose-file
+  - shared: apex
+
+# Every remaining KEY= in .env.example — the CLI reads and writes none of
+# these. Grouped in the file's own order for an easy side-by-side diff.
+unmanaged:
+  # The suite bug-report button. The secret is generated once on the Pulse box
+  # (BUG_INTAKE_SECRET) and pasted into every product, so foxden cannot mint it
+  # (Pulse is operate-only: no install mints it). PULSE_ORIGIN is usually already resolved from
+  # CODEFOX_APEX and only needs naming on a suite that is not on one apex.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  # Culpeo's origin (agent.<apex> under CODEFOX_APEX) — same "usually
+  # already resolved, name it only off one apex" story as PULSE_ORIGIN above.
+  - COMMUNICATIONS_ORIGIN
+  # Cape's origin (calls.<apex>), the same story: its summaries reach the LLM
+  # gateway signed with FEED_SECRET_CAPE, which needs Cape's origin to resolve.
+  - CAPE_ORIGIN
+  # Library's origin (library.<apex>), the CAPE_ORIGIN story: an apex resolves
+  # it, and `init` also writes it, beside the FEED_SECRET_LIBRARY above, when it
+  # pairs Library with Admin.
+  - LIBRARY_ORIGIN
+  # Library keeps the codefox gateway's files:
+  # with LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
+  - LIBRARY_FILES_SECRET
+  # Ask Codefox's agent (a Culpeo chat page); blank = the palette has no Ask row.
+  - PALETTE_ASK_URL
+  # The paired products' origins. `init` writes them when it pairs a product
+  # with Admin (plan.ts `pairingFor`); elsewhere CODEFOX_APEX resolves them.
+  - RECALL_ORIGIN
+  - FENNEC_ORIGIN
+  - CORSAC_ORIGIN
+  - PAMPAS_ORIGIN
+  # suite dashboard mirrors (read-only, never on a login path)
+  # LLM gateway: the non-Anthropic vendor keys
+  - GROQ_API_KEY
+  - XAI_API_KEY
+  - GEMINI_API_KEY
+  - DEEPSEEK_API_KEY
+  - OPENROUTER_API_KEY
+  - MOONSHOT_API_KEY
+  # the classifier vendor (TypeSafe's Jev) — serves /api/llm/classify only,
+  # never chat, so it is deliberately not in the `ai` capability's envKeys
+  - TYPESAFE_API_KEY
+  # The embedding vendors, for POST /api/llm/embed (a product's hybrid search)
+  # only; chat routing never reaches them. Unset: embed answers
+  # 503 embed_not_configured for a model of that vendor.
+  - OPENAI_API_KEY
+  - VOYAGE_API_KEY
+  # base-URL overrides (each defaults in code, never here)
+  # agent credential lifetimes (days / seconds), operator-tuned
+  - AGENT_KEY_TTL_DAYS
+  - AGENT_TOKEN_TTL_SECONDS
+  # operator-set: https origins a confidential hand-made OAuth client may use as an exact redirect
+  - MCP_TRUSTED_REDIRECT_ORIGINS
+  # operator-set: private hosts an agent-event subscription may reach (off while unset)
+  - SUITE_EVENTS_PRIVATE_TARGETS
+  # backups (read on the box by deploy/backup.sh, never by the app). Declared
+  # here because `foxden init` seeds BACKUP_PASSPHRASE_FILE for every product
+  # and the hand-over screen offers `foxden config set BACKUP_RCLONE_REMOTE`
+  # — both of which config.ts refuses for a key that is not in this contract.
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  - BACKUP_ALERT_CMD
+  - BACKUP_HEARTBEAT_CMD
+  # Server settings from the console: the control
+  # service's socket and the key each request is signed with. `foxden console on` writes both
+  # and `foxden console off` blanks them; `init` never does, so no install turns it on.
+  - FOXDEN_CONTROL_SOCKET
+  - FOXDEN_CONTROL_KEY
+  # steady-state monitoring (read on the box by deploy/monitor.sh, cron'd by
+  # admin-deploy.yml). Listed so doctor asks for them and `foxden config set`
+  # accepts them.
+  - MONITOR_ALERT_CMD
+  - MONITOR_HEARTBEAT_CMD
+  # Read by Admin and passed by its compose: the suite's product list (which
+  # `foxden init` writes into every product), the gateway's Anthropic endpoint
+  # override, and the control service's off switch (`off`; blank is on).
+  - CODEFOX_SUITE
+  - ANTHROPIC_BASE_URL
+  - FOXDEN_CONTROL
+
+# The sovereignty matrix (R11/R13). Admin IS the identity spine, so its
+# `sso` service is what OTHER products delegate TO; here it just declares its
+# own front-door choices. The LLM gateway is a shared surface with several
+# vendors; the manifest names Anthropic (the one prompted-for key) and the
+# rest as unmanaged operator-set additions. A key pasted on /usage → Keys
+# lives in the database, not .env, so doctor cannot see it from here.
+services:
+  - id: sso
+    label: Front-door sign-in (Admin's own)
+    wizardStep: 5
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        # Google, Microsoft Entra or the email link: each set is a complete
+        # front door on its own (src/config/env.ts answers null for any part missing).
+        # Microsoft's tenant list is optional, as Google has none.
+        envKeys: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET]
+        alternatives:
+          - [ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET]
+          - [RESEND_API_KEY, RESEND_FROM_EMAIL]
+      none:
+        available: true
+        degrade: BOOTSTRAP_ADMIN_EMAIL only; nobody else can sign in until a front-door pair is set
+    dataLeavesBox:
+      operatorSupplied: sign-in email + Google (or Entra) id round-trips through your own OAuth app; email-link goes through Resend
+      none: nothing, but only the bootstrap admin can reach the console
+  - id: ai
+    label: LLM gateway
+    wizardStep: 6
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys: [ANTHROPIC_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, XAI_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY, MOONSHOT_API_KEY]
+      none:
+        available: true
+        degrade: gateway refuses with gateway_not_configured until a key is pasted on /usage; every product's LLM feature is off
+    dataLeavesBox:
+      operatorSupplied: prompts + completions go to whichever provider(s) you keyed; ZDR routing available on OpenRouter; with TYPESAFE_API_KEY, classify state (e.g. Agent Assist transcript tails) goes to TypeSafe
+      none: nothing leaves the box

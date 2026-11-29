@@ -1,0 +1,12 @@
+{
+  "$comment": "Cross-product contract (Fennec to Library): Fennec's sender and Library's receiver both parse this object with fennecToLibrarySchema. Product CIs are isolated, so the contract crosses the boundary as data, never as a cross-product import. Change only when both sides ship together.",
+  "event": {
+    "v": 1,
+    "source": "fennec",
+    "orgId": "org_example.com",
+    "id": "fev_company_created_0001",
+    "emittedAt": "2026-11-01T09:00:00.000Z",
+    "type": "fennec.company.created",
+    "company": { "id": "cmp_acme0001", "name": "Acme Analytics" }
+  }
+}

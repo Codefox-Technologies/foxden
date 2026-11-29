@@ -1,0 +1,326 @@
+@import "tailwindcss";
+@import "../../../../packages/brand/dist/core.css";
+@import "../../../../packages/brand/css/den.css";
+@import "../../../../packages/brand/css/ui.css";
+@import "../../../../packages/brand/css/shell.css";
+@import "../../../../packages/brand/css/palette.css";
+@import "../../../../packages/brand/css/bug-report.css";
+@import "../../../../packages/brand/css/updates.css";
+@import "../../../../packages/brand/css/dock.css";
+@import "../../../../packages/brand/dist/v9/core.css";
+@import "../../../../packages/brand/dist/v9/product-fennec.css";
+@import "../../../../packages/brand/dist/v9/product-recall.css";
+@import "../../../../packages/brand/dist/v9/product-corsac.css";
+@import "../../../../packages/brand/dist/v9/product-pampas.css";
+@import "../../../../packages/brand/dist/v9/product-communications.css";
+@import "../../../../packages/brand/dist/v9/product-cape.css";
+@import "../../../../packages/brand/dist/v9/product-library.css";
+@import "../../../../packages/brand/css/den-v9.css";
+@import "../../../../packages/brand/css/admin-v9.css";
+@import "../../../../packages/brand/css/admin-v9-dark.css";
+@import "../../../../packages/brand/css/kit.css";
+
+/* Existing pages and the kit resolve to the same roles during adoption. */
+@theme inline {
+  --color-ink: var(--fx-ground);
+  --color-surface: var(--fx-surface);
+  --color-surface-2: var(--fx-surface-2);
+  --color-fg: var(--fx-ink);
+  --color-muted-fg: var(--fx-muted);
+  --color-faint-fg: var(--fx-muted);
+  --color-line: var(--fx-line);
+  --color-line-strong: var(--fx-control-line);
+  --color-brand: var(--fx-accent-ink);
+  --color-brand-strong: var(--fx-accent-deep);
+  --color-bad: var(--fx-danger);
+  --color-bad-soft: var(--fx-danger-soft);
+  --color-good: var(--fx-success);
+  --color-warn: var(--fx-warn);
+  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-fragment-mono), ui-monospace, monospace;
+  --radius-card: var(--fx-radius);
+}
+
+:root { color-scheme: light; }
+/* The page ground is the dotted paper (den.css --fx-texture), so nothing a
+   surface does not cover is bare. The body draws none of its own over it. */
+html { background: var(--fx-texture, none), var(--color-ink); }
+body { background: transparent; }
+html,
+body {
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* On a phone: no grey flash over a control on tap, no double-tap wait before
+   a press lands, and a long press does not select a button's label. */
+button,
+a,
+summary,
+label,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+summary {
+  touch-action: manipulation;
+}
+
+button {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/*
+ * One focus ring for the whole console, defined once here rather than per
+ * component. Keyboard reachability is a hard requirement on a surface whose
+ * every control is destructive, and a `focus:outline-none` that someone adds
+ * for looks is a control that becomes unreachable without a mouse — so the
+ * ring is attached to `:focus-visible` globally and never removed locally.
+ * Never draw it at partial opacity: the browser composites the ring against the
+ * surface, so the same colour at 60% lands under the 3:1 floor — visible to
+ * whoever reviews the diff, invisible to the keyboard user who needs it.
+ */
+:focus-visible {
+  outline: 2px solid var(--fx-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Tabular figures everywhere a number sits in a column — cursors, counts and
+   timestamps that jitter as they update are unreadable at a glance. */
+.nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* A server action's result arrives as a bare conditional render above the
+   submit button it pushes down the page. On a console where every action
+   changes who can reach production, the notice is the only confirmation the
+   change landed, so it fades in rather than appearing mid-layout-shift.
+   Entry only — a notice is replaced by the next one, never dismissed. */
+.notice-in {
+  transition:
+    opacity var(--fx-motion) var(--fx-ease),
+    transform var(--fx-motion) var(--fx-ease);
+}
+
+@starting-style {
+  .notice-in {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Small corrections to shared chassis behaviour that the responsive sweep of
+   found here. Made in this file, not in packages/brand, because four
+   other products draw the same rail, palette and dialogs and each deploys on
+   its own. */
+
+/* The ⌘K field always holds focus, so the palette's own rule (palette.css)
+   makes its ring transparent — but the global ring above is unlayered and
+   beats it, leaving a permanent orange stroke clipped by the dialog's top
+   edge. */
+.fx-palette-search .fx-input:focus-visible {
+  outline-color: transparent;
+}
+
+/* A column sized to its content (dates, status, app, actions), so the title
+   column takes the slack and nothing floats in the middle of empty space. */
+.console-table .fit {
+  width: 1%;
+  white-space: nowrap;
+}
+
+/* A filter bar inside a card, between its head and its table: the tinted
+   surface the table head wears, so bar and head read as one control band. */
+.console-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2) var(--fx-space-4);
+  padding: var(--fx-space-3) var(--fx-space-5);
+  border-bottom: 1px solid var(--fx-line);
+  background: var(--fx-surface-tint);
+}
+
+/* A table row that opens something (a drawer) says so under the pointer, not
+   only on the one link inside it; the hover ground is .fx-table's. The row
+   whose drawer is open wears the accent's soft ground. */
+.row-open {
+  cursor: pointer;
+}
+
+.console-table tbody tr.row-current {
+  background: var(--fx-accent-soft);
+}
+
+/* The person a row opens onto: the name underlines under the pointer, as the
+   bare name did before it gained a face. */
+.person-link:hover .fx-person-name {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* A disclosure in the console usually holds a table or a form, not a paragraph. The library caps a disclosure's
+   content at 70 characters for prose, which made a table scroll sideways inside its own card. */
+.console-page .fx-accordion-content:has(table, form) { max-width: none; }
+
+/* Admin composes the library. These rules only place product content. */
+/* Motion (product owner: "snappier", with proper animation). The library plays a page's arrival on
+   every navigation; in a console people move through all day, the frame (rail, heading, tabs) holds still and only
+   the content arrives, at the press tempo. Tokens only, so reduced motion still reaches it from the chassis. */
+/* One edge: a card's heading sits where a table's first column and a settings row do. */
+.console-page { padding: 0 var(--fx-page-px) var(--fx-space-12); --fx-motion-slow: var(--fx-motion-press); --fx-card-inset: var(--fx-space-4); --admin-body-max: 80rem; }
+.admin-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-6); }
+.admin-page-head { margin-inline: calc(-1 * var(--fx-page-px)); width: calc(100% + 2 * var(--fx-page-px)); --fx-motion-slow: 0.01ms; }
+/* A page's body is one column, not the width of the screen: on a wide window a label and its control, or a table's
+   first and last column, ended up a screen apart. The heading band still runs edge to edge and takes the same
+   column for its content (`AdminPageHeader` passes the width to `HeadBand`; the band sits inside the page's own
+   gutters, so the width is passed without them). */
+.admin-page > :not(.admin-page-head) { inline-size: 100%; max-inline-size: var(--admin-body-max); margin-inline: auto; }
+.admin-arrive { --fx-motion-slow: var(--fx-motion-press); }
+/* The content's arrival: each section under the heading rises in reading order, the library's own rise
+   (`fx-frame-rise`, kit/frame.css), which reaches only a card two levels under the shell; Admin's sections sit one
+   level deeper and are not all cards. */
+@media (prefers-reduced-motion: no-preference) {
+  .admin-page > :not(.admin-page-head) { animation: fx-frame-rise calc(var(--fx-motion-slow) * 2) var(--fx-ease) backwards; }
+  .admin-page > :not(.admin-page-head):nth-child(3) { animation-delay: calc(var(--fx-motion-slow) * 1 / 4); }
+  .admin-page > :not(.admin-page-head):nth-child(4) { animation-delay: calc(var(--fx-motion-slow) * 2 / 4); }
+  .admin-page > :not(.admin-page-head):nth-child(n + 5) { animation-delay: calc(var(--fx-motion-slow) * 3 / 4); }
+}
+.admin-text-link { display: inline-flex; align-items: center; gap: 6px; color: var(--fx-accent-ink); font-size: 13px; font-weight: 500; }
+.admin-text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.admin-two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--fx-space-6); }
+.admin-two-columns > * { min-width: 0; }
+.admin-gap-small { gap: 0 24px; }
+/* A settings page: sections down the page, as wide as every other page's content. */
+.admin-settings { display: grid; gap: var(--fx-space-6); }
+.admin-settings-form { display: grid; gap: var(--fx-space-5); }
+.admin-settings-form .admin-two-columns { align-items: start; }
+.admin-settings-actions { padding-block: 0; }
+.admin-row-input { inline-size: 16rem; max-inline-size: 100%; }
+.admin-group-foot { padding: var(--fx-space-3) var(--fx-space-4); }
+.admin-brand-logo { display: block; max-block-size: 2.5rem; max-inline-size: 10rem; object-fit: contain; }
+.admin-brand-colour { display: inline-flex; align-items: center; gap: var(--fx-space-2); }
+.admin-brand-swatch { inline-size: 1rem; block-size: 1rem; border-radius: var(--fx-radius-sm, 4px); border: 1px solid var(--fx-line); }
+@media (max-width: 899px) { .fx-pagebar { top: var(--fx-topbar-h, 48px); } }
+@media (max-width: 639px) {
+ .admin-two-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* People: the table is a grid of levels, one column per product, and a person's record is one list of levels with
+   one Save. Layout only: every colour, chip and control is the library's. */
+.admin-people-search { flex: 1 1 16rem; min-width: 12rem; }
+.admin-people-count { display: inline-flex; align-items: center; gap: var(--fx-space-3); }
+.admin-person-cell { display: flex; align-items: center; gap: var(--fx-space-3); min-width: 0; }
+.admin-person-cell .person-link { min-width: 0; }
+.admin-people-table .admin-level-col { width: 5.5rem; padding-inline: var(--fx-space-1); text-align: center; }
+.admin-level-head { display: grid; justify-items: center; gap: var(--fx-space-1); }
+.admin-level-none { display: inline-block; width: var(--fx-space-2); height: 1px; background: var(--fx-line-strong, var(--fx-line)); vertical-align: middle; }
+.admin-people-table .admin-last-seen { white-space: nowrap; color: var(--fx-muted); }
+.admin-person-record { display: grid; gap: var(--fx-space-8); }
+.admin-person-drawer { padding: var(--fx-space-5); }
+.admin-person-section { display: grid; gap: var(--fx-space-3); }
+.admin-person-section > .fx-btn, .admin-person-section > form:not(.admin-access-form) { justify-self: start; }
+.admin-person-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--fx-space-2); }
+.admin-access-row .fx-settings-control { flex: 0 0 auto; }
+.admin-access-select { width: 9.5rem; }
+.admin-access-form { display: grid; gap: var(--fx-space-4); }
+.admin-access-form > .fx-btn { justify-self: start; }
+.admin-inline-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--fx-space-2); }
+
+/* A stacked record uses the kit's label/value grid, not desktop fit columns. */
+@container table (width < 640px) {
+  .console-table[data-stack] tbody tr > td { width: auto; white-space: normal; padding-inline: 0; }
+}
+
+/* No-script row forms stay outside noscript so streamed actions can resolve. */
+.admin-row-fallback { display: none; }
+
+/*
+ * The connections page's client picker: one chassis button per assistant with
+ * its real mark inside (neutral tile, as AppMark's logo case). Marks are
+ * full-colour art, so the button stays on the chassis ground.
+ */
+.client-btn { width: 100%; height: 44px; animation: client-in 380ms var(--fx-ease, cubic-bezier(.2,.8,.2,1)) both; animation-delay: calc(var(--i, 0) * 28ms); transition: transform 160ms var(--fx-ease, cubic-bezier(.2,.8,.2,1)), box-shadow 160ms, border-color 160ms; justify-content: flex-start; gap: 10px; padding-inline: 8px 12px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.client-tile { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; background: var(--brand-machine-foreground); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-machine-ink) 12%, transparent); }
+.client-picker { display: grid; gap: var(--fx-space-5, 20px); }
+.client-group-title { font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--fx-ink); }
+.client-group-hint { margin: 2px 0 var(--fx-space-2); font-size: 12px; color: var(--fx-muted); }
+/* Twelve tracks per group; each button says its width (data-span) and whether it is a featured one (data-main). */
+.client-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--fx-space-2); }
+.client-btn[data-span="4"] { grid-column: span 4; }
+.client-btn[data-span="6"] { grid-column: span 6; }
+.client-btn[data-span="12"] { grid-column: span 12; }
+.client-btn[data-main] { height: 60px; display: grid; grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; column-gap: 10px; row-gap: 3px; padding-inline: 12px; border-color: color-mix(in srgb, var(--brand) 38%, var(--fx-line)); background: color-mix(in srgb, var(--brand) 6%, var(--fx-surface)); }
+.client-btn[data-main] .client-tile { grid-row: 1 / span 2; width: 36px; height: 36px; border-radius: 10px; }
+.client-btn[data-main] .client-tile img { width: 24px; height: 24px; }
+.client-btn[data-main] .client-name { font-size: 13.5px; font-weight: 650; align-self: end; }
+.client-btn[data-main] .client-act { grid-column: 2; justify-self: start; align-self: start; }
+@media (max-width: 420px) { .client-btn[data-span="4"] { grid-column: span 6; } }
+.client-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+/* What the button does, said on it: Connect opens the app; Copy puts the command on the clipboard. */
+.client-act { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .01em; padding: 2px 7px; border-radius: 999px; color: var(--fx-muted); box-shadow: inset 0 0 0 1px var(--fx-line); transition: color 160ms, background 160ms, box-shadow 160ms; }
+.client-act[data-kind="connect"] { color: var(--fx-ink); }
+.client-btn:hover .client-act { color: var(--fx-ink); background: color-mix(in srgb, var(--brand) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 50%, transparent); }
+.client-btn[data-copied] .client-act { color: var(--fx-ink); background: color-mix(in srgb, var(--brand) 22%, transparent); }
+.client-tile img { width: 16px; height: 16px; object-fit: contain; }
+
+.client-btn:nth-child(1) { --i: 0 } .client-btn:nth-child(2) { --i: 1 } .client-btn:nth-child(3) { --i: 2 } .client-btn:nth-child(4) { --i: 3 }
+.client-btn:nth-child(5) { --i: 4 } .client-btn:nth-child(6) { --i: 5 } .client-btn:nth-child(7) { --i: 6 } .client-btn:nth-child(8) { --i: 7 }
+.client-btn:nth-child(9) { --i: 8 } .client-btn:nth-child(10) { --i: 9 } .client-btn:nth-child(11) { --i: 10 }
+.client-btn:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--brand) 55%, var(--fx-line)); background: color-mix(in srgb, var(--brand) 9%, var(--fx-surface)); box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--brand) 70%, transparent), 0 0 0 3px color-mix(in srgb, var(--brand) 14%, transparent); }
+.client-btn:active { transform: scale(.97); }
+.client-btn:hover .client-tile img { transform: scale(1.12) rotate(-4deg); }
+.client-tile img { transition: transform 200ms var(--fx-ease, cubic-bezier(.2,.8,.2,1)); }
+.client-btn[data-copied] { border-color: var(--fx-accent, currentColor); animation: client-pop 260ms var(--fx-ease, cubic-bezier(.2,.8,.2,1)); }
+.client-next { margin-top: var(--fx-space-2); min-height: 20px; font-size: 12px; color: var(--fx-muted); animation: client-in 240ms both; }
+@keyframes client-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes client-pop { 50% { transform: scale(1.05); } }
+@media (prefers-reduced-motion: reduce) {
+  .client-btn, .client-next, .client-tile img { animation: none; transition: none; }
+  .client-btn:hover, .client-btn:active, .client-btn:hover .client-tile img { transform: none; }
+}
+
+/* Signed-out chrome: Back and the theme switch pinned to the top corners, a tonal stage, a lifted card. */
+.auth-bar { position: fixed; inset: 14px 16px auto; z-index: 30; display: flex; justify-content: space-between; pointer-events: none; }
+.auth-bar > * { pointer-events: auto; }
+.auth-back, .auth-theme { box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--fx-ink) 55%, transparent); transition: transform 160ms var(--fx-ease), box-shadow 160ms; }
+.auth-back:hover, .auth-theme:hover { transform: translateY(-1px); }
+.auth-back:active, .auth-theme:active { transform: scale(.96); }
+.auth-theme svg { transition: transform 360ms var(--fx-ease); }
+.auth-theme:hover svg { transform: rotate(35deg); }
+.auth-card { box-shadow: inset 0 0 0 1px var(--fx-line), 0 24px 60px -32px color-mix(in srgb, var(--fx-ink) 60%, transparent); }
+@media (prefers-reduced-motion: reduce) { .auth-back, .auth-theme, .auth-theme svg { transition: none; } .auth-theme:hover svg { transform: none; } }
+
+/* "How it works": three numbered steps in one quiet row. */
+.client-steps { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--fx-ink); }
+.client-steps li { display: flex; align-items: center; gap: 8px; }
+.client-steps b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 650; color: var(--fx-ink); box-shadow: inset 0 0 0 1px var(--fx-line-strong, var(--fx-line)); }
+
+/* Wide card: the two groups sit side by side, so the page fits a laptop screen without scrolling. */
+@media (min-width: 780px) {
+  .client-picker { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; column-gap: 28px; }
+  .client-picker > .client-next { grid-column: 1 / -1; }
+}
+.client-next:empty { display: none; }
+@media (min-width: 780px) { .client-steps { margin-top: 10px; } }
+.client-steps-note { margin-inline-start: auto; color: var(--fx-muted); }
+.client-group-secondary .client-group-title { color: var(--fx-muted); }
+.client-btn:not([data-main]) { gap: 8px; } .client-btn:not([data-main]) .client-name { font-size: 13px; } .client-btn:not([data-main]) .client-act { padding-inline: 6px; }

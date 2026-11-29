@@ -1,0 +1,522 @@
+/* The command palette (⌘K) and shortcut sheet (?), `react/CommandPalette.tsx`.
+ * Both are `.fx-dialog`s (ui.css; import this file after it), top-anchored at
+ * every width; these rules are only where they differ. Chassis vars only: a product re-points --fx-* in its own stylesheet rather
+ * than forking these rules. No open animation on purpose: ⌘K is pressed
+ * hundreds of times a day, and a fade makes every one of them wait.
+ */
+@layer components {
+  .fx-dialog.fx-palette,
+  .fx-dialog.fx-shortcuts {
+    --fx-dialog-w: 640px;
+    width: min(calc(100% - 32px), var(--fx-dialog-w));
+    max-height: min(560px, 76dvh);
+    margin: 12vh auto auto;
+    border-width: 1px;
+    border-radius: var(--fx-radius-lg);
+    font-size: var(--fx-text-ui);
+    transition: none;
+  }
+  .fx-dialog.fx-palette {
+    padding: 0;
+    overflow: hidden;
+  }
+  .fx-dialog.fx-palette[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .fx-palette::backdrop,
+  .fx-shortcuts::backdrop {
+    backdrop-filter: blur(3px);
+    transition: none;
+  }
+
+  .fx-palette-key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border: 0;
+    border-radius: 5px;
+    /* A tint of ink rather than a boxed cap: it reads as a key on the panel
+       and on the grey footer alike, in either theme. */
+    background: color-mix(in srgb, var(--fx-ink) 7%, transparent);
+    color: var(--fx-muted);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .fx-palette-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px 0 16px;
+    border-bottom: 1px solid var(--fx-line);
+    color: var(--fx-accent-ink);
+  }
+  .fx-palette-search .fx-input {
+    flex: 1;
+    min-width: 0;
+    height: 54px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 16px;
+  }
+  /* The field always holds focus, so any focus mark (a ring, an accent rule
+     under the row) is permanent and reads as a stroke. The caret and the
+     accent search glyph say where typing goes, as in Spotlight. */
+  .fx-palette-search .fx-input:focus-visible {
+    outline-color: transparent;
+  }
+  .fx-palette-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    max-width: 40%;
+    height: 26px;
+    padding: 0 8px 0 4px;
+    border: 0;
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface-2);
+    color: var(--fx-muted);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fx-palette-back span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .fx-palette-back:hover {
+    color: var(--fx-ink);
+  }
+  .fx-palette-scope {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .fx-palette-results {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px;
+  }
+  /* The gutter is padding, not margin, and that is the whole point of this
+     comment. The group label is a <p> in the palette and an <h3> in the
+     shortcut sheet, and a product's own `h1, h2, h3, p { margin: 0 }` reset is
+     usually UNLAYERED — which outranks every rule in this file, because an
+     unlayered author declaration beats anything inside @layer whatever its
+     specificity. A margin here is therefore erased in exactly the products
+     that ship such a reset, and the labels sit flush against the edge with
+     their rows indented past them. Padding is not something those resets
+     touch. */
+  .fx-palette-group {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 10px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fx-muted);
+    text-transform: uppercase;
+    letter-spacing: var(--fx-track-caps);
+  }
+  .fx-palette-group span:last-child:not(:first-child) {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+  .fx-palette-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 38px;
+    padding: 6px 10px;
+    border-radius: var(--fx-radius);
+    color: var(--fx-muted);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .fx-palette-option.is-active {
+    /* The fill is the selection; an edge bar on a rounded row only clips. */
+    background: var(--fx-accent-soft);
+    color: var(--fx-ink);
+  }
+  .fx-palette-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: var(--fx-muted);
+  }
+  .is-active .fx-palette-icon {
+    color: var(--fx-accent-ink);
+  }
+  .fx-palette-label {
+    flex-shrink: 0;
+    max-width: 55%;
+    color: var(--fx-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fx-palette-option mark {
+    background: transparent;
+    color: var(--fx-accent-ink);
+    font-weight: 700;
+  }
+  .fx-palette-option small {
+    flex: 1;
+    min-width: 0;
+    color: var(--fx-muted);
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fx-palette-keys {
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: 3px;
+  }
+  .fx-palette-enter {
+    flex-shrink: 0;
+    color: var(--fx-accent-ink);
+    opacity: 0;
+  }
+  .fx-palette-option.is-active .fx-palette-enter {
+    opacity: 1;
+  }
+  .fx-palette-empty {
+    padding: 32px 10px;
+    text-align: center;
+    color: var(--fx-muted);
+  }
+  /* A source that failed (CommandPalette's `failures`): said where the results would be, since a
+     toast raised now would sit under the palette until it closed, and "Nothing matches" would be untrue. */
+  .fx-palette-failed {
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--fx-danger);
+  }
+  .fx-palette-footer {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 9px 16px;
+    border-top: 1px solid var(--fx-line);
+    background: var(--fx-surface-2);
+    font-size: 12px;
+    color: var(--fx-muted);
+  }
+  .fx-palette-footer span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .fx-palette-footer-end {
+    margin-left: auto;
+    gap: 12px !important;
+  }
+  @media (max-width: 520px) {
+    .fx-palette-footer-end,
+    .fx-palette-option small {
+      display: none !important;
+    }
+    .fx-palette-label {
+      flex: 1;
+      max-width: none;
+    }
+  }
+
+  /* ---------- the shortcut sheet ---------- */
+  .fx-dialog.fx-shortcuts {
+    padding: 18px 20px;
+  }
+  .fx-shortcuts header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .fx-shortcuts h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .fx-shortcuts h3.fx-palette-group {
+    /* Padding for the same reason as above. The -4px this used to pull back
+       cannot be expressed as padding, so the list below sits 4px lower than
+       it did — which nobody can see, and a heading that is actually spaced
+       is worth more than the 4px. */
+    padding: 16px 0 0;
+  }
+  .fx-shortcuts dl {
+    margin: 12px 0;
+  }
+  .fx-shortcuts dl div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--fx-line-soft);
+  }
+  .fx-shortcuts dt,
+  .fx-shortcuts dd {
+    margin: 0;
+  }
+  .fx-shortcuts dd,
+  .fx-shortcuts-keys {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* ---------- smart ⌘K: records, actions (react/PaletteSmart.tsx) and Ask Codefox (react/PaletteAsk.tsx) ---------- */
+  /* A row from another app wears that app's head (AppSwitcher's art), at the icon's size. */
+  .fx-palette-option > .fx-suite-head {
+    width: 22px;
+    height: 22px;
+    padding: 2px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--fx-line-soft);
+  }
+  .fx-palette-option > .fx-suite-head-bare {
+    padding: 0;
+  }
+  .fx-palette-spacer {
+    flex: 1;
+  }
+  /* A line of information in the list (could not reach an app): never selectable, never a choice. */
+  .fx-palette-option.is-notice {
+    min-height: 30px;
+    font-size: 13px;
+    color: var(--fx-muted);
+    cursor: default;
+  }
+  .fx-palette-option.is-notice .fx-palette-label {
+    color: var(--fx-muted);
+    max-width: none;
+    white-space: normal;
+  }
+
+  /* An action's form lives in the results area, so it scrolls with it. */
+  .fx-palette-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 10px 10px 14px;
+  }
+  .fx-palette-action-head,
+  .fx-palette-form,
+  .fx-palette-result {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .fx-palette-action-head {
+    gap: 2px;
+  }
+  .fx-palette-action-title {
+    color: var(--fx-ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .fx-palette-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .fx-palette-result:empty {
+    display: none;
+  }
+  .fx-palette-result-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fx-muted);
+    text-transform: uppercase;
+    letter-spacing: var(--fx-track-caps);
+  }
+  .fx-palette-notice {
+    color: var(--fx-muted);
+    font-size: 13px;
+  }
+  .fx-palette-output {
+    margin: 0;
+    max-height: 240px;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface-2);
+    color: var(--fx-ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .fx-palette-output.is-error {
+    border-color: var(--fx-danger);
+  }
+  .fx-palette-output a {
+    color: var(--fx-accent-ink);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .fx-palette-pending {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface);
+  }
+  .fx-palette-pending-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--fx-ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* Ask Codefox: the agent's chat frame replaces the list, under the search row's chassis, and the dialog grows to
+   * hold a conversation. The frame draws itself (Culpeo's den chat); the palette only sizes it and covers it while it
+   * connects. */
+  .fx-dialog.fx-palette:has(.fx-palette-ask) {
+    max-height: min(720px, 86dvh);
+  }
+  .fx-palette-ask {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  /* The view holds focus only so Escape reaches it while the frame connects; it is not a control. */
+  .fx-palette-ask:focus {
+    outline: none;
+  }
+  .fx-palette-ask-note {
+    overflow: hidden;
+    color: var(--fx-muted);
+    font-size: 12px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  /* No field to give the row its height here, so it keeps the field's. */
+  .fx-palette-ask > .fx-palette-search {
+    flex-shrink: 0;
+    min-height: 54px;
+  }
+  /* As tall as a conversation wants, and whatever the dialog has left when it has less. */
+  .fx-palette-agent {
+    position: relative;
+    flex: 1 1 min(640px, calc(86dvh - 56px));
+    min-height: 0;
+    border-top: 1px solid var(--fx-line);
+    background: var(--fx-surface);
+  }
+  .fx-palette-agent-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .fx-palette-agent-cover {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    padding: 24px;
+    background: var(--fx-surface);
+  }
+  .fx-palette-agent-cover .fx-empty-action {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  @media (max-width: 559px) {
+    .fx-palette-ask-note {
+      display: none;
+    }
+  }
+
+  /* ---------- the visible way in ---------- */
+  .fx-palette-trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: var(--fx-control-h-sm);
+    padding: 0 8px 0 10px;
+    border: 0;
+    border-radius: var(--fx-radius);
+    /* Filled, not outlined: a sidebar search, not a form field. */
+    background: color-mix(in srgb, var(--fx-ink) 5%, transparent);
+    color: var(--fx-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background-color var(--fx-motion) var(--fx-ease), color var(--fx-motion) var(--fx-ease);
+  }
+  .fx-palette-trigger:hover {
+    background: color-mix(in srgb, var(--fx-ink) 9%, transparent);
+    color: var(--fx-ink);
+  }
+  .fx-palette-trigger .fx-palette-key {
+    flex-shrink: 0;
+    background: color-mix(in srgb, var(--fx-ink) 7%, transparent);
+  }
+  /* A touch screen has no keyboard to press it on: the trigger keeps its icon and
+     label, and loses the cap (the rail drawer on a phone read "Search... Ctrl K"). */
+  @media (pointer: coarse) {
+    .fx-palette-trigger .fx-palette-key {
+      display: none;
+    }
+  }
+  .fx-palette-trigger.is-compact {
+    justify-content: center;
+    padding: 0;
+  }
+  /* One line, always: the height is fixed, so a label that wraps in a narrow
+     rail spills out of the box ("Search conversations…" in Culpeo). */
+  .fx-palette-trigger span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  /* Someone who asked the OS for more contrast gets the edges back: the tints
+     above are too faint to be the only thing marking a key or a selection. */
+  @media (prefers-contrast: more) {
+    .fx-palette-key,
+    .fx-palette-trigger {
+      border: 1px solid var(--fx-line-strong);
+    }
+    .fx-palette-option.is-active {
+      box-shadow: inset 0 0 0 1px var(--fx-accent);
+    }
+  }
+}

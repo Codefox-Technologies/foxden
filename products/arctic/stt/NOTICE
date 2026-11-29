@@ -1,0 +1,11 @@
+Arctic STT bundles model weights from third parties.
+
+Parakeet TDT 0.6B v3 by NVIDIA, licensed CC-BY-4.0
+  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+  ONNX export by istupakov, revision 8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce
+  https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx
+
+Silero VAD by Silero Team, licensed MIT
+  https://github.com/snakers4/silero-vad
+  ONNX export by istupakov, revision b3e3ee3cce4c11ceb63b1a0b229d916069c1ddf6
+  https://huggingface.co/istupakov/silero-vad-onnx

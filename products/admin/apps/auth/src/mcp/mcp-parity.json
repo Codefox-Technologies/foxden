@@ -1,0 +1,432 @@
+{
+  "action:src/app/(console)/actions.ts#addDirectoryRuleAction": "add_directory_rule",
+  "action:src/app/(console)/actions.ts#createAgentIdentityAction": "create_agent",
+  "action:src/app/(console)/actions.ts#createAgentOAuthClientAction": {
+    "exempt": "human",
+    "why": "Making an agent's machine client hands over its client secret, and no MCP tool returns a credential (packages/shared/src/mcp/AGENTS.md): an Owner makes it on the agent's People record and copies the secret there. get_person lists the clients and delete_agent_oauth_client removes one."
+  },
+  "action:src/app/(console)/actions.ts#createAgentSuiteKeyAction": {
+    "exempt": "human",
+    "why": "Minting an agent's key hands over a credential, and no MCP tool returns one (packages/shared/src/mcp/AGENTS.md): an Owner mints it on the agent's People record and copies it there. get_person lists the agent's keys by metadata and revoke_mcp_key revokes one."
+  },
+  "action:src/app/(console)/actions.ts#createEventSubscriptionAction": "create_event_subscription",
+  "action:src/app/(console)/actions.ts#createInstallCodeAction": {
+    "exempt": "human",
+    "why": "Minting a CLI install code hands over a credential that downloads the CLI, and no MCP tool returns one (packages/shared/src/mcp/AGENTS.md): an Owner mints it on CLI access and copies it there. list_install_codes lists codes and revoke_install_code revokes one."
+  },
+  "action:src/app/(console)/actions.ts#createInvitationAction": "invite_person",
+  "action:src/app/(console)/actions.ts#deleteAgentOAuthClientAction": "delete_agent_oauth_client",
+  "action:src/app/(console)/actions.ts#deleteDirectoryRuleAction": "delete_directory_rule",
+  "action:src/app/(console)/actions.ts#deleteEventSubscriptionAction": "delete_event_subscription",
+  "action:src/app/(console)/actions.ts#disconnectDirectoryAction": "disconnect_directory",
+  "action:src/app/(console)/actions.ts#markLlmModelEvaluatedAction": "set_model_evaluated",
+  "action:src/app/(console)/actions.ts#nameWorkspaceAction": "name_workspace",
+  "action:src/app/(console)/actions.ts#ownersTakeProductsAction": "owners_take_products",
+  "action:src/app/(console)/actions.ts#publishMcpIdentityDisableAction": "set_person_assistant_paused",
+  "action:src/app/(console)/actions.ts#publishMcpIdentityEnableAction": "set_person_assistant_paused",
+  "action:src/app/(console)/actions.ts#publishMcpKeyDisableAction": "set_connection_paused",
+  "action:src/app/(console)/actions.ts#publishMcpKeyEnableAction": "set_connection_paused",
+  "action:src/app/(console)/actions.ts#publishMcpToolDisableAction": "set_tool_offline",
+  "action:src/app/(console)/actions.ts#publishMcpToolEnableAction": "set_tool_offline",
+  "action:src/app/(console)/actions.ts#publishMcpToolLimitAction": "set_tool_daily_cap",
+  "action:src/app/(console)/actions.ts#readProductRolesAction": "read_product_roles",
+  "action:src/app/(console)/actions.ts#removeLlmProviderKeyAction": "remove_ai_vendor_key",
+  "action:src/app/(console)/actions.ts#resendInvitationAction": "resend_product_invitation",
+  "action:src/app/(console)/actions.ts#resetLlmRoutingPolicyAction": "reset_ai_routing",
+  "action:src/app/(console)/actions.ts#restartProductAction": "restart_product",
+  "action:src/app/(console)/actions.ts#revokeAppAction": "revoke_app",
+  "action:src/app/(console)/actions.ts#revokeInstallCodeAction": "revoke_install_code",
+  "action:src/app/(console)/actions.ts#revokeInvitationAction": "revoke_invitation",
+  "action:src/app/(console)/actions.ts#revokeMcpKeyAction": "revoke_mcp_key",
+  "action:src/app/(console)/actions.ts#saveBrandAction": "save_company_brand",
+  "action:src/app/(console)/actions.ts#saveLlmProviderKeyAction": {
+    "exempt": "human",
+    "why": "Pasting an AI vendor key hands over a credential, and no MCP tool accepts one (packages/shared/src/mcp/AGENTS.md): an Owner pastes it on AI, Keys. list_ai_vendor_keys says whether each is set and remove_ai_vendor_key removes one."
+  },
+  "action:src/app/(console)/actions.ts#saveMcpFailureNoteAction": "save_failure_note",
+  "action:src/app/(console)/actions.ts#savePersonAccessAction": "save_person_access",
+  "action:src/app/(console)/actions.ts#saveSignInProvidersAction": "set_sign_in_providers",
+  "action:src/app/(console)/actions.ts#setAppRoleAction": "grant_app",
+  "action:src/app/(console)/actions.ts#setEventSubscriptionEnabledAction": "set_event_subscription_enabled",
+  "action:src/app/(console)/actions.ts#setIdentityStatusAction": "set_person_status",
+  "action:src/app/(console)/actions.ts#setSuiteRunWithoutAskingAction": "set_run_without_asking",
+  "action:src/app/(console)/actions.ts#setSuiteScheduleAction": "set_scheduled_call_status",
+  "action:src/app/(console)/actions.ts#suspendIdentitiesAction": "suspend_people",
+  "action:src/app/(console)/actions.ts#syncDirectoryAction": "sync_directory",
+  "action:src/app/(console)/actions.ts#unmarkLlmModelEvaluatedAction": "set_model_evaluated",
+  "action:src/app/(console)/actions.ts#updateLlmAppLimitsAction": "set_ai_limits",
+  "action:src/app/(console)/actions.ts#updateLlmAudioRoutingAction": "set_ai_routing",
+  "action:src/app/(console)/actions.ts#updateLlmRoutingPolicyAction": "set_ai_routing",
+  "action:src/app/(console)/actions.ts#updateOrgAction": "update_organization",
+  "action:src/app/(console)/actions.ts#updateProductAction": "update_product",
+  "action:src/app/(console)/server-actions.ts#checkDomainAction": "check_domain",
+  "action:src/app/(console)/server-actions.ts#listInstallableAction": "list_installable_products",
+  "action:src/app/(console)/server-actions.ts#startServerOpAction": "run_server_operation",
+  "action:src/app/connections/actions.ts#revokeOwnConnection": "revoke_mcp_key",
+  "action:src/app/device/actions.ts#approveDevice": {
+    "exempt": "human",
+    "why": "The device-code approval is the person consenting, in their own browser session, to a foxden CLI signing in as them (modules/device/service.ts); an agent approving it would sign a CLI in on the person's behalf."
+  },
+  "action:src/app/device/actions.ts#denyDevice": {
+    "exempt": "human",
+    "why": "The device-code approval is the person consenting, in their own browser session, to a foxden CLI signing in as them (modules/device/service.ts); an agent approving it would sign a CLI in on the person's behalf."
+  },
+  "action:src/app/oauth/authorize/actions.ts#decideAuthorization": {
+    "exempt": "human",
+    "why": "The gateway's OAuth consent screen is the guard that protects an authorization code: it names the client and the host the code goes to and warns on an unfamiliar one (packages/shared/src/mcp/oauth.ts decideAuthorization, isUnfamiliarMcpRedirectUri). A person answers it; an agent never does."
+  },
+  "action:src/app/profile/actions.ts#followSignInNameAction": "set_my_name",
+  "action:src/app/profile/actions.ts#removePhotoAction": "set_my_photo",
+  "action:src/app/profile/actions.ts#saveNameAction": "set_my_name",
+  "action:src/app/profile/actions.ts#savePhotoAction": "set_my_photo",
+  "page:/": [
+    "get_home",
+    "suite_setup"
+  ],
+  "page:/assistants": "get_assistants_overview",
+  "page:/audit": "read_activity_log",
+  "page:/cli-access": "list_install_codes",
+  "page:/connections": "list_my_connections",
+  "page:/device": {
+    "exempt": "human",
+    "why": "The device-code approval is the person consenting, in their own browser session, to a foxden CLI signing in as them (modules/device/service.ts); an agent approving it would sign a CLI in on the person's behalf."
+  },
+  "page:/directory": [
+    "list_directory",
+    "preview_directory_sync"
+  ],
+  "page:/events": [
+    "list_event_subscriptions",
+    "list_event_deliveries"
+  ],
+  "page:/feed": "read_access_feed",
+  "page:/invitations": "list_invitations",
+  "page:/invite/[token]": {
+    "exempt": "visitor",
+    "why": "The invitee's own page, reached by the invitation link they were sent; the workspace reads invitations with list_invitations."
+  },
+  "page:/mcp/activity": "list_assistant_calls",
+  "page:/mcp/activity/[id]": "get_assistant_call",
+  "page:/mcp/controls": "list_assistant_controls",
+  "page:/mcp/failures": "list_assistant_failures",
+  "page:/mcp/scheduled": "list_scheduled_calls",
+  "page:/oauth/authorize": {
+    "exempt": "human",
+    "why": "The gateway's OAuth consent screen is the guard that protects an authorization code: it names the client and the host the code goes to and warns on an unfamiliar one (packages/shared/src/mcp/oauth.ts decideAuthorization, isUnfamiliarMcpRedirectUri). A person answers it; an agent never does."
+  },
+  "page:/people": [
+    "list_people",
+    "list_invitations",
+    "list_owners_behind"
+  ],
+  "page:/people/[id]": [
+    "get_person",
+    "read_product_roles"
+  ],
+  "page:/products": "list_products",
+  "page:/products/[app]": "get_product_server_settings",
+  "page:/profile": "get_my_profile",
+  "page:/profile/access": "get_my_access",
+  "page:/profile/activity": "get_my_activity",
+  "page:/profile/usage": "get_my_ai_usage",
+  "page:/server/backups": "get_backups",
+  "page:/server/connections": "get_server_connections",
+  "page:/server/system": "get_system_health",
+  "page:/settings/company": "get_company",
+  "page:/settings/models": "get_ai_limits_and_models",
+  "page:/settings/sign-in": "get_sign_in_settings",
+  "page:/signin": {
+    "exempt": "browser",
+    "why": "The sign-in page: signing in is a browser's act by nature."
+  },
+  "page:/signout": {
+    "exempt": "browser",
+    "why": "The sign-out page, ending this browser's session and the suite's sign-in."
+  },
+  "page:/usage": [
+    "get_ai_usage",
+    "list_ai_vendor_keys"
+  ],
+  "page:/usage/[app]": "get_ai_limits_and_models",
+  "page:/welcome/closed": {
+    "exempt": "browser",
+    "why": "The first-run setup link's refusal page, shown to a browser that opened a closed link."
+  },
+  "page:/welcome/continue": {
+    "exempt": "browser",
+    "why": "The first-run setup link's confirm page: the first Owner signing in by a browser."
+  },
+  "route:DELETE /api/cli/hosted-names/[ref]": {
+    "exempt": "machine",
+    "why": "The foxden CLI releases a hosted name with its release secret."
+  },
+  "route:DELETE /api/notifications": "clear_my_notifications",
+  "route:GET /api/auth/email/callback": {
+    "exempt": "browser",
+    "why": "The emailed sign-in link's callback, opened in the browser."
+  },
+  "route:GET /api/auth/entra/callback": {
+    "exempt": "browser",
+    "why": "Microsoft sign-in's callback, a third party's redirect."
+  },
+  "route:GET /api/auth/entra/start": {
+    "exempt": "browser",
+    "why": "Starts Microsoft sign-in, a redirect to a third party's consent."
+  },
+  "route:GET /api/auth/google/callback": {
+    "exempt": "browser",
+    "why": "Google sign-in's callback, a third party's redirect."
+  },
+  "route:GET /api/auth/google/start": {
+    "exempt": "browser",
+    "why": "Starts Google sign-in, a redirect to a third party's consent."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/authorize": {
+    "exempt": "browser",
+    "why": "The suite sign-in's OIDC authorization endpoint, which a product sends the browser to."
+  },
+  "route:GET /api/brand/logo": {
+    "exempt": "machine",
+    "why": "The company logo, public for mail clients and products that print it; the workspace reads it with get_company (includeLogo)."
+  },
+  "route:GET /api/cli/download/[asset]": {
+    "exempt": "machine",
+    "why": "The foxden CLI installer downloads a release asset with an install code."
+  },
+  "route:GET /api/cli/hosted-names": {
+    "exempt": "machine",
+    "why": "The foxden CLI's hosted-name API (contract in modules/hosted-names)."
+  },
+  "route:GET /api/cli/release": {
+    "exempt": "machine",
+    "why": "The foxden CLI asks which release to install."
+  },
+  "route:GET /api/cli/whoami": {
+    "exempt": "machine",
+    "why": "The foxden CLI checks whose its stored token is."
+  },
+  "route:GET /api/directory/entra/callback": {
+    "exempt": "browser",
+    "why": "Microsoft's admin-consent callback for a directory connection, a third party's redirect."
+  },
+  "route:GET /api/directory/entra/start": {
+    "exempt": "browser",
+    "why": "Starts Microsoft's admin consent for a directory, a third party's redirect; list_directory returns this address in connectUrls."
+  },
+  "route:GET /api/directory/google/callback": {
+    "exempt": "browser",
+    "why": "Google's consent callback for a directory connection, a third party's redirect."
+  },
+  "route:GET /api/directory/google/start": {
+    "exempt": "browser",
+    "why": "Starts Google's consent for a directory, a third party's redirect; list_directory returns this address in connectUrls."
+  },
+  "route:GET /api/end-session": {
+    "exempt": "browser",
+    "why": "The suite sign-in's OIDC end-session endpoint, which a product sends the browser to on sign-out."
+  },
+  "route:GET /api/feed/access-changes": {
+    "exempt": "machine",
+    "why": "The access feed every product polls with its feed secret."
+  },
+  "route:GET /api/feed/people": {
+    "exempt": "machine",
+    "why": "The people profiles feed each product reads with its feed secret."
+  },
+  "route:GET /api/feed/workspace": {
+    "exempt": "machine",
+    "why": "The workspace profile feed each product reads with its feed secret."
+  },
+  "route:GET /api/health": {
+    "exempt": "machine",
+    "why": "Health and version check for the updater and monitors."
+  },
+  "route:GET /api/jwks": {
+    "exempt": "machine",
+    "why": "The signing keys products verify sign-in assertions with."
+  },
+  "route:GET /api/mcp/directives": {
+    "exempt": "machine",
+    "why": "The MCP audit rail: products poll their directives with their feed secret."
+  },
+  "route:GET /api/notifications": "list_my_notifications",
+  "route:GET /api/notifications/preferences": "get_my_notification_preferences",
+  "route:GET /api/oauth/metadata/authorization-server": {
+    "exempt": "machine",
+    "why": "The gateway's OAuth authorization server metadata, read by MCP clients."
+  },
+  "route:GET /api/oauth/metadata/protected-resource/suite": {
+    "exempt": "machine",
+    "why": "The gateway's protected resource metadata, read by MCP clients."
+  },
+  "route:GET /api/openid-configuration": {
+    "exempt": "machine",
+    "why": "The suite sign-in's OIDC discovery document, read by products."
+  },
+  "route:GET /api/people/photo/[key]": {
+    "exempt": "machine",
+    "why": "A person's photo, drawn by connected products as a plain image by its random key; a person reads their own with get_my_profile."
+  },
+  "route:GET /api/profile/photo/google": {
+    "exempt": "browser",
+    "why": "Starts importing a profile photo through Google's consent, a third party's redirect; get_my_profile returns this address, set_my_photo uploads one."
+  },
+  "route:GET /api/profile/photo/microsoft": {
+    "exempt": "browser",
+    "why": "Starts importing a profile photo through Microsoft's consent, a third party's redirect; get_my_profile returns this address, set_my_photo uploads one."
+  },
+  "route:GET /api/server/jobs/[id]": "get_server_job",
+  "route:GET /api/settings/updates": "get_admin_updates",
+  "route:GET /api/suite-links": {
+    "exempt": "machine",
+    "why": "The suite switcher's list of product addresses, read by the shared app switcher."
+  },
+  "route:GET /api/suite/files/download/[token]": {
+    "exempt": "machine",
+    "why": "The gateway's single-use file download link (suite-mcp files)."
+  },
+  "route:GET /api/suite/files/upload/[token]": {
+    "exempt": "machine",
+    "why": "The gateway's single-use file upload link (suite-mcp files)."
+  },
+  "route:GET /api/suite/mcp": {
+    "exempt": "machine",
+    "why": "The foxden gateway's own MCP endpoint."
+  },
+  "route:GET /login": {
+    "exempt": "browser",
+    "why": "A redirect to the sign-in page, kept so the suite's usual sign-in address is not a 404."
+  },
+  "route:GET /welcome": {
+    "exempt": "browser",
+    "why": "The first-run setup link a browser opens; it redirects and signs nobody in."
+  },
+  "route:PATCH /api/notifications/preferences": "set_my_notification_preferences",
+  "route:POST /api/apps/link": {
+    "exempt": "machine",
+    "why": "A product reports which of its users an identity is, signed with its feed secret."
+  },
+  "route:POST /api/auth/demo": {
+    "exempt": "browser",
+    "why": "The playground's Enter the demo button, signing a browser in."
+  },
+  "route:POST /api/auth/email/start": {
+    "exempt": "browser",
+    "why": "Sends the emailed sign-in link for a browser signing in."
+  },
+  "route:POST /api/auth/setup": {
+    "exempt": "browser",
+    "why": "The first-run setup link's confirm button, minting the first Owner's browser session."
+  },
+  "route:POST /api/auth/signout": {
+    "exempt": "browser",
+    "why": "Signs this browser out."
+  },
+  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/cli/hosted-names": {
+    "exempt": "machine",
+    "why": "The foxden CLI claims a hosted name."
+  },
+  "route:POST /api/cli/hosted-names/[ref]/renew": {
+    "exempt": "machine",
+    "why": "A hosted box's renewal timer renews its name with its release secret."
+  },
+  "route:POST /api/cli/hosted-names/[ref]/verify": {
+    "exempt": "machine",
+    "why": "The foxden CLI asks for a hosted name's challenge to be checked."
+  },
+  "route:POST /api/cli/logout": {
+    "exempt": "machine",
+    "why": "The foxden CLI revokes its own token on logout."
+  },
+  "route:POST /api/device/code": {
+    "exempt": "machine",
+    "why": "The foxden CLI starts its device sign-in."
+  },
+  "route:POST /api/device/token": {
+    "exempt": "machine",
+    "why": "The foxden CLI polls for its device sign-in token."
+  },
+  "route:POST /api/end-session": {
+    "exempt": "browser",
+    "why": "The suite sign-in's OIDC end-session endpoint, posted by a browser on sign-out."
+  },
+  "route:POST /api/events": {
+    "exempt": "machine",
+    "why": "Products push suite events here from their outbox, signed with their feed secret."
+  },
+  "route:POST /api/events/subscription": {
+    "exempt": "machine",
+    "why": "A product asks for its own event subscription, signed with its feed secret."
+  },
+  "route:POST /api/link": {
+    "exempt": "machine",
+    "why": "A product reports the account it made for an assertion's identity."
+  },
+  "route:POST /api/llm/classify": {
+    "exempt": "machine",
+    "why": "The AI gateway: products call it with their feed secret."
+  },
+  "route:POST /api/llm/complete": {
+    "exempt": "machine",
+    "why": "The AI gateway: products call it with their feed secret."
+  },
+  "route:POST /api/llm/embed": {
+    "exempt": "machine",
+    "why": "The AI gateway: products call it with their feed secret."
+  },
+  "route:POST /api/llm/speak": {
+    "exempt": "machine",
+    "why": "The AI gateway: products call it with their feed secret."
+  },
+  "route:POST /api/llm/speak/status": {
+    "exempt": "machine",
+    "why": "The AI gateway: products ask whether speech is set up."
+  },
+  "route:POST /api/llm/status": {
+    "exempt": "machine",
+    "why": "The AI gateway: products ask their limits and routing."
+  },
+  "route:POST /api/llm/transcribe": {
+    "exempt": "machine",
+    "why": "The AI gateway: products call it with their feed secret."
+  },
+  "route:POST /api/mcp/events": {
+    "exempt": "machine",
+    "why": "The MCP audit rail: products push their call events."
+  },
+  "route:POST /api/notifications/read": "mark_my_notifications_read",
+  "route:POST /api/oauth/register": {
+    "exempt": "machine",
+    "why": "The gateway's OAuth dynamic client registration, called by MCP clients."
+  },
+  "route:POST /api/oauth/token": {
+    "exempt": "machine",
+    "why": "The gateway's OAuth token endpoint, called by MCP clients and agents' machine clients."
+  },
+  "route:POST /api/palette": {
+    "exempt": "browser",
+    "why": "Every product's command palette is a browser client of the gateway (suite-mcp/palette.ts): what it runs is the products' own tools, each already reachable through foxden."
+  },
+  "route:POST /api/settings/updates": "update_admin",
+  "route:POST /api/suite/mcp": {
+    "exempt": "machine",
+    "why": "The foxden gateway's own MCP endpoint."
+  },
+  "route:POST /api/suite/read-token": {
+    "exempt": "machine",
+    "why": "Library's server asks for reader-bound tokens, signed with its feed secret."
+  },
+  "route:POST /api/token": {
+    "exempt": "machine",
+    "why": "The suite sign-in's OIDC token endpoint, called by products."
+  },
+  "route:PUT /api/suite/files/upload/[token]": {
+    "exempt": "machine",
+    "why": "The gateway's single-use file upload link (suite-mcp files)."
+  }
+}

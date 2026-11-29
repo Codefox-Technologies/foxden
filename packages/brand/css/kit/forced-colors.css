@@ -1,0 +1,81 @@
+/* Forced colours (a Windows contrast theme). The browser swaps every author colour for the
+ * reader's system colours and drops box-shadows and author backgrounds, which erased the
+ * kit's state marks: a pressed toggle computed exactly like an unpressed one, and the
+ * highlighted option, the current tab, pill, segment, tree and table row and the chosen
+ * calendar day were drawn in washes, inset shadows and accent bars that are no longer there.
+ * System colours survive, so each family restates its marks in them, in one block apiece,
+ * as edges rather than fills: a fill would need forced-color-adjust: none (behind forced
+ * text the browser draws a Canvas backplate, so HighlightText on Highlight reads as blank
+ * bars), and that would let every author colour in the subtree through.
+ *   Chosen, pressed or highlighted: a 2px Highlight edge inside the control. Focused, the
+ *   control's ring takes Highlight too, so the ring still stands outside and says both.
+ *   The current object: a Highlight bar at its leading edge, or a Highlight outline.
+ *   A line drawn as a background: CanvasText.
+ * Imported last, so at equal specificity it outranks each family's own rule. */
+@layer components {
+  /* Choosing: the highlighted option, and a pressed toggle. */
+  @media (forced-colors: active) {
+    .fx-choosing-option[data-active] { outline: 2px solid Highlight; outline-offset: -2px; }
+    .fx-toggle[aria-pressed="true"] { border-color: Highlight; }
+    .fx-toggle[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -3px; }
+    .fx-toggle[aria-pressed="true"]:focus-visible { outline-color: Highlight; }
+  }
+
+  /* Buttons that hold a state: a pressed button in a group, a date preset, a period. */
+  @media (forced-colors: active) {
+    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current]) { border-color: Highlight; }
+    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -3px; }
+    :is(.fx-btn[aria-pressed="true"], .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current]):focus-visible { outline-color: Highlight; }
+  }
+
+  /* Navigation: the current tab's bar, pill and segment, the steps' rail, the contents entry. */
+  @media (forced-colors: active) {
+    .fx-tab[data-current]::after { background: Highlight; }
+    :is(.fx-tabs[data-variant="pills"] .fx-tab[data-current], .fx-seg-item[aria-checked="true"], .fx-seg-item[aria-current="page"]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+    :is(.fx-tabs[data-variant="pills"] .fx-tab[data-current], .fx-seg-item[aria-checked="true"], .fx-seg-item[aria-current="page"]):focus-visible { outline-color: Highlight; }
+    .fx-step:not(:last-child)::after { background: CanvasText; }
+    .fx-step[data-joined]::after { background: Highlight; }
+    :is(.fx-anchor-link[aria-current="location"], .fx-settings-nav-link[aria-current="page"])::before { background: Highlight; }
+  }
+
+  /* Lists: the current record's bar and the current tree row's. A tree chevron is not a box. */
+  @media (forced-colors: active) {
+    .fx-list-item.fx-current { border-inline-start: 3px solid Highlight; }
+    .fx-tree-row.fx-current::before { background: Highlight; }
+    .fx-tree-toggle { border-color: Canvas; }
+  }
+
+  /* Tables: the open row's marker, and a pressed filter figure. */
+  @media (forced-colors: active) {
+    .fx-table-kit tbody tr.fx-current > :first-child { border-inline-start: 3px solid Highlight; }
+    :is(button.fx-figure[aria-pressed="true"], a.fx-figure[data-filter][aria-current="true"]) { border-color: Highlight; }
+    :is(button.fx-figure[aria-pressed="true"], a.fx-figure[data-filter][aria-current="true"]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+    :is(button.fx-figure[aria-pressed="true"], a.fx-figure[data-filter][aria-current="true"]):focus-visible { outline-color: Highlight; }
+  }
+
+  /* Dates: the chosen day, the days between a range's ends, and today's ink mark. A plain
+     day loses the box forced colours would draw from its transparent border. */
+  @media (forced-colors: active) {
+    .fx-calendar-day { border-color: Canvas; }
+    .fx-calendar-day[data-selected] { border-color: Highlight; }
+    .fx-calendar-day[data-selected]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+    .fx-calendar-day[data-selected]:focus-visible { outline-color: Highlight; }
+    .fx-calendar-cell[data-range] .fx-calendar-day:not([data-selected]) { border-color: Highlight; }
+    .fx-calendar-day[data-today]::after { background: CanvasText; }
+    .fx-calendar-day[aria-disabled="true"] { color: GrayText; }
+  }
+
+  /* Boards, calendars, page thumbnails and signers: the selected card, event, page and signer take a Highlight edge. */
+  @media (forced-colors: active) {
+    :is(.fx-board-card[data-selected], .fx-calendar-event[data-selected]) { border-color: Highlight; }
+    :is(.fx-board-card[data-selected], .fx-calendar-event[data-selected]):not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+    .fx-pdf-thumbnail[aria-current="page"] .fx-pdf-thumbnail-paper { outline: 2px solid Highlight; outline-offset: 2px; }
+    /* The builder's chosen signer: its ink edge and inset are author colour and shadow, both dropped. */
+    .fx-signer-tile[data-chosen]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
+
+  /* The ring itself: forced colours draw it in CanvasText, outside the control, on every state. */
+  @media (forced-colors: active) {
+    :is(.fx-calendar-day, .fx-seg-item):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  }
+}

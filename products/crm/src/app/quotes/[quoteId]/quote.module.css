@@ -1,0 +1,171 @@
+/* The quote document: an A4 sheet of paper on the app's desk, and on paper the
+   sheet alone. The sheet is the customer's, so it is drawn in Fennec's light
+   tokens whatever the app's theme (a dark desk, a white page) and prints in the
+   same ink. Sora headings, Source Sans 3 text and Fragment Mono labels are the
+   app's own faces, set in the root layout. */
+
+.desk {
+  min-height: 100dvh;
+  padding: 0 16px 48px;
+}
+
+/* On screen only (`.no-print`): the way back and the print button, kept in reach while the sheet scrolls. */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: 14px 0;
+  background: var(--background);
+}
+
+.sheet {
+  --ink: var(--brand-fennec-ink-light);
+  --soft: color-mix(in srgb, var(--brand-fennec-ink-light) 62%, var(--brand-fennec-surface-light));
+  --rule: var(--brand-fennec-line-light);
+  --mark: var(--brand-accent);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 16mm;
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  background: var(--brand-fennec-surface-light);
+  box-shadow: 0 18px 40px -24px rgb(0 0 0 / 0.35);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  color-scheme: light;
+}
+
+/* The house label: Fragment Mono caps, wide-tracked. Without the body's
+   OpenType features: Fragment Mono's ss01 is a unicase set, and it printed
+   "DeSCrIPtIOn" (ui.css says the same of the table heads). */
+.label, .meta dt, .lines th { font-feature-settings: normal; }
+.label {
+  margin: 0 0 6px;
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Who it is from on the left, what it is on the right, over the accent rule. */
+.letterhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px 40px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--mark);
+  break-inside: avoid;
+}
+.seller { position: relative; min-width: 0; max-width: 60%; color: var(--soft); }
+/* The seller's own mark, as tall as it reads at, never wider than the column. */
+.logo { display: block; max-width: 100%; max-height: 56px; width: auto; height: auto; margin: 0 0 12px; }
+/* An admin's pencil, beside the seller's lines on screen only. */
+.sellerEdit { position: absolute; top: 0; right: -36px; }
+.sellerName { margin: 0 0 4px; color: var(--ink); font-family: var(--font-heading); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.heading { text-align: right; }
+.heading h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; line-height: 1.1; }
+.meta { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 3px 16px; margin: 12px 0 0; }
+.meta dt { color: var(--soft); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; line-height: 19px; text-transform: uppercase; }
+.meta dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.parties { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 40px; margin-top: 24px; break-inside: avoid; }
+.parties p { margin: 0; }
+.parties .strong { font-weight: 600; }
+.parties .soft { color: var(--soft); }
+
+/* The lines. The wrapper scrolls sideways on a phone and stands down in print,
+   where it would otherwise stop a long quote breaking across pages. */
+.lines { margin-top: 28px; overflow-x: auto; }
+.lines table { width: 100%; min-width: 560px; border-collapse: collapse; text-align: left; }
+.lines th {
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--ink);
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.lines td { padding: 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.lines :is(th, td) + :is(th, td) { padding-left: 16px; text-align: right; }
+.lines td + td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lines td:last-child { font-weight: 600; }
+.unit { color: var(--soft); }
+.empty { margin-top: 28px; padding: 24px; border: 1px dashed var(--rule); border-radius: 6px; color: var(--soft); text-align: center; }
+
+/* The sums, on the right under the amounts, kept together on one page. */
+.totals { width: min(100%, 320px); margin: 4px 0 0 auto; break-inside: avoid; }
+.totals div { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 5px 0; }
+.totals dt { color: var(--soft); }
+.totals dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.totals .grand {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-top: 2px solid var(--ink);
+  background: color-mix(in srgb, var(--mark) 12%, var(--brand-fennec-surface-light));
+}
+.totals .grand dt { color: var(--ink); font-weight: 600; }
+.grand dd { font-family: var(--font-heading); font-size: 17px; font-weight: 600; }
+
+.notes { margin-top: 28px; }
+.notes p { margin: 0; white-space: pre-wrap; }
+.notes .label { break-after: avoid; }
+
+/* What the figures are in. */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 36px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  color: var(--soft);
+  font-size: 11px;
+  break-inside: avoid;
+}
+
+@media (max-width: 639px) {
+  .desk { padding: 0 0 32px; }
+  .toolbar { padding: 10px 12px; }
+  .sheet { min-height: 0; padding: 24px 18px; border-width: 1px 0; border-radius: 0; }
+  .seller { max-width: none; }
+  .sellerEdit { right: 0; }
+  /* The pencil sits over the seller's column here, so a long name stops short of it rather than under it. */
+  .seller:has(.sellerEdit) .sellerName { padding-right: 32px; }
+  .heading { text-align: left; }
+  .meta { justify-content: start; }
+  .parties { grid-template-columns: 1fr; }
+}
+
+@media print {
+  .desk { min-height: 0; padding: 0; }
+  .sheet { max-width: none; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .lines { overflow: visible; }
+  .lines table { min-width: 0; }
+}
+
+/* The signature block (DEAL-08): three ruled lines for the customer to sign on paper. */
+.signature { margin-top: 28px; break-inside: avoid; }
+.signature dl { display: grid; grid-template-columns: 2fr 2fr 1fr; gap: 24px; margin: 18px 0 0; }
+.signature div { display: flex; flex-direction: column-reverse; gap: 6px; }
+.signature dt { color: var(--soft); font-size: 11px; }
+.signature dd { height: 28px; margin: 0; border-bottom: 1px solid var(--ink); }
+@media (max-width: 639px) { .signature dl { grid-template-columns: 1fr; } }

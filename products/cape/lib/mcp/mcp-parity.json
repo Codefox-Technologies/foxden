@@ -1,0 +1,544 @@
+{
+  "page:/": {
+    "exempt": "browser",
+    "why": "A redirect-only page: the bare root sends a signed-in person to /console, which is mapped."
+  },
+  "page:/admin": [
+    "get_outbound_status",
+    "get_sign_in_setup",
+    "list_unresolved_executions",
+    "get_provider_health",
+    "get_twilio_health",
+    "list_numbers",
+    "get_hours",
+    "get_queue",
+    "get_recording_policy",
+    "get_ai_policy",
+    "list_users",
+    "whoami"
+  ],
+  "page:/admin/access-log": "get_access_log",
+  "page:/admin/ai": [
+    "get_ai_policy",
+    "list_ai_jobs",
+    "list_never_send_numbers"
+  ],
+  "page:/admin/calling": [
+    "get_calling_settings",
+    "get_outbound_status"
+  ],
+  "page:/admin/campaigns": [
+    "list_campaigns",
+    "get_campaign",
+    "list_campaign_leads",
+    "list_outcome_sets",
+    "list_call_lists"
+  ],
+  "page:/admin/do-not-call": "list_do_not_call",
+  "page:/admin/fennec": "get_fennec_link",
+  "page:/admin/hours": "get_hours",
+  "page:/admin/lists": [
+    "list_call_lists",
+    "get_call_list",
+    "get_call_list_rows"
+  ],
+  "page:/admin/numbers": [
+    "list_numbers",
+    "list_prompts"
+  ],
+  "page:/admin/outcome-sets": [
+    "list_outcome_sets",
+    "get_outcome_set"
+  ],
+  "page:/admin/provider": [
+    "get_provider",
+    "get_provider_health",
+    "get_twilio_health",
+    "get_provider_inventory",
+    "list_provider_resources",
+    "list_provider_numbers",
+    "list_twilio_numbers",
+    "get_twilio_fallback",
+    "list_number_orders"
+  ],
+  "page:/admin/queue": "get_queue",
+  "page:/admin/recording": [
+    "get_recording_policy",
+    "get_monitoring_notices"
+  ],
+  "page:/admin/transfers": "list_transfer_destinations",
+  "page:/admin/updates": "get_update_status",
+  "page:/admin/users": "list_users",
+  "page:/calls": "list_calls",
+  "page:/calls/[id]": [
+    "get_call",
+    "get_call_transcript",
+    "get_recording_audio",
+    "get_recording_waveform"
+  ],
+  "page:/calls/[id]/caller": "get_caller_history",
+  "page:/console": [
+    "whoami",
+    "get_my_day",
+    "get_console_status",
+    "list_my_offers",
+    "get_offer_caller_history",
+    "list_my_lines",
+    "get_preview_card",
+    "get_power_dialing",
+    "list_my_notifications"
+  ],
+  "page:/console/dial": [
+    "get_fennec_contact",
+    "get_dial_basis",
+    "place_call"
+  ],
+  "page:/dialer": [
+    "list_my_lines",
+    "get_dial_basis",
+    "place_call"
+  ],
+  "page:/invite/[token]": {
+    "exempt": "browser",
+    "why": "The invited person's own sign-up page, reached by their single-use link before they have an account: they choose a password and are signed in."
+  },
+  "page:/lead": [
+    "list_team_agents",
+    "list_waiting_callers",
+    "list_alerts",
+    "list_team_callbacks",
+    "get_my_supervision"
+  ],
+  "page:/lead/label": "get_next_call_to_label",
+  "page:/login": {
+    "exempt": "browser",
+    "why": "The sign-in page."
+  },
+  "page:/reports": "get_report",
+  "page:/setup": {
+    "exempt": "browser",
+    "why": "First-run setup: creates the install's first manager account before anyone can sign in, so no person exists for the gateway to act as."
+  },
+  "page:/worklist": [
+    "list_worklist",
+    "list_my_callbacks",
+    "get_preview_card",
+    "get_power_dialing"
+  ],
+  "route:DELETE /api/admin/ai/never-send/[id]": "remove_never_send_number",
+  "route:DELETE /api/admin/destinations/[id]": "remove_transfer_destination",
+  "route:DELETE /api/admin/hours/days/[id]": "delete_hours_day",
+  "route:DELETE /api/admin/prompts/[id]": "delete_prompt",
+  "route:DELETE /api/notifications": "clear_my_notifications",
+  "route:GET /api/admin/access-log": "get_access_log",
+  "route:GET /api/admin/activity": {
+    "exempt": "machine",
+    "why": "Codefox Admin's Activity log reads Cape's entries here, signed with the feed secret (answerActivity)."
+  },
+  "route:GET /api/admin/ai-policy": "get_ai_policy",
+  "route:GET /api/admin/ai/jobs": "list_ai_jobs",
+  "route:GET /api/admin/ai/never-send": "list_never_send_numbers",
+  "route:GET /api/admin/calling": "get_calling_settings",
+  "route:GET /api/admin/calling/status": "get_outbound_status",
+  "route:GET /api/admin/campaigns": "list_campaigns",
+  "route:GET /api/admin/campaigns/[id]": "get_campaign",
+  "route:GET /api/admin/campaigns/[id]/leads": "list_campaign_leads",
+  "route:GET /api/admin/destinations": "list_transfer_destinations",
+  "route:GET /api/admin/fennec": "get_fennec_link",
+  "route:GET /api/admin/hours": "get_hours",
+  "route:GET /api/admin/lists": "list_call_lists",
+  "route:GET /api/admin/lists/[id]": "get_call_list",
+  "route:GET /api/admin/lists/[id]/rejected": "get_call_list_rejected_csv",
+  "route:GET /api/admin/lists/[id]/rows": "get_call_list_rows",
+  "route:GET /api/admin/mirror": {
+    "exempt": "machine",
+    "why": "Codefox Admin's access mirror, signed with the feed secret: who has Cape and at what level."
+  },
+  "route:GET /api/admin/monitoring": "get_monitoring_notices",
+  "route:GET /api/admin/numbers": "list_numbers",
+  "route:GET /api/admin/outcome-sets": "list_outcome_sets",
+  "route:GET /api/admin/outcome-sets/[id]": "get_outcome_set",
+  "route:GET /api/admin/prompts": "list_prompts",
+  "route:GET /api/admin/provider": "get_provider",
+  "route:GET /api/admin/provider/health": "get_provider_health",
+  "route:GET /api/admin/provider/inventory": "get_provider_inventory",
+  "route:GET /api/admin/provider/numbers": "list_provider_numbers",
+  "route:GET /api/admin/provider/numbers/search": "search_numbers_to_buy",
+  "route:GET /api/admin/provider/orders": "list_number_orders",
+  "route:GET /api/admin/provider/resources": "list_provider_resources",
+  "route:GET /api/admin/provider/twilio/fallback": "get_twilio_fallback",
+  "route:GET /api/admin/provider/twilio/health": "get_twilio_health",
+  "route:GET /api/admin/provider/twilio/numbers": "list_twilio_numbers",
+  "route:GET /api/admin/queue": "get_queue",
+  "route:GET /api/admin/recording-policy": "get_recording_policy",
+  "route:GET /api/admin/sign-in": "get_sign_in_setup",
+  "route:GET /api/admin/suppression": "list_do_not_call",
+  "route:GET /api/admin/unresolved": "list_unresolved_executions",
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Codefox Admin's Products page reads Cape's update status here, signed with the feed secret (answerSuiteUpdate)."
+  },
+  "route:GET /api/admin/updates": "get_update_status",
+  "route:GET /api/admin/users": "list_users",
+  "route:GET /api/agent/call-request": "get_placed_call",
+  "route:GET /api/agent/callback-zone": "get_callback_time_zone",
+  "route:GET /api/agent/consent": "get_call_consent",
+  "route:GET /api/agent/dial-basis": "get_dial_basis",
+  "route:GET /api/agent/fennec-contact": "get_fennec_contact",
+  "route:GET /api/agent/lines": "list_my_lines",
+  "route:GET /api/agent/offers": "list_my_offers",
+  "route:GET /api/agent/offers/[interactionId]/caller": "get_offer_caller_history",
+  "route:GET /api/agent/outcome-set": "get_call_outcome_set",
+  "route:GET /api/agent/power": "get_power_dialing",
+  "route:GET /api/agent/preview": "get_preview_card",
+  "route:GET /api/agent/status": "get_console_status",
+  "route:GET /api/agent/today": "get_my_day",
+  "route:GET /api/agent/transfer-targets": "list_transfer_targets",
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The sign-in callback from Codefox Admin."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts sign-in through Codefox Admin (a browser redirect)."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/callbacks": "list_my_callbacks",
+  "route:GET /api/calls": "list_calls",
+  "route:GET /api/calls/[id]": "get_call",
+  "route:GET /api/calls/[id]/caller": "get_caller_history",
+  "route:GET /api/calls/[id]/transcript": "get_call_transcript",
+  "route:GET /api/files/[objectId]": {
+    "exempt": "machine",
+    "why": "Fennec fetches a call's recording here when someone presses play in Fennec, signed with the pair secret; an internal file transfer between products."
+  },
+  "route:GET /api/healthz": {
+    "exempt": "machine",
+    "why": "Health check for the updater sidecar, the deploy and monitoring."
+  },
+  "route:GET /api/healthz/deploy": {
+    "exempt": "machine",
+    "why": "The deploy's health check: the running build's commit, read by the updater sidecar."
+  },
+  "route:GET /api/lead/agents": "list_team_agents",
+  "route:GET /api/lead/alerts": "list_alerts",
+  "route:GET /api/lead/callbacks": "list_team_callbacks",
+  "route:GET /api/lead/labels/next": "get_next_call_to_label",
+  "route:GET /api/lead/queue": "list_waiting_callers",
+  "route:GET /api/lead/supervise": "get_my_supervision",
+  "route:GET /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend: Codefox Admin's foxden gateway forwards tool calls here."
+  },
+  "route:GET /api/me": "whoami",
+  "route:GET /api/notifications": "list_my_notifications",
+  "route:GET /api/notifications/email": "get_notification_choices",
+  "route:GET /api/recordings/[segmentId]/audio": "get_recording_audio",
+  "route:GET /api/recordings/[segmentId]/peaks": "get_recording_waveform",
+  "route:GET /api/reports": "get_report",
+  "route:GET /api/reports/call-quality": "get_call_quality",
+  "route:GET /api/reports/export.csv": "export_report_csv",
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "Page chrome: the rail's app switcher reads the other suite apps' addresses here; an agent reaches every app through the gateway itself (foxden_status)."
+  },
+  "route:GET /api/voice/probe-tone": {
+    "exempt": "machine",
+    "why": "Test-harness audio the phone provider's <Play> fetches into a test call; off in production."
+  },
+  "route:GET /api/voice/prompt-audio/[audioId]": {
+    "exempt": "machine",
+    "why": "The phone provider's <Play> fetches a caller prompt's audio here by a signed URL during a call (the same URL plays a preview in the manager's browser); prompts are read and changed with list_prompts, update_prompt and preview_prompt."
+  },
+  "route:GET /api/voice/telnyx/hold-audio": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:GET /api/voice/telnyx/hold-music": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:GET /api/voice/twilio/ringback": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:GET /api/voice/twilio/ringback-audio": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:GET /api/worklist": "list_worklist",
+  "route:PATCH /api/admin/campaigns/[id]": "update_campaign",
+  "route:PATCH /api/admin/campaigns/[id]/leads/[leadId]": "update_campaign_lead",
+  "route:PATCH /api/admin/destinations/[id]": "update_transfer_destination",
+  "route:PATCH /api/admin/numbers/[id]": "update_number",
+  "route:PATCH /api/admin/outcome-sets/[id]": "update_outcome_set",
+  "route:PATCH /api/admin/prompts/[id]": "update_prompt",
+  "route:PATCH /api/admin/queue": "update_queue",
+  "route:PATCH /api/admin/users/[id]": "update_user",
+  "route:PATCH /api/notifications/email": "set_notification_choices",
+  "route:POST /api/admin/ai/jobs/[id]/retry": "retry_ai_job",
+  "route:POST /api/admin/ai/never-send": "add_never_send_number",
+  "route:POST /api/admin/calling": [
+    "set_own_sales_calls",
+    "add_existing_customer",
+    "set_client_outbound_limits",
+    "set_provider_daily_cap",
+    "set_provider_profile_bounds"
+  ],
+  "route:POST /api/admin/campaigns": "create_campaign",
+  "route:POST /api/admin/campaigns/[id]/state": "set_campaign_state",
+  "route:POST /api/admin/destinations": "add_transfer_destination",
+  "route:POST /api/admin/fennec/[clientId]/test": "test_fennec_link",
+  "route:POST /api/admin/fennec/deliveries/[deliveryId]/resend": "resend_fennec_delivery",
+  "route:POST /api/admin/hours/days": "set_hours_day",
+  "route:POST /api/admin/lists/[id]/archive": "archive_call_list",
+  "route:POST /api/admin/lists/upload": "upload_call_list",
+  "route:POST /api/admin/members": {
+    "exempt": "machine",
+    "why": "Codefox Admin's signed member invitation: Admin asks Cape to invite a person or make an agent identity."
+  },
+  "route:POST /api/admin/outcome-sets": "create_outcome_set",
+  "route:POST /api/admin/prompts": "create_prompt",
+  "route:POST /api/admin/prompts/[id]/audio": "upload_prompt_audio",
+  "route:POST /api/admin/prompts/preview": "preview_prompt",
+  "route:POST /api/admin/provider/connect": "verify_provider_account",
+  "route:POST /api/admin/provider/numbers/attach": "attach_provider_number",
+  "route:POST /api/admin/provider/orders": "order_number",
+  "route:POST /api/admin/provider/resources/[key]/create": "create_provider_resource",
+  "route:POST /api/admin/provider/resources/[key]/repair": "repair_provider_resource",
+  "route:POST /api/admin/provider/resources/profile/raise-daily-limit": "raise_provider_daily_limit",
+  "route:POST /api/admin/provider/twilio/numbers/attach": "attach_twilio_number",
+  "route:POST /api/admin/recordings/[segmentId]/release": "release_recording_from_review",
+  "route:POST /api/admin/suppression": [
+    "add_do_not_call",
+    "remove_do_not_call"
+  ],
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Codefox Admin's Update and Restart buttons ask Cape's sidecar through here, signed with the feed secret (answerSuiteUpdate)."
+  },
+  "route:POST /api/admin/updates": "install_update",
+  "route:POST /api/admin/users/[id]/invite": "reissue_invite",
+  "route:POST /api/admin/users/invite": "invite_user",
+  "route:POST /api/agent/accept": {
+    "exempt": "browser",
+    "why": "Answering an offer mints the single-use join token the console's browser joins the call's audio with (live audio). Declining is decline_offer."
+  },
+  "route:POST /api/agent/audio-report": {
+    "exempt": "browser",
+    "why": "The console's browser files what it measured of its own sound (devices, levels, jitter) at a call's end; it is read back on get_call's audioReport."
+  },
+  "route:POST /api/agent/call-rating": {
+    "exempt": "browser",
+    "why": "The agent rates how a call sounded at wrap-up, in the console she was on the call in; it is read back, by provider, on get_call_quality."
+  },
+  "route:POST /api/agent/back": "come_back_from_away",
+  "route:POST /api/agent/call-request": "place_call",
+  "route:POST /api/agent/consent": "record_call_consent",
+  "route:POST /api/agent/consult": "start_consult",
+  "route:POST /api/agent/consult/[id]/[action]": "finish_consult",
+  "route:POST /api/agent/decline": "decline_offer",
+  "route:POST /api/agent/device-token": {
+    "exempt": "browser",
+    "why": "Mints the softphone token for the browser's audio device (live audio)."
+  },
+  "route:POST /api/agent/dial": "place_call",
+  "route:POST /api/agent/hangup": "hang_up_call",
+  "route:POST /api/agent/hold": "hold_call",
+  "route:POST /api/agent/leave": "leave_call",
+  "route:POST /api/agent/line": {
+    "exempt": "browser",
+    "why": "The console's watchdog reports its browser phone line dropping or coming back; nothing a person presses."
+  },
+  "route:POST /api/agent/power": "control_power_run",
+  "route:POST /api/agent/power/next": {
+    "exempt": "browser",
+    "why": "The power run's countdown on the console dials the next customer and returns the join token its browser carries the audio on; the run is read with get_power_dialing and paused or stopped with control_power_run."
+  },
+  "route:POST /api/agent/preview": "take_next_preview_lead",
+  "route:POST /api/agent/preview/skip": "skip_preview_lead",
+  "route:POST /api/agent/recording": "set_recording_pause",
+  "route:POST /api/agent/release": {
+    "exempt": "browser",
+    "why": "The console's 20 s watchdog hands back an accepted call its browser audio never reached; nothing a person presses."
+  },
+  "route:POST /api/agent/session": {
+    "exempt": "browser",
+    "why": "Go available: claims the console session the browser's audio line takes calls on, superseding any other; there is no presence apart from that line (Go offline is the browser closing it). Away is ended with come_back_from_away; a lead takes a console offline with force_agent_offline."
+  },
+  "route:POST /api/agent/transfer": "transfer_call",
+  "route:POST /api/agent/wrapup": "wrap_up_call",
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Codefox Admin's signed back-channel sign-out, ending a person's Cape sessions."
+  },
+  "route:POST /api/auth/invite": {
+    "exempt": "browser",
+    "why": "The invited person accepts their single-use invitation and sets their own password, before they have an account."
+  },
+  "route:POST /api/auth/login": {
+    "exempt": "browser",
+    "why": "Sign-in with a password, the browser session it starts."
+  },
+  "route:POST /api/auth/logout": {
+    "exempt": "browser",
+    "why": "Sign-out, ending the browser session."
+  },
+  "route:POST /api/auth/setup": {
+    "exempt": "browser",
+    "why": "First-run setup creating the install's first manager account, before any person exists for the gateway to act as."
+  },
+  "route:POST /api/bug-report": "report_problem",
+  "route:POST /api/callbacks/[id]/call": {
+    "exempt": "browser",
+    "why": "Call now on a callback: holds it and mints the join token the console's browser joins the call's audio with. An agent asks the console to dial with place_call; the callback is completed with complete_callback."
+  },
+  "route:POST /api/callbacks/[id]/done": "complete_callback",
+  "route:POST /api/lead/agents/[userId]/back": "reset_agent_away",
+  "route:POST /api/lead/agents/[userId]/force-offline": "force_agent_offline",
+  "route:POST /api/lead/alerts/[eventId]/ack": "acknowledge_alert",
+  "route:POST /api/lead/callbacks/reassign": "reassign_callbacks",
+  "route:POST /api/lead/labels": "label_call_outcome",
+  "route:POST /api/lead/queue/[visitId]/assign": "assign_waiting_caller",
+  "route:POST /api/lead/queue/[visitId]/priority": "set_waiting_caller_priority",
+  "route:POST /api/lead/queue/[visitId]/pull": "take_waiting_caller",
+  "route:POST /api/lead/supervise": {
+    "exempt": "browser",
+    "why": "Listen, Whisper or Barge: starting to monitor returns the lead's join token and browser credential to carry the call's audio. The open supervision is read with get_my_supervision, switched with set_supervision_mode and ended with end_supervision."
+  },
+  "route:POST /api/lead/supervise/[id]/end": "end_supervision",
+  "route:POST /api/lead/supervise/[id]/mode": "set_supervision_mode",
+  "route:POST /api/leads/[id]/call": {
+    "exempt": "browser",
+    "why": "Call on the Preview card: dials the held lead and mints the join token the console's browser joins the call's audio with. The lead is taken with take_next_preview_lead and skipped with skip_preview_lead."
+  },
+  "route:POST /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend: Codefox Admin's foxden gateway forwards tool calls here."
+  },
+  "route:POST /api/notifications/read": "mark_my_notifications_read",
+  "route:POST /api/suite/library/calls": {
+    "exempt": "machine",
+    "why": "Vulpes Library reads one ended call's notes here to file them, signed with the pair secret."
+  },
+  "route:POST /api/voice/agent-join": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/call-status": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/conference-status": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/dial-action": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/incoming": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/menu": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/preflight": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/recording-status": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/telnyx/agent-join": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/telnyx/call-status": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/telnyx/conference-status": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/telnyx/incoming": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/telnyx/menu": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/telnyx/recording-status": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/telnyx/voicemail-done": {
+    "exempt": "machine",
+    "why": "Telnyx's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/agent-join": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/call-status": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/conference-status": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/dial-action": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/incoming": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/menu": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/preflight": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/recording-status": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/twilio/voicemail-done": {
+    "exempt": "machine",
+    "why": "Twilio's phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/voice/voicemail-done": {
+    "exempt": "machine",
+    "why": "The phone provider's webhook or media fetch during a live call (signed by the provider), never a person on a screen."
+  },
+  "route:POST /api/worklist/[id]/call-back": {
+    "exempt": "browser",
+    "why": "Call back on a worklist item: claims it and mints the join token the console's browser joins the call's audio with. The item is claimed with claim_worklist_item and the call asked of the console with place_call."
+  },
+  "route:POST /api/worklist/[id]/claim": "claim_worklist_item",
+  "route:POST /api/worklist/[id]/done": "complete_worklist_item",
+  "route:POST /api/worklist/[id]/release": "release_worklist_item",
+  "route:PUT /api/admin/ai-policy": "set_ai_policy",
+  "route:PUT /api/admin/calling": "update_calling_settings",
+  "route:PUT /api/admin/campaigns/[id]/lists": "set_campaign_lists",
+  "route:PUT /api/admin/fennec/[clientId]": "set_fennec_link",
+  "route:PUT /api/admin/hours": "set_hours",
+  "route:PUT /api/admin/lists/[id]/mapping": "map_call_list",
+  "route:PUT /api/admin/monitoring/[clientId]": "set_monitoring_notice",
+  "route:PUT /api/admin/provider": "save_provider_account",
+  "route:PUT /api/admin/provider/twilio/fallback": "set_twilio_fallback",
+  "route:PUT /api/admin/recording-policy": "set_recording_policy"
+}

@@ -1,0 +1,152 @@
+/* Lists, card parts and record previews. Only chassis roles; the selection
+   marker comes from instruments.css and never spends the focus outline. */
+@layer components {
+  .fx-list-frame { container: record-list / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; width: 100%;  box-sizing: border-box; }
+  .fx-list, .fx-list-group-items { display: grid; align-content: start; min-width: 0; margin: 0; padding: 0; list-style: none; }
+  .fx-list-item { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 10px 16px; position: relative; color: var(--fx-ink); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-list-item + .fx-list-item { border-top: 1px solid var(--fx-line-soft); }
+  .fx-list[data-variant="plain"] { padding: 4px 8px; }
+  .fx-list[data-variant="plain"] .fx-list-item { padding: 6px 8px; border-radius: var(--fx-radius); border-top: 0; }
+  .fx-list[data-variant="dense"] .fx-list-item { padding-block: 7px; }
+  .fx-list[data-variant="striped"] .fx-list-item { padding: 7px 10px; border: 0; border-radius: var(--fx-radius); }
+  .fx-list[data-variant="striped"] .fx-list-item:nth-child(odd):not(.fx-current) { background: var(--fx-grey-soft, var(--fx-surface-2)); }
+  .fx-list-main { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; max-width: 100%; padding: 2px 4px; margin: -2px -4px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; text-decoration: none; border-radius: calc(var(--fx-radius) - 2px); }
+  :is(a, button).fx-list-main { cursor: pointer; }
+  .fx-list-item:has(.fx-list-main:is(a, button):hover:not(:disabled)):not(.fx-current) { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-list-main:is(a, button):active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-list-body { display: grid; gap: 2px; flex: 1; min-width: 0; }
+  .fx-list-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .fx-list-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.4; font-weight: 600; }
+  .fx-list-sub { display: block; font-size: 13px; line-height: 1.45; color: var(--fx-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+  .fx-list-lead, .fx-list-trail { display: inline-flex; align-items: center; gap: 8px; flex: none; max-width: 100%; font-weight: 400; }
+  .fx-list-trail { flex: 0 1 auto; min-width: 0; max-width: 45%; flex-wrap: wrap; justify-content: flex-end; font-size: 13px; color: var(--fx-muted); }
+  .fx-list-meta { flex: 0 1 auto; max-width: 45%; min-width: 0; text-align: end; font-size: 13px; line-height: 1.4; color: var(--fx-muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+  /* The end slots cut with an ellipsis, never mid-glyph; ListItem puts their words in title. Words in a Dot (an
+     inbox, a stage) give way first, then a person's name; a gauge or chip beside them keeps its size. */
+  .fx-list-end-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-list-meta:has(> *) { display: inline-flex; align-items: center; justify-content: safe flex-end; gap: 8px; }
+  :is(.fx-list-meta, .fx-list-trail) > * { min-width: 0; }
+  .fx-list-meta > :not(.fx-dot-label, .fx-person) { flex: none; }
+  .fx-list-meta > .fx-person { flex: 0 1 auto; }
+  :is(.fx-list-meta, .fx-list-trail) > .fx-dot-label { display: block; flex: 0 4 auto; min-width: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :is(.fx-list-meta, .fx-list-trail) > .fx-dot-label > .fx-dot { margin-inline-end: 6px; }
+  /* A row that asks for it lets its title wrap; the decision itself matters more than one line. */
+  .fx-list-item[data-wrap] .fx-list-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .fx-list-item[data-wrap] .fx-list-title-line { align-items: flex-start; }
+  .fx-list-item.fx-current { background: var(--fx-accent-soft); box-shadow: inset 3px 0 0 var(--fx-accent); }
+  .fx-list-item.fx-current:dir(rtl) { box-shadow: inset -3px 0 0 var(--fx-accent); }
+  /* Outranks the rounded variants, so the marker stays a straight bar. */
+  .fx-list .fx-list-item.fx-current { border-start-start-radius: 0; border-end-start-radius: 0; }
+  .fx-list-item.fx-current .fx-list-title { color: var(--fx-ink); }
+  .fx-list-item[data-done] .fx-list-title { color: var(--fx-muted); font-weight: 500; }
+  .fx-list-done, .fx-list-attention { display: inline-flex; flex: none; }
+  .fx-list-done { color: var(--fx-muted); }
+  .fx-list-attention { color: var(--fx-warn); }
+  /* A row that needs doing says so with the amber clock beside its title, not a box: a box broke the list's rhythm
+     and outshouted the canon's attention mark, which is a topaz edge on a standalone tile, never on a row. */
+  .fx-list-main:disabled { color: var(--fx-muted-soft); background: transparent; box-shadow: none; cursor: not-allowed; }
+  .fx-list-main:disabled :is(.fx-list-title, .fx-list-sub, .fx-list-meta) { color: inherit; }
+  .fx-list-item:has(.fx-list-main:disabled) { background: transparent; box-shadow: inset 0 0 0 1px var(--fx-line); }
+  .fx-list-group { min-width: 0; }
+  .fx-list-group-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 8px 16px; color: var(--fx-muted); background: var(--fx-panel, var(--fx-surface-2)); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .fx-list-group-aside { margin-inline-start: auto; font-weight: 400; font-size: 13px; }
+  .fx-list-count, .fx-card-count { flex: none; }
+  /* A narrow list never cuts a label to its first letter ("Cu…", "P…"): under 560px a dot keeps only its dot
+     and a person only their face. The words are clipped rather than removed, so they stay in the row's
+     accessible name, and the end slot's title still carries them for a pointer. */
+  @container record-list (max-width: 559px) {
+    :is(.fx-list-meta, .fx-list-trail) > .fx-dot-label { flex: none; width: 8px; min-width: 0; text-overflow: clip; }
+    :is(.fx-list-meta, .fx-list-trail) > .fx-dot-label:has(> .fx-dot[data-size="sm"]) { width: 6px; }
+    :is(.fx-list-meta, .fx-list-trail) > .fx-person { flex: none; gap: 0; }
+    :is(.fx-list-meta, .fx-list-trail) > .fx-person > .fx-person-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+  @container record-list (max-width: 400px) {
+    .fx-list-item { flex-wrap: wrap; gap: 8px; }
+    .fx-list-main { flex-wrap: wrap; gap: 3px 8px; }
+    .fx-list-body { flex-basis: 100%; }
+    .fx-list-meta { max-width: 100%; text-align: start; }
+    .fx-list-trail { margin-inline-start: auto; }
+  }
+
+  /* A card never widens its track: a wide instrument inside it scrolls in its own region. */
+  .fx-card { min-width: 0; }
+  /* --fx-card-inset: how far a card's heading, body and footer sit in from its edge, 20px unless a host sets it.
+     A table and a settings row inside a card sit 16px in (table.css, frame.css), so a page that stacks cards,
+     tables and settings groups sets 16px once and every title shares one edge. */
+  .fx-card-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 16px var(--fx-card-inset, 20px); min-width: 0; }
+  .fx-card-header[data-tone="panel"] { background: var(--fx-panel, var(--fx-surface-2)); border-start-start-radius: inherit; border-start-end-radius: inherit; }
+  .fx-card-header[data-ruled] { border-bottom: 1px solid var(--fx-line-soft); }
+  .fx-card-heading { flex: 1 1 160px; min-width: 0; }
+  .fx-card-heading-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .fx-card-heading-title { margin: 0; min-width: 0; color: var(--fx-ink); font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: break-word; }
+  /* A mark before the title: 16px, the controls-and-headings icon size, in the
+     muted ink so the title stays the loudest thing on the line. */
+  .fx-card-heading-glyph { display: inline-flex; flex: none; color: var(--fx-muted); }
+  .fx-card-heading-glyph > svg { width: 16px; height: 16px; }
+  /* The head's own figure (canon 9, chart head): Sora 600 at 22px, tabular so a
+     changing number does not shuffle the line, with its words at the small
+     register on the same baseline. */
+  .fx-card-heading-figure { margin-inline-start: auto; display: inline-flex; align-items: baseline; gap: 5px; flex: none;
+    font-family: var(--fx-font-display, "Sora", sans-serif); font-size: 22px; font-weight: 600; line-height: 1.2;
+    font-variant-numeric: tabular-nums; color: var(--fx-ink); }
+  .fx-card-heading-figure small { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+  .fx-card-heading-sub { margin: 4px 0 0; color: var(--fx-muted); font-size: 13px; line-height: 1.5; overflow-wrap: break-word; font-weight: 400; }
+  .fx-card-aside { margin-inline-start: auto; color: var(--fx-muted); font-size: 13px; line-height: 1.5; font-weight: 400; }
+  .fx-card-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; max-width: 100%; }
+  .fx-card-actions > :is(button, a), .fx-card-footer > a { width: fit-content; white-space: nowrap; }
+  .fx-card-body { padding: 20px var(--fx-card-inset, 20px); min-width: 0; font-size: 15px; line-height: 1.6; color: var(--fx-ink); }
+  .fx-card-body[data-size="sm"] { padding: 16px; }
+  .fx-card-body > :first-child, .fx-card-reading > :first-child { margin-top: 0; }
+  .fx-card-body > :last-child, .fx-card-reading > :last-child { margin-bottom: 0; }
+  .fx-card-reading { width: 100%; max-width: 65ch; overflow-wrap: break-word; }
+  .fx-card-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 16px; padding: 12px var(--fx-card-inset, 20px); border-top: 1px solid var(--fx-line-soft); color: var(--fx-muted); font-size: 13px; }
+  .fx-card-footer > a { margin-inline-start: auto; }
+  .fx-card-sep { margin: 0; border: 0; border-top: 1px solid var(--fx-line-soft); }
+  .fx-card-subhead { margin: 0 0 8px; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--fx-muted); }
+
+  .fx-tree, .fx-tree-group { margin: 0; padding: 0; list-style: none; min-width: 0; }
+  .fx-tree { padding: 4px; }
+  .fx-tree-group { margin-inline-start: 18px; }
+  .fx-tree-node { min-width: 0; border-radius: var(--fx-radius); }
+  .fx-tree-row { position: relative; display: flex; align-items: center; gap: 4px; min-height: var(--fx-control-h); padding: 2px 6px; border-radius: var(--fx-radius); min-width: 0; color: inherit; text-decoration: none; }
+  .fx-tree-row:hover:not(.fx-current) { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-tree-row.fx-current { background: var(--fx-accent-soft); color: var(--fx-ink); border-start-start-radius: 0; border-end-start-radius: 0; }
+  .fx-tree-row.fx-current::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--fx-accent); }
+  .fx-tree-row.fx-current .fx-tree-link { font-weight: 600; }
+  .fx-tree-row:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-tree-link { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; padding-block: 4px; color: inherit; text-decoration: none; cursor: pointer; font-size: 14px; font-weight: 500; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-tree-icon { display: inline-flex; flex: none; }
+  .fx-tree-icon:empty { display: none; }
+  .fx-tree-spacer { width: 24px; flex: none; }
+  .fx-tree-toggle, .fx-sortable-grip, .fx-sortable-nudge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; padding: 0; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius); background: transparent; color: var(--fx-muted); cursor: pointer; }
+  .fx-tree-toggle { border-color: transparent; width: 24px; height: 24px; }
+  .fx-tree-toggle:dir(rtl) > .fx-icon { transform: scaleX(-1); }
+  :is(.fx-tree-toggle, .fx-sortable-grip, .fx-sortable-nudge):hover:not(:disabled) { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  :is(.fx-tree-toggle, .fx-sortable-grip, .fx-sortable-nudge):active:not(:disabled) {  color: var(--fx-accent-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-sortable-frame { min-width: 0; width: 100%; }
+  .fx-sortable { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+  .fx-sortable-item { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); min-width: 0; }
+  .fx-sortable-content { flex: 1; min-width: 0; overflow-wrap: break-word; font-size: 14px; }
+  .fx-sortable-actions { display: inline-flex; flex: none; gap: 4px; }
+  .fx-sortable-grip { touch-action: none; cursor: grab; }
+  .fx-sortable-item[data-dragging] { border-color: var(--fx-accent); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+  .fx-sortable-item[data-dragging] .fx-sortable-grip { cursor: grabbing; }
+  :is(.fx-sortable-grip, .fx-sortable-nudge):disabled { color: var(--fx-muted-soft); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: not-allowed; }
+  .fx-hover-card { box-sizing: border-box; width: 340px; max-width: calc(100vw - 24px); padding: 0; font-size: 14px; }
+  .fx-local-time { font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--fx-muted); }
+  /* A time inside a sentence (the head's sentence, the scope line) is a word of that sentence: it takes the sentence's
+     size and colour, not the meta register beside text. Pampas' "Summary of 30 responses since 10 Sept" drew the date
+     two sizes smaller than the words around it. */
+  :is(.fx-page-desc, .fx-scope-line) .fx-local-time { font: inherit; color: inherit; }
+  /* The row is the treeitem, and the one focus target in it. */
+  .fx-list-main:focus-visible, .fx-tree-row:focus-visible, .fx-sortable-grip:focus-visible, .fx-sortable-nudge:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
+  }
+  :is(.fx-card-header, .fx-card-body, .fx-card-footer, .fx-card-reading, .fx-tree, .fx-sortable, .fx-hover-card, .fx-list-group-head) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-list-lead > svg, .fx-tree-icon > svg, .fx-list-done > svg, .fx-list-attention > svg { width: 16px; height: 16px; }
+  .fx-list-trail > svg, .fx-list-meta > svg { width: 14px; height: 14px; }
+
+  .fx-card-title { font: 600 16px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-card-sub { font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+}

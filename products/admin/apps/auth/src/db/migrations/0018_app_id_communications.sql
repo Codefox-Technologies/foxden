@@ -1,0 +1,28 @@
+-- 0018_app_id_communications: add the `communications` label to the app_id
+-- enum.
+--
+-- Culpeo (the support agent in `products/communications`, currently deployed
+-- for Acme University as `acme-agent.codefox.ai`) joins `APP_IDS` in the shared contract
+-- for the LLM-gateway pairing and its own governed role vocabulary.
+-- `db/schema/enums.ts` builds `pgEnum("app_id", APP_IDS)` from that array by
+-- VALUE import, so the array growing is a migration, not just a code change —
+-- same rule 0008/0009/0015 established.
+--
+-- `app_id` types four columns: `app_identities.app`, `access_events.app`,
+-- `llm_app_limits.app` and `llm_routing_policy.app`. Without this label the
+-- integration suite's "app_id is exactly APP_IDS" assertion fails, and the
+-- gateway would pass `communications` through `appIdSchema` only for every
+-- app_id-typed insert to error at the database.
+--
+-- Behaviourally inert on its own — this is data-only, additive. The LLM
+-- routing seed is its own migration (0019), applied in its own later
+-- transaction, same ordering discipline as 0015/0015.
+--
+-- Ordering matters: the assertion compares `enumsortorder` against `APP_IDS`
+-- element for element. A bare ADD VALUE appends, and `communications` is last
+-- in the array, so the two line up.
+--
+-- IF NOT EXISTS keeps a hand-applied hotfix from failing the checksum-ledgered
+-- run later. Never edit an applied migration; add a new file instead.
+
+ALTER TYPE app_id ADD VALUE IF NOT EXISTS 'communications';

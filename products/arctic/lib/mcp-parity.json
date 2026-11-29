@@ -1,0 +1,324 @@
+{
+  "page:/": [
+    "list_meetings",
+    "get_meeting",
+    "list_calendar_events",
+    "find_person",
+    "list_booking_links"
+  ],
+  "page:/b/[slug]": {
+    "exempt": "visitor",
+    "why": "The public booking page a guest opens from a host's booking link to pick a time; the host manages links with the booking tools."
+  },
+  "page:/b/cancel/[token]": {
+    "exempt": "visitor",
+    "why": "The guest's own cancel page, reached by the link in their booking confirmation; the host cancels with cancel_booking."
+  },
+  "page:/connect": [
+    "get_notetaker_accounts",
+    "sign_in_notetaker_account"
+  ],
+  "page:/m/[slug]": [
+    "get_meeting"
+  ],
+  "page:/onboarding": [
+    "get_setup_checklist"
+  ],
+  "page:/s/[token]": {
+    "exempt": "visitor",
+    "why": "The public share page anyone with a meeting's link opens without signing in; the owner manages the link with create_meeting_link and revoke_meeting_link."
+  },
+  "page:/settings": [
+    "get_settings"
+  ],
+  "page:/settings/[section]": [
+    "get_settings",
+    "list_notifications",
+    "get_glossary",
+    "list_members",
+    "get_activity_log",
+    "get_updates_status",
+    "get_fleet_health",
+    "get_setup_checklist"
+  ],
+  "page:/signin": {
+    "exempt": "browser",
+    "why": "The sign-in page."
+  },
+  "route:DELETE /api/booking/types/[id]": "delete_booking_link",
+  "route:DELETE /api/meetings/[id]": "delete_meeting",
+  "route:DELETE /api/meetings/[id]/bot": "stop_meeting_bot",
+  "route:DELETE /api/meetings/[id]/link": "revoke_meeting_link",
+  "route:DELETE /api/meetings/import/drive": "disconnect_google_drive",
+  "route:DELETE /api/notifications": "clear_notifications",
+  "route:DELETE /api/settings/invites/[id]": "revoke_invitation",
+  "route:GET /api/admin/activity": {
+    "exempt": "machine",
+    "why": "Codefox Admin's activity-log feed, signed with the feed secret; a person reads the log with get_activity_log."
+  },
+  "route:GET /api/admin/mirror": {
+    "exempt": "machine",
+    "why": "Codefox Admin's access mirror for its Suite panel, signed with the feed secret."
+  },
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Codefox Admin's read of Arctic's update status, signed with the feed secret; a person updates Arctic from Admin's Products page or Settings, Updates."
+  },
+  "route:GET /api/auth/[...nextauth]": {
+    "exempt": "browser",
+    "why": "Auth.js sign-in, session and callback endpoints."
+  },
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The Codefox Admin sign-in callback."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts sign-in through Codefox Admin (a redirect)."
+  },
+  "route:GET /api/auth/microsoft/callback": {
+    "exempt": "browser",
+    "why": "The Microsoft sign-in callback."
+  },
+  "route:GET /api/auth/microsoft/start": {
+    "exempt": "browser",
+    "why": "Starts Microsoft sign-in (a redirect to its consent screen)."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/auth/suite-signout": {
+    "exempt": "browser",
+    "why": "Sign-out, a redirect through Codefox Admin's end-session."
+  },
+  "route:GET /api/b/[slug]/slots": {
+    "exempt": "visitor",
+    "why": "The free times the public booking page shows a guest."
+  },
+  "route:GET /api/booking": "list_booking_links",
+  "route:GET /api/bot-config": {
+    "exempt": "machine",
+    "why": "The bot-service container pulls its settings at startup with BOT_SERVICE_SECRET; no person calls it."
+  },
+  "route:GET /api/calendar": "get_settings",
+  "route:GET /api/calendar/callback": {
+    "exempt": "browser",
+    "why": "The calendar provider's OAuth redirect back to Arctic; connect_calendar returns the address that starts it."
+  },
+  "route:GET /api/calendar/connect": {
+    "exempt": "browser",
+    "why": "Redirects the person's browser to Google's or Microsoft's consent screen; connect_calendar returns this address for the person to open."
+  },
+  "route:GET /api/calendar/events": "list_calendar_events",
+  "route:GET /api/config": "get_settings",
+  "route:GET /api/connect": "get_notetaker_accounts",
+  "route:GET /api/connect/authz": {
+    "exempt": "machine",
+    "why": "nginx's auth_request check in front of the notetaker's live-browser stream (noVNC); no person calls it."
+  },
+  "route:GET /api/cron/calendar-sync": {
+    "exempt": "machine",
+    "why": "The calendar sweep's cron tick, gated by CRON_SECRET; a person syncs with sync_calendar_now."
+  },
+  "route:GET /api/cron/crm-backfill": {
+    "exempt": "machine",
+    "why": "An operator's cron/curl trigger gated by CRON_SECRET that queues the CRM backfill; no screen offers it."
+  },
+  "route:GET /api/cron/fleet-check": {
+    "exempt": "machine",
+    "why": "The fleet health check's cron tick, gated by CRON_SECRET; a person reads it with get_fleet_health."
+  },
+  "route:GET /api/events": {
+    "exempt": "browser",
+    "why": "The live server-sent-event stream that tells an open tab to refetch; the data it signals is read with the read tools."
+  },
+  "route:GET /api/health": {
+    "exempt": "machine",
+    "why": "The health and version check the updater sidecar and monitors poll."
+  },
+  "route:GET /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend."
+  },
+  "route:GET /api/meetings": "list_meetings",
+  "route:GET /api/meetings/[id]": "get_meeting",
+  "route:GET /api/meetings/[id]/agent-assist": "get_agent_assist",
+  "route:GET /api/meetings/[id]/brand-moment": "get_brand_moment",
+  "route:GET /api/meetings/[id]/brand-moment/preview": "download_brand_moment_preview",
+  "route:GET /api/meetings/[id]/corrections": "get_transcript_corrections",
+  "route:GET /api/meetings/[id]/link": "get_meeting",
+  "route:GET /api/meetings/[id]/recording": "download_recording",
+  "route:GET /api/meetings/[id]/sidecar": "get_sidecar",
+  "route:GET /api/meetings/[id]/transcript": "get_meeting",
+  "route:GET /api/meetings/[id]/transcript/protection": "get_meeting",
+  "route:GET /api/meetings/import": "list_recording_imports",
+  "route:GET /api/meetings/import/drive/connect": {
+    "exempt": "browser",
+    "why": "Redirects the person's browser to Google's consent screen for Drive, which is the person's own to grant; list_recording_imports shows whether Drive is connected and import_recordings says to connect it in the web app."
+  },
+  "route:GET /api/notifications": "list_notifications",
+  "route:GET /api/notifications/preferences": "get_settings",
+  "route:GET /api/org-members": "list_colleagues",
+  "route:GET /api/people": "find_person",
+  "route:GET /api/people/[email]": "find_person",
+  "route:GET /api/people/image": "get_person_photo",
+  "route:GET /api/s/[token]/recording": {
+    "exempt": "visitor",
+    "why": "The recording behind a public share link, opened by whoever holds the link; a workspace person uses download_recording."
+  },
+  "route:GET /api/search": "search_meetings",
+  "route:GET /api/settings/activity": "get_activity_log",
+  "route:GET /api/settings/branding": "get_settings",
+  "route:GET /api/settings/config": "get_settings",
+  "route:GET /api/settings/failures": "get_meeting_failures",
+  "route:GET /api/settings/fleet": "get_fleet_health",
+  "route:GET /api/settings/glossary": "get_glossary",
+  "route:GET /api/settings/glossary/sources": "get_glossary",
+  "route:GET /api/settings/members": "list_members",
+  "route:GET /api/settings/notetaker": "get_settings",
+  "route:GET /api/settings/onboarding": "get_setup_checklist",
+  "route:GET /api/settings/organization": "get_settings",
+  "route:GET /api/settings/recap-email": "get_settings",
+  "route:GET /api/settings/updates": "get_updates_status",
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "The app picker's links to the other Codefox products; an agent already reaches every product through the gateway, whose foxden_status lists them."
+  },
+  "route:PATCH /api/calendar": "set_my_calendar_rules",
+  "route:PATCH /api/meetings/[id]": [
+    "update_meeting",
+    "set_meeting_archived",
+    "set_action_item_done"
+  ],
+  "route:PATCH /api/meetings/[id]/bot": "set_meeting_recording",
+  "route:PATCH /api/meetings/[id]/link": "create_meeting_link",
+  "route:PATCH /api/notifications/preferences": "set_notification_preferences",
+  "route:PATCH /api/settings/branding": "set_workspace_branding",
+  "route:PATCH /api/settings/config": "set_install_config",
+  "route:PATCH /api/settings/members/[id]": [
+    "set_member_role",
+    "set_member_active"
+  ],
+  "route:PATCH /api/settings/notetaker": "set_notetaker",
+  "route:PATCH /api/settings/organization": [
+    "set_sharing_default",
+    "rename_company"
+  ],
+  "route:PATCH /api/settings/updates": "set_auto_update",
+  "route:POST /api/admin/members": {
+    "exempt": "machine",
+    "why": "Codefox Admin's signed member invitation (provision contract), not a person's request."
+  },
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Codefox Admin's signed update and restart of Arctic through its sidecar, not a person's request."
+  },
+  "route:POST /api/auth/[...nextauth]": {
+    "exempt": "browser",
+    "why": "Auth.js sign-in and sign-out endpoints."
+  },
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Codefox Admin's back-channel logout, a signed server-to-server call."
+  },
+  "route:POST /api/auth/password/invite": {
+    "exempt": "browser",
+    "why": "An invitee choosing a password from their invitation link, which signs them in."
+  },
+  "route:POST /api/auth/password/reset": {
+    "exempt": "browser",
+    "why": "Choosing a new password from a reset link, which signs the person in."
+  },
+  "route:POST /api/auth/password/setup": {
+    "exempt": "browser",
+    "why": "Setting the first password on a fresh install, which signs the person in."
+  },
+  "route:POST /api/auth/password/signin": {
+    "exempt": "browser",
+    "why": "Password sign-in."
+  },
+  "route:POST /api/auth/suite-signout": {
+    "exempt": "browser",
+    "why": "The user menu's Sign out."
+  },
+  "route:POST /api/b/[slug]/book": {
+    "exempt": "visitor",
+    "why": "A guest booking a time on a host's public booking page."
+  },
+  "route:POST /api/b/cancel/[token]": {
+    "exempt": "visitor",
+    "why": "A guest cancelling their own booking from the link in their confirmation."
+  },
+  "route:POST /api/booking/bookings/[id]/cancel": "cancel_booking",
+  "route:POST /api/booking/types": "create_booking_link",
+  "route:POST /api/bots": "dispatch_meeting_bot",
+  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/calendar/connect-link": {
+    "exempt": "human",
+    "why": "Its whole point is to take a calendar's private iCal address, a secret no tool may accept (packages/shared/src/mcp/AGENTS.md); the person pastes it on Settings \u2192 Calendar connection, and connect_calendar answers with that page."
+  },
+  "route:POST /api/calendar/disconnect": "disconnect_calendar",
+  "route:POST /api/calendar/import-photos": "import_teammate_photos",
+  "route:POST /api/calendar/sync-now": "sync_calendar_now",
+  "route:POST /api/connect": "sign_in_notetaker_account",
+  "route:POST /api/cron/calendar-sync": {
+    "exempt": "machine",
+    "why": "The calendar sweep's cron tick, gated by CRON_SECRET; a person syncs with sync_calendar_now."
+  },
+  "route:POST /api/cron/crm-backfill": {
+    "exempt": "machine",
+    "why": "An operator's cron/curl trigger gated by CRON_SECRET that queues the CRM backfill; no screen offers it."
+  },
+  "route:POST /api/cron/fleet-check": {
+    "exempt": "machine",
+    "why": "The fleet health check's cron tick, gated by CRON_SECRET; a person reads it with get_fleet_health."
+  },
+  "route:POST /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend."
+  },
+  "route:POST /api/meetings/[id]/agent-assist": "operate_agent_assist",
+  "route:POST /api/meetings/[id]/ask": "ask_meeting",
+  "route:POST /api/meetings/[id]/bot": "retry_meeting_bot",
+  "route:POST /api/meetings/[id]/brand-moment": "operate_brand_moment",
+  "route:POST /api/meetings/[id]/corrections": "undo_transcript_correction",
+  "route:POST /api/meetings/[id]/email": "email_meeting_notes",
+  "route:POST /api/meetings/[id]/enhance": "enhance_meeting",
+  "route:POST /api/meetings/[id]/link": "create_meeting_link",
+  "route:POST /api/meetings/[id]/redact": "remove_meeting_part",
+  "route:POST /api/meetings/[id]/sidecar": "operate_sidecar",
+  "route:POST /api/meetings/import": "import_recordings",
+  "route:POST /api/meetings/import/[id]/retry": "retry_recording_import",
+  "route:POST /api/meetings/import/resolve": "preview_recording_import",
+  "route:POST /api/notifications/read": "mark_notifications_read",
+  "route:POST /api/settings/glossary/scan": "scan_meetings_for_glossary",
+  "route:POST /api/settings/glossary/suggestions/[id]": [
+    "accept_glossary_suggestion",
+    "dismiss_glossary_suggestion",
+    "restore_glossary_suggestion"
+  ],
+  "route:POST /api/settings/members": "invite_member",
+  "route:POST /api/settings/members/[id]/reset-link": {
+    "exempt": "human",
+    "why": "Its whole point is to hand a manager a one-time password-reset link, a credential no tool may return (packages/shared/src/mcp/AGENTS.md); a manager makes and copies it on Settings \u2192 People."
+  },
+  "route:POST /api/settings/updates": "apply_update",
+  "route:POST /api/suite/read": {
+    "exempt": "machine",
+    "why": "Library's suite-graph read, with a reader-bound token Codefox Admin minted; another product's call."
+  },
+  "route:POST /api/webhooks/bot": {
+    "exempt": "machine",
+    "why": "The bot service's signed webhook (transcript, status, roster)."
+  },
+  "route:POST /api/webhooks/library": {
+    "exempt": "machine",
+    "why": "Library's signed webhook while the two are paired."
+  },
+  "route:PUT /api/booking/types/[id]": "update_booking_link",
+  "route:PUT /api/meetings/import/[id]/upload": ["import_recordings", "upload_recording"],
+  "route:PUT /api/meetings/import/upload/[token]": "upload_recording",
+  "route:PUT /api/settings/glossary": "set_glossary",
+  "route:PUT /api/settings/recap-email": "set_recap_email"
+}

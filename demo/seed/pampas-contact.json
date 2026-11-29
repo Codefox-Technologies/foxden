@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    {
+      "id": "p1",
+      "title": "Get in touch"
+    }
+  ],
+  "fields": [
+    {
+      "id": "name",
+      "key": "name",
+      "type": "short_text",
+      "label": "Your name",
+      "pageId": "p1",
+      "required": true,
+      "autocomplete": "name",
+      "validation": {
+        "maxLength": 200
+      }
+    },
+    {
+      "id": "email",
+      "key": "email",
+      "type": "email",
+      "label": "Email",
+      "pageId": "p1",
+      "required": true,
+      "autocomplete": "email"
+    },
+    {
+      "id": "company",
+      "key": "company",
+      "type": "short_text",
+      "label": "Company",
+      "pageId": "p1",
+      "autocomplete": "organization",
+      "validation": {
+        "maxLength": 200
+      }
+    },
+    {
+      "id": "reason",
+      "key": "reason",
+      "type": "select",
+      "label": "What is this about?",
+      "pageId": "p1",
+      "required": true,
+      "options": [
+        {
+          "id": "quote",
+          "label": "I would like a quote"
+        },
+        {
+          "id": "order",
+          "label": "A question about an order"
+        },
+        {
+          "id": "other",
+          "label": "Something else"
+        }
+      ]
+    },
+    {
+      "id": "order",
+      "key": "order",
+      "type": "short_text",
+      "label": "Order number (optional)",
+      "pageId": "p1",
+      "hiddenByDefault": true,
+      "validation": {
+        "maxLength": 50
+      }
+    },
+    {
+      "id": "message",
+      "key": "message",
+      "type": "long_text",
+      "label": "Tell us a little",
+      "pageId": "p1",
+      "validation": {
+        "maxLength": 5000
+      }
+    }
+  ],
+  "logic": [
+    {
+      "id": "show-order",
+      "when": {
+        "all": [
+          {
+            "source": "field:reason",
+            "operator": "is",
+            "value": "order"
+          }
+        ]
+      },
+      "then": [
+        {
+          "action": "show",
+          "fieldId": "order"
+        }
+      ]
+    }
+  ],
+  "variables": [],
+  "hiddenFields": [
+    "source"
+  ],
+  "screens": {
+    "thankYou": {
+      "title": "Thanks, @{field.name|friend}.",
+      "message": "We read every message ourselves and reply within one business day."
+    }
+  },
+  "layout": "focus",
+  "theme": {
+    "density": "regular"
+  },
+  "settings": {
+    "privacy": {
+      "url": "https://example.com/privacy"
+    },
+    "captureUtm": true,
+    "locale": "en"
+  }
+}

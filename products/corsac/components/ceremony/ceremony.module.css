@@ -1,0 +1,789 @@
+/* The signing ceremony: what is Corsac's own. Every control, dialog, notice,
+   tab, field and screen card is the den library's (Button, Dialog, Field,
+   Tabs, RadioCards, FileDrop, Alert, Banner, Progress, RowActions,
+   BrandScreen); what is left here is layout, the dock that floats over the
+   document, and the field boxes drawn on the PDF. Colour is chassis roles
+   (var(--fx-*)), never a hex. Single column below 768px. */
+
+.root {
+  /* The dynamic viewport: 100vh on mobile Safari is the height with the URL
+     bar collapsed, so the page starts taller than the screen. */
+  min-height: 100dvh;
+  background: var(--fx-texture, none), var(--fx-ground);
+  color: var(--fx-ink);
+  font-family: var(--fx-font-body, var(--font-source-sans)), system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- header ---------- */
+
+/* The top bar of a public face: white, the organisation's mark and the
+   document's name, the overflow menu at its end, a hairline under it. */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+  background: var(--fx-surface);
+  border-bottom: 1px solid var(--fx-line);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--fx-font-display, var(--font-sora)), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fx-accent-deep, var(--fx-ink));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.moreButton {
+  margin-inline-start: auto;
+}
+
+/* Embedded mode: the attribution that stands in for the
+   title bar, and on the full-screen states a line under the body. */
+.poweredByHeader {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--fx-muted);
+}
+
+.poweredBy {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--fx-muted);
+}
+
+/* ---------- document area ---------- */
+
+.docArea {
+  flex: 1;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 20px 12px 160px;
+  /* Without border-box, 100% width + side padding overflows narrow
+     viewports by 24px (mobile Chrome then zooms out to fit, breaking touch
+     coordinates). */
+  box-sizing: border-box;
+}
+
+/* ---------- field overlays ----------
+
+   Corsac's own surface: a box per field, drawn at the PDF's scale over the
+   page. An own field still to fill is "needs doing" (canon §6: the
+   attention wash with its topaz edge, the action sitting in it); the guided
+   walk's next stop carries a wider ring of the same; a filled one goes quiet
+   on white; another signer's value is a dashed grey box. */
+
+/* Geometry-owning wrapper for own fields: positions the box but never
+   clips, so the clear button's -12px offset (and its 44px tap target)
+   stays hittable outside the field bounds. */
+.fieldShell {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.field {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  /* The shell (or, for .fieldOther, this element's inline style) carries
+     the height-scaled font size. */
+  font-size: inherit;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.fieldOwn {
+  composes: field;
+  background: var(--fx-attention-wash);
+  border: 1.5px solid var(--fx-attention-edge);
+  cursor: pointer;
+  padding: 0 4px;
+  color: var(--fx-ink-2, var(--fx-ink));
+  /* Empty to filled, and the "next" ring moving on, settle rather than
+     snap: the box is what the signer is looking at when it changes. */
+  transition:
+    background-color var(--fx-motion) var(--fx-ease),
+    border-color var(--fx-motion) var(--fx-ease),
+    box-shadow var(--fx-motion) var(--fx-ease);
+}
+
+.fieldOwn:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.fieldOptional {
+  border-style: dashed;
+}
+
+.fieldNext {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--fx-attention-edge) 45%, transparent);
+}
+
+.fieldFilled {
+  background: color-mix(in oklab, var(--fx-surface) 80%, transparent);
+  border-color: var(--fx-line-strong);
+  border-style: solid;
+  cursor: default;
+  color: var(--fx-ink);
+}
+
+.fieldOther {
+  composes: field;
+  /* No clear button to unclip, so no shell: this box is positioned
+     directly (inline left/top/width/height override .field's 100%). */
+  position: absolute;
+  background: color-mix(in oklab, var(--fx-ink) 4%, transparent);
+  border: 1px dashed var(--fx-line-strong);
+  color: var(--fx-ink);
+  padding: 0 4px;
+}
+
+.fieldLabel {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.fieldImg {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.fieldClear {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--fx-line-strong);
+  background: var(--fx-surface);
+  color: var(--fx-muted);
+  box-shadow: var(--fx-control-lift, none);
+  cursor: pointer;
+  z-index: 2;
+  transition: transform var(--fx-motion-press) var(--fx-ease);
+}
+
+.fieldClear:hover {
+  background: var(--fx-hover, var(--fx-surface-2));
+  color: var(--fx-ink);
+}
+
+.fieldClear:active {
+  transform: scale(var(--fx-press-scale));
+}
+
+/* Invisible overlay stretching the tap target to the mandated 44×44 minimum
+   without growing the 24px visual. */
+.fieldClear::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* Same button, mirrored to the opposite corner — a filled signature/initials
+   field carries both: Edit (redraw or retype) at top-left, Clear at
+   top-right, so the auto-reused adoption is never a one-way door. */
+.fieldEdit {
+  composes: fieldClear;
+  right: auto;
+  left: -12px;
+}
+
+.fieldInput {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: transparent;
+  font: inherit;
+  color: var(--fx-ink);
+  padding: 0;
+}
+
+/* Replaces the `all: unset` this button used to carry inline: `unset` also
+   resets `outline` to its invisible initial value, which left the primary
+   field-activation control — the one a signer uses to sign — with no focus
+   state at all. */
+.fieldButton {
+  appearance: none;
+  margin: 0;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+/* On a touch screen a field is drawn at the PDF's scale — a date box on a
+   390px page is ~18px tall — so its tap target is stretched to the 44×44
+   minimum around its centre without growing the box the signer sees. The
+   own-field box stops clipping for it (on touch only); its label and image
+   carry their own clip, so nothing drawn inside it spills. */
+@media (pointer: coarse) {
+  .fieldOwn {
+    overflow: visible;
+  }
+
+  .fieldButton {
+    position: relative;
+  }
+
+  .fieldButton::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* A radio group draws every option, so its box grows past the drawn height
+   rather than clipping the choices (and sits above the page text under it).
+   The inline height/overflow on the box are for exactly this. */
+.fieldRadioBox {
+  align-items: flex-start;
+  padding: 2px 6px;
+  background: var(--fx-surface);
+  z-index: 1;
+}
+
+.fieldRadioGroup {
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--fx-ink);
+}
+
+.fieldRadioLegend {
+  padding: 0;
+  font-size: 0.85em;
+  color: var(--fx-muted);
+}
+
+.fieldRadioOption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.fieldRadioOption input {
+  margin: 0;
+  accent-color: var(--fx-accent-fill);
+}
+
+/* The suite's one ring (canon §6), on the controls drawn over the page. The
+   field box clips its content (`.field { overflow: hidden }`), so the box's
+   own controls ring inward instead of outward — an offset ring would be cut
+   off. The §12.8 gate measures every ring here (lib/test/contrast.test.ts). */
+.fieldRadioOption input:focus-visible,
+.fieldClear:focus-visible {
+  outline: 2px solid var(--fx-focus);
+  outline-offset: 2px;
+}
+
+.fieldButton:focus-visible,
+.fieldInput:focus-visible {
+  outline: 2px solid var(--fx-focus);
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+
+/* ---------- consent dock and the code gate ---------- */
+
+.bottomDock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  background: var(--fx-surface);
+  border-top: 1px solid var(--fx-line);
+  box-shadow: 0 -4px 16px color-mix(in oklab, var(--fx-ink) 8%, transparent);
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+.dockInner {
+  max-width: 900px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.consentText {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--fx-ink-2, var(--fx-ink));
+}
+
+.inlineLink {
+  color: var(--fx-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  border-radius: var(--fx-radius-sm, 4px);
+}
+
+.otpCard {
+  max-width: 900px;
+  margin: 0 auto 12px;
+}
+
+.otpRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.otpField {
+  flex: 0 1 180px;
+  min-width: 140px;
+}
+
+/* A six-digit code, not a sentence: tracked out, tabular. */
+.otpInput {
+  font-size: 18px;
+  letter-spacing: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- action dock: progress, checklist, primary action ---------- */
+
+/* One corner owns the whole ceremony: how far along the signer is, what is
+   left, and the button that ends it. Anchored bottom-right so it never sits
+   over the top of a page the way a header pill does on a long scroll. */
+.actionDock {
+  position: fixed;
+  right: 20px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  /* The dock mounts the moment consent (and the code gate, where there is
+     one) clears. Rising into place is the message: the surface has just
+     handed over the controls. */
+  animation: dockIn var(--fx-motion-slow) var(--fx-ease) both;
+}
+
+@keyframes dockIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+.dockRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The suite's primary at touch size; floating over a page, it carries the
+   raised shadow a card over content does. */
+.actionButton {
+  min-width: 168px;
+  box-shadow: var(--fx-shadow-md);
+}
+
+/* "Start signing" -> "Next field" -> "Finish signing" is three different
+   promises, so each one arrives rather than replacing the last in place.
+   Keyed in the component; this is the arrival. */
+.actionLabel {
+  display: inline-block;
+  animation: labelIn var(--fx-motion) var(--fx-ease);
+}
+
+@keyframes labelIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* Fires once per ceremony, when the last required field lands: the only
+   motion in here the signer did not ask for. Two rings and it is over. */
+.actionButtonReady {
+  animation: readyPulse 1100ms cubic-bezier(0.22, 1, 0.36, 1) 2;
+}
+
+@keyframes readyPulse {
+  0% {
+    box-shadow:
+      var(--fx-shadow-md),
+      0 0 0 0 color-mix(in oklab, var(--fx-accent-fill) 45%, transparent);
+  }
+  70% {
+    box-shadow:
+      var(--fx-shadow-md),
+      0 0 0 14px color-mix(in oklab, var(--fx-accent-fill) 0%, transparent);
+  }
+  100% {
+    box-shadow:
+      var(--fx-shadow-md),
+      0 0 0 0 color-mix(in oklab, var(--fx-accent-fill) 0%, transparent);
+  }
+}
+
+/* "3 of 5 filled" — the bar and the count, one to glance at and one to
+   read. Opens the checklist behind it. */
+.progressToggle {
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-md);
+}
+
+.progress {
+  width: 112px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: countIn var(--fx-motion) var(--fx-ease);
+}
+
+@keyframes countIn {
+  from {
+    opacity: 0.4;
+  }
+}
+
+/* ---------- checklist ---------- */
+
+.checklist {
+  box-sizing: border-box;
+  width: min(320px, calc(100vw - 40px));
+  max-height: 46dvh;
+  overflow-y: auto;
+  background: var(--fx-surface);
+  border: 1px solid var(--fx-line);
+  border-radius: 12px;
+  box-shadow: var(--fx-shadow-md);
+  padding: 8px;
+  overscroll-behavior: contain;
+  animation: checklistIn var(--fx-motion) var(--fx-ease);
+}
+
+@keyframes checklistIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Dismissal is not an arrival played backwards: it leaves faster than it came
+   and on a flat-out curve, because nobody is reading it any more. The node is
+   dropped by a timer in the component 200ms after this starts. */
+.checklistClosing {
+  animation: checklistOut 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes checklistOut {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The caption register (library §3): 12px 600, muted. */
+.checklistHead {
+  margin: 4px 8px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+
+.checklistItems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Every row is a jump to the field it names, so the checklist doubles as
+   navigation for the fields the guided walk skips (the optional ones). */
+.checkRow {
+  appearance: none;
+  border: none;
+  background: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: var(--fx-radius-sm, 4px);
+  font: inherit;
+  font-size: 14px;
+  color: var(--fx-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--fx-motion-press) var(--fx-ease);
+  /* Top-down, in reading order. --row is set per row and capped in the
+     component, so a twenty-field document does not cascade for half a second. */
+  animation: rowIn var(--fx-motion-slow) var(--fx-ease) both;
+  animation-delay: calc(var(--row, 0) * 26ms);
+}
+
+@keyframes rowIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.checkRow:hover {
+  background: var(--fx-hover, var(--fx-surface-2));
+}
+
+.checkRow:focus-visible {
+  outline: 2px solid var(--fx-focus);
+  outline-offset: -2px;
+}
+
+.checkMark,
+.checkMarkDone {
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+/* Still to fill: the grey mark. Filled: done is a status, so success. */
+.checkMark {
+  color: var(--fx-grey-mark, var(--fx-muted));
+}
+
+.checkMarkDone {
+  color: var(--fx-success);
+}
+
+.checkLabel,
+.checkLabelDone {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.checkLabel {
+  font-weight: 600;
+}
+
+.checkLabelDone {
+  color: var(--fx-muted);
+}
+
+.checkMeta {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fx-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkRow {
+    transition: none;
+  }
+
+  .actionDock,
+  .actionLabel,
+  .actionButtonReady,
+  .progress,
+  .checkRow,
+  .checklist,
+  .checklistClosing {
+    animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .dockInner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  /* One bar, not two stacked: the count on the left at its own width, the
+     action taking the rest. */
+  .dockRow {
+    align-items: stretch;
+  }
+
+  .progress {
+    width: auto;
+    min-width: 64px;
+  }
+
+  /* A thumb reaches the bottom edge, not a corner: the dock spans the width
+     and the action takes the room the count does not need. */
+  .actionDock {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    align-items: stretch;
+  }
+
+  .checklist {
+    width: auto;
+    max-height: 40dvh;
+  }
+
+  .actionButton {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* ---------- dialogs ---------- */
+
+/* The fields of a dialog, one under another at the dialog's measure. */
+.dialogFields {
+  display: grid;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.fontPreview {
+  display: block;
+  font-size: 30px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawCanvas {
+  display: block;
+  width: 100%;
+  height: 200px;
+  box-sizing: border-box;
+  border: 1px dashed var(--fx-line-strong);
+  border-radius: var(--fx-radius);
+  background: var(--fx-panel, var(--fx-surface-2));
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* The meta register (library §3): 13px, muted. */
+.hint {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--fx-muted);
+}
+
+/* The processed ink on the panel, so what you see here is exactly the
+   transparent PNG that gets stored — no white card behind it flattering a
+   bad threshold. */
+.uploadPreview {
+  display: block;
+  max-width: 100%;
+  max-height: 140px;
+  margin: 0 auto;
+  padding: 12px;
+  box-sizing: border-box;
+  object-fit: contain;
+  border-radius: var(--fx-radius);
+  background: var(--fx-panel, var(--fx-surface-2));
+}
+
+/* A quiet way out of the dialog, not a fourth way to sign: below the tabs, so
+   it never competes with Type, Draw and Upload. */
+.phoneButton {
+  justify-self: start;
+}
+
+/* On a phone the signer already holds the phone: no handoff to offer. CSS,
+   not a width read in script, so the server and the first paint agree. */
+@media (max-width: 767px) and (pointer: coarse) {
+  .phoneButton {
+    display: none;
+  }
+}
+
+/* Clear sits apart from Cancel and Adopt, at the footer's start. */
+.footStart {
+  margin-inline-end: auto;
+}
+
+/* Module-unit viewBox, so the symbol scales without resampling its own grid. */
+.handoffQr {
+  width: 220px;
+  max-width: 100%;
+  margin: 12px auto;
+}
+
+.handoffQr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ---------- standing screens (SignerScreen, the access code, /s) ---------- */
+
+.screenNotice {
+  margin: 0 0 16px;
+  text-align: start;
+}
+
+/* A form in a standing card reads from the left; the card's title stays centred. */
+.screenForm {
+  display: grid;
+  gap: 14px;
+  text-align: start;
+}
+
+.screenActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}

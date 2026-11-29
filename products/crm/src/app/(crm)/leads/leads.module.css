@@ -1,0 +1,59 @@
+/* Lead identity and context share a row, with quieter supporting details. */
+.table { table-layout: fixed; }
+/* Head, cells and rows are every list's (`.fx-table`, globals.css): one style. */
+.table .selection { width: 2.25rem; padding-right: 0; }
+/* Wide enough for each head's two labels on its one line ("Last touch ·
+   Received"), which the narrower source and activity columns cut short. */
+.table .identity { width: 22%; }
+.table .company { width: 19%; }
+.table .source { width: 16%; }
+.table .stage { width: 15%; }
+/* A first name beside the face, not "and…" (Corwin). */
+.table .owner { width: 13%; }
+.table .activity { width: 18%; }
+/* An admin's own fields, after the built-in columns: the table shares the width. */
+.table .custom { width: 12%; }
+.detail { color: var(--fx-muted); font-size: .75rem; line-height: 16px; margin-top: .25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A lead's name has two second lines (job title, email). While any row has
+   both, every row is that three-line height, and a row missing one keeps it
+   with what it has centred (an empty line takes no room). Compact drops the
+   email, so it is the two-line height of every other list. */
+@media (min-width: 640px) {
+  .table:not(.compact):has(.detail:not(:empty) + .detail:not(:empty)) td { height: calc(var(--fx-row-h-tall) + 24px); }
+}
+@media (max-width: 1100px) and (min-width: 640px) {
+  .table td, .table th { padding-left: .5rem; padding-right: .5rem; }
+  .table .company :global([data-company-mark]) { display: none; }
+  .table .owner :global(.fx-avatar) { display: none; }
+}
+@media (max-width: 639px) {
+  .table, .table tbody { display: block; }
+  .table thead { display: none; }
+  .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; padding: 1rem; border-bottom: 1px solid var(--fx-line); }
+  .table tbody tr:last-child { border-bottom: 0; }
+  .table td { display: block; width: auto; height: auto; padding: 0; border: 0; }
+  .table .source, .table .custom { display: none; }
+  /* The tick sits in the card's left gutter, so a phone can still select rows for the bulk bar. */
+  .table tbody tr { position: relative; padding-left: 2.75rem; }
+  .table .selection { position: absolute; top: 1.125rem; left: 1rem; width: auto; }
+  .table .identity, .table .company { grid-column: 1 / -1; width: auto; }
+  .table .company { padding-left: 2.75rem; }
+  .table .company :global([data-company-mark]) { display: none; }
+  .table .stage, .table .owner, .table .activity { width: auto; }
+  .table .activity { grid-column: 1 / -1; font-size: .75rem; display: flex; justify-content: space-between; align-items: baseline; color: var(--fx-muted); }
+  .table .activity > span::before { content: "Last contact: "; }
+  .detail { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* Same columns, less vertical space for working through a large list. */
+.compact td { padding-top: .5rem; padding-bottom: .5rem; }
+.compact .detail { margin-top: .125rem; font-size: .6875rem; }
+.compact .email { display: none; }
+.compact .company :global([data-company-mark]) { width: 28px; height: 24px; flex-shrink: 0; }
+.compact .company a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact .identity :global(.fx-avatar) { width: 26px; height: 26px; font-size: .625rem; }
+@media (max-width: 639px) {
+  .compact tbody tr { gap: .375rem; padding: .75rem 1rem; }
+  .compact td { padding: 0; }
+  .compact .company { padding-left: 2.375rem; }
+}

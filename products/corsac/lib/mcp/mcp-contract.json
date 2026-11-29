@@ -1,0 +1,730 @@
+{
+  "add_recipient": {
+    "params": [
+      "access_code",
+      "document_id",
+      "email",
+      "name",
+      "order_index",
+      "role",
+      "role_name"
+    ],
+    "required": [
+      "document_id",
+      "email",
+      "name"
+    ]
+  },
+  "apply_update": {
+    "params": [
+      "confirm",
+      "tag"
+    ],
+    "required": [
+      "confirm",
+      "tag"
+    ]
+  },
+  "archive_document": {
+    "params": [
+      "document_id"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "bulk_send_template": {
+    "params": [
+      "confirm",
+      "rows",
+      "template_id"
+    ],
+    "required": [
+      "confirm",
+      "rows",
+      "template_id"
+    ]
+  },
+  "clear_notifications": {
+    "params": [
+      "confirm",
+      "ids",
+      "scope"
+    ],
+    "required": [
+      "confirm",
+      "scope"
+    ]
+  },
+  "create_document": {
+    "params": [
+      "filename",
+      "ordering",
+      "pdf_base64",
+      "test_mode",
+      "title"
+    ],
+    "required": [
+      "pdf_base64",
+      "title"
+    ]
+  },
+  "create_document_from_template": {
+    "params": [
+      "prefill",
+      "roles",
+      "template_id",
+      "test_mode",
+      "title"
+    ],
+    "required": [
+      "roles",
+      "template_id"
+    ]
+  },
+  "create_document_link": {
+    "params": [
+      "document_id",
+      "expires_at"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "create_template": {
+    "params": [
+      "filename",
+      "ordering",
+      "pdf_base64",
+      "test_mode",
+      "title"
+    ],
+    "required": [
+      "pdf_base64",
+      "title"
+    ]
+  },
+  "create_template_direct_link": {
+    "params": [
+      "template_id"
+    ],
+    "required": [
+      "template_id"
+    ]
+  },
+  "create_webhook": {
+    "params": [
+      "events",
+      "url"
+    ],
+    "required": [
+      "events",
+      "url"
+    ]
+  },
+  "delete_document": {
+    "params": [
+      "confirm",
+      "document_id"
+    ],
+    "required": [
+      "confirm",
+      "document_id"
+    ]
+  },
+  "delete_template": {
+    "params": [
+      "confirm",
+      "template_id"
+    ],
+    "required": [
+      "confirm",
+      "template_id"
+    ]
+  },
+  "delete_webhook": {
+    "params": [
+      "confirm",
+      "webhook_id"
+    ],
+    "required": [
+      "confirm",
+      "webhook_id"
+    ]
+  },
+  "detect_fields": {
+    "params": [
+      "document_id"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "download_document": {
+    "params": [
+      "document_id",
+      "file"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "forget_contact": {
+    "params": [
+      "confirm",
+      "contact_id"
+    ],
+    "required": [
+      "confirm",
+      "contact_id"
+    ]
+  },
+  "get_audit_log": {
+    "params": [
+      "document_id",
+      "include_canonical",
+      "limit",
+      "offset"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "get_bulk_batch": {
+    "params": [
+      "batch_id"
+    ],
+    "required": [
+      "batch_id"
+    ]
+  },
+  "get_company_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_document": {
+    "params": [
+      "document_id"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "get_document_links": {
+    "params": [
+      "document_id"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "get_me": {
+    "params": [],
+    "required": []
+  },
+  "get_notification_preferences": {
+    "params": [],
+    "required": []
+  },
+  "get_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_sharing_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_template": {
+    "params": [
+      "template_id"
+    ],
+    "required": [
+      "template_id"
+    ]
+  },
+  "get_update_status": {
+    "params": [],
+    "required": []
+  },
+  "get_webhook": {
+    "params": [
+      "cursor",
+      "limit",
+      "webhook_id"
+    ],
+    "required": [
+      "webhook_id"
+    ]
+  },
+  "invite_user": {
+    "params": [
+      "email",
+      "role"
+    ],
+    "required": [
+      "email"
+    ]
+  },
+  "list_api_keys": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_archived": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_contacts": {
+    "params": [
+      "limit"
+    ],
+    "required": []
+  },
+  "list_invites": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_jobs": {
+    "params": [
+      "limit",
+      "status"
+    ],
+    "required": []
+  },
+  "list_notifications": {
+    "params": [
+      "limit"
+    ],
+    "required": []
+  },
+  "list_templates": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_users": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_webhooks": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "mark_notifications_read": {
+    "params": [
+      "ids"
+    ],
+    "required": []
+  },
+  "pending_actions": {
+    "params": [
+      "include_test",
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "place_field": {
+    "params": [
+      "document_id",
+      "h",
+      "label",
+      "options",
+      "page",
+      "read_only",
+      "recipient_id",
+      "required",
+      "type",
+      "value",
+      "w",
+      "x",
+      "y"
+    ],
+    "required": [
+      "document_id",
+      "h",
+      "page",
+      "recipient_id",
+      "type",
+      "w",
+      "x",
+      "y"
+    ]
+  },
+  "preview_bulk_send": {
+    "params": [
+      "csv",
+      "csv_base64",
+      "template_id"
+    ],
+    "required": [
+      "template_id"
+    ]
+  },
+  "redetect_fields": {
+    "params": [
+      "confirm",
+      "document_id"
+    ],
+    "required": [
+      "confirm",
+      "document_id"
+    ]
+  },
+  "remind_recipient": {
+    "params": [
+      "document_id",
+      "recipient_id"
+    ],
+    "required": [
+      "document_id",
+      "recipient_id"
+    ]
+  },
+  "remove_field": {
+    "params": [
+      "confirm",
+      "field_id"
+    ],
+    "required": [
+      "confirm",
+      "field_id"
+    ]
+  },
+  "remove_recipient": {
+    "params": [
+      "confirm",
+      "recipient_id"
+    ],
+    "required": [
+      "confirm",
+      "recipient_id"
+    ]
+  },
+  "report_bug": {
+    "params": [
+      "description",
+      "kind",
+      "page_url",
+      "screenshot_base64",
+      "severity"
+    ],
+    "required": [
+      "description",
+      "kind",
+      "severity"
+    ]
+  },
+  "restore_document": {
+    "params": [
+      "document_id"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "retry_job": {
+    "params": [
+      "job_id"
+    ],
+    "required": [
+      "job_id"
+    ]
+  },
+  "revoke_api_key": {
+    "params": [
+      "confirm",
+      "key_id"
+    ],
+    "required": [
+      "confirm",
+      "key_id"
+    ]
+  },
+  "revoke_document_link": {
+    "params": [
+      "confirm",
+      "document_id"
+    ],
+    "required": [
+      "confirm",
+      "document_id"
+    ]
+  },
+  "revoke_invite": {
+    "params": [
+      "confirm",
+      "invite_id"
+    ],
+    "required": [
+      "confirm",
+      "invite_id"
+    ]
+  },
+  "revoke_template_direct_link": {
+    "params": [
+      "confirm",
+      "template_id"
+    ],
+    "required": [
+      "confirm",
+      "template_id"
+    ]
+  },
+  "save_as_template": {
+    "params": [
+      "document_id",
+      "title"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "search_documents": {
+    "params": [
+      "bulk_batch_id",
+      "cursor",
+      "include_test",
+      "limit",
+      "owner_id",
+      "query",
+      "status",
+      "visibility"
+    ],
+    "required": []
+  },
+  "send_document": {
+    "params": [
+      "confirm",
+      "document_id"
+    ],
+    "required": [
+      "confirm",
+      "document_id"
+    ]
+  },
+  "set_document_visibility": {
+    "params": [
+      "document_id",
+      "visibility"
+    ],
+    "required": [
+      "document_id",
+      "visibility"
+    ]
+  },
+  "set_library_filing": {
+    "params": [
+      "from",
+      "kinds"
+    ],
+    "required": [
+      "kinds"
+    ]
+  },
+  "set_library_room_delivery": {
+    "params": [
+      "delivery"
+    ],
+    "required": [
+      "delivery"
+    ]
+  },
+  "set_template_role": {
+    "params": [
+      "email",
+      "name",
+      "new_role",
+      "recipient_id",
+      "role",
+      "template_id"
+    ],
+    "required": [
+      "template_id"
+    ]
+  },
+  "set_user_active": {
+    "params": [
+      "active",
+      "confirm",
+      "user_id"
+    ],
+    "required": [
+      "active",
+      "confirm",
+      "user_id"
+    ]
+  },
+  "set_user_role": {
+    "params": [
+      "role",
+      "user_id"
+    ],
+    "required": [
+      "role",
+      "user_id"
+    ]
+  },
+  "set_webhook_enabled": {
+    "params": [
+      "confirm",
+      "enabled",
+      "webhook_id"
+    ],
+    "required": [
+      "confirm",
+      "enabled",
+      "webhook_id"
+    ]
+  },
+  "share_document": {
+    "params": [
+      "document_id",
+      "email"
+    ],
+    "required": [
+      "document_id",
+      "email"
+    ]
+  },
+  "suggest_invite": {
+    "params": [
+      "document_id"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "unshare_document": {
+    "params": [
+      "document_id",
+      "email"
+    ],
+    "required": [
+      "document_id",
+      "email"
+    ]
+  },
+  "update_branding": {
+    "params": [
+      "accent",
+      "footer",
+      "logo_base64",
+      "name",
+      "remove_logo",
+      "support_email"
+    ],
+    "required": []
+  },
+  "update_field": {
+    "params": [
+      "field_id",
+      "h",
+      "label",
+      "options",
+      "page",
+      "read_only",
+      "recipient_id",
+      "required",
+      "type",
+      "value",
+      "w",
+      "x",
+      "y"
+    ],
+    "required": [
+      "field_id"
+    ]
+  },
+  "update_notification_preferences": {
+    "params": [
+      "choices",
+      "inbox"
+    ],
+    "required": []
+  },
+  "update_recipient": {
+    "params": [
+      "access_code",
+      "email",
+      "name",
+      "recipient_id"
+    ],
+    "required": [
+      "recipient_id"
+    ]
+  },
+  "update_send_settings": {
+    "params": [
+      "document_id",
+      "email_message",
+      "email_subject",
+      "expires_at",
+      "ordering",
+      "otp_required",
+      "reminder_cadence_days",
+      "reminder_cap",
+      "signer_order",
+      "signers_may_delegate"
+    ],
+    "required": [
+      "document_id"
+    ]
+  },
+  "update_settings": {
+    "params": [
+      "default_sharing",
+      "embed_origins",
+      "reminder_cadence_days",
+      "reminder_cap",
+      "retention_years",
+      "tsa_urls"
+    ],
+    "required": []
+  },
+  "update_template": {
+    "params": [
+      "template_id",
+      "test_mode",
+      "title"
+    ],
+    "required": [
+      "template_id"
+    ]
+  },
+  "verify_pdf": {
+    "params": [
+      "pdf_base64"
+    ],
+    "required": [
+      "pdf_base64"
+    ]
+  },
+  "void_document": {
+    "params": [
+      "confirm",
+      "document_id",
+      "reason"
+    ],
+    "required": [
+      "confirm",
+      "document_id"
+    ]
+  }
+}

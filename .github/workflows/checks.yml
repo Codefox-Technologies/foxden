@@ -1,0 +1,97 @@
+# The public repository's checks: every product's install, typecheck and unit tests, on each pull request.
+#
+# This file lives in the source repository at .github/public/workflows/checks.yml, where GitHub never runs it, and
+# the export publishes it as .github/workflows/checks.yml (`export_renames` in tools/public-repo/policy.json). So it
+# runs in the public copy only: the source repository starts nothing on a pull request, a push or a schedule.
+#
+# An outside contributor's pull request comes from a fork. It runs here on GitHub's own runners, never a
+# self-hosted one, with a read-only token and no secrets: the trigger is `pull_request`, never
+# `pull_request_target`, and nothing below reads a secret or a repository variable.
+#
+# The steps are the ones the source repository's nightly export check runs on the exported tree
+# (export-verify.yml there): scripts/bootstrap.sh and scripts/verify.sh for each row of scripts/_products.sh.
+# The `ci` row is the source repository's own merge gate, whose scripts this copy does not hold, so it is left out.
+name: checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  products:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      products: ${{ steps.products.outputs.products }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: products
+        name: Read the product table
+        run: |
+          list=$(bash -c '. scripts/_products.sh; printf "%s\n" "${PRODUCTS[@]}"' | grep -vx ci | jq -R . | jq -sc .)
+          echo "products=$list" >> "$GITHUB_OUTPUT"
+          echo "products: $list"
+
+  product:
+    name: ${{ matrix.product }}
+    needs: products
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: foxden_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/foxden_test
+    strategy:
+      fail-fast: false
+      matrix:
+        product: ${{ fromJSON(needs.products.outputs.products) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Name the base origin/main, as a clone has it
+        # scripts/verify.sh narrows packages/shared's suite to what the change reaches, and den-showroom's render
+        # proof compares the tree with origin/main. A pull request's merge commit has its base as first parent.
+        run: git update-ref refs/remotes/origin/main "$(git rev-parse -q --verify HEAD^1 || git rev-parse HEAD)"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: corepack enable
+      - if: matrix.product == 'foxden'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+      - name: Install ${{ matrix.product }} and packages/shared
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: scripts/bootstrap.sh "$PRODUCT"
+      - name: Typecheck and unit-test ${{ matrix.product }}
+        env:
+          PRODUCT: ${{ matrix.product }}
+        run: scripts/verify.sh "$PRODUCT"
+
+  # The one check to require on the public main branch: green when every product is.
+  checks:
+    needs: product
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          RESULT: ${{ needs.product.result }}
+        run: |
+          echo "products: $RESULT"
+          [ "$RESULT" = success ]

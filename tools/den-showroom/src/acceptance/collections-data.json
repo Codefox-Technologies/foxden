@@ -1,0 +1,463 @@
+{
+  "forms": [
+    {
+      "name": "Mobile app waitlist",
+      "key": "waitlist",
+      "icon": "smartphone",
+      "status": "draft",
+      "v": null,
+      "n": 0,
+      "weeks": null,
+      "last": [
+        "Created",
+        "10:19 today"
+      ]
+    },
+    {
+      "name": "Client intake",
+      "key": "client-intake",
+      "icon": "clipboard-list",
+      "status": "draft",
+      "v": null,
+      "n": 0,
+      "weeks": null,
+      "last": [
+        "Created",
+        "10:19 today"
+      ]
+    },
+    {
+      "name": "Autumn partner evening RSVP",
+      "key": "partner-evening",
+      "icon": "calendar-heart",
+      "status": "closed",
+      "v": 1,
+      "n": 30,
+      "weeks": [
+        1,
+        2,
+        2,
+        3,
+        4,
+        4,
+        4,
+        4,
+        6
+      ],
+      "last": [
+        "Response",
+        "10:19 today"
+      ]
+    },
+    {
+      "name": "Senior product designer application",
+      "key": "senior-designer",
+      "icon": "briefcase",
+      "status": "published",
+      "v": 1,
+      "n": 0,
+      "weeks": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "last": [
+        "Test response",
+        "10:19 today"
+      ],
+      "flags": [
+        [
+          "warn",
+          "flask-conical",
+          "Test mode · 30 test responses"
+        ]
+      ]
+    },
+    {
+      "name": "Bug report",
+      "key": "bug-report",
+      "icon": "bug",
+      "status": "published",
+      "v": 1,
+      "n": 30,
+      "weeks": [
+        1,
+        3,
+        3,
+        4,
+        3,
+        4,
+        3,
+        4,
+        5
+      ],
+      "last": [
+        "Response",
+        "10:19 today"
+      ]
+    },
+    {
+      "name": "Quarterly NPS pulse",
+      "key": "nps-pulse",
+      "icon": "gauge",
+      "status": "published",
+      "v": 1,
+      "n": 30,
+      "weeks": [
+        1,
+        2,
+        2,
+        3,
+        4,
+        4,
+        4,
+        4,
+        6
+      ],
+      "last": [
+        "Response",
+        "10:19 today"
+      ]
+    },
+    {
+      "name": "Production audit request",
+      "key": "audit-request",
+      "icon": "shield-check",
+      "status": "published",
+      "v": 1,
+      "n": 30,
+      "weeks": [
+        1,
+        2,
+        2,
+        3,
+        4,
+        4,
+        4,
+        4,
+        6
+      ],
+      "last": [
+        "Response",
+        "10:19 today"
+      ]
+    },
+    {
+      "name": "Website enquiries",
+      "key": "contact",
+      "icon": "mail",
+      "status": "published",
+      "v": 1,
+      "n": 0,
+      "weeks": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "last": [
+        "Published",
+        "10:19 today"
+      ],
+      "flags": [
+        [
+          "quiet",
+          "inbox",
+          "No responses yet"
+        ]
+      ]
+    },
+    {
+      "name": "Customer experience survey Q3",
+      "key": "cx-survey-q3",
+      "icon": "message-square-heart",
+      "status": "published",
+      "v": 1,
+      "n": 132,
+      "weeks": [
+        0,
+        0,
+        9,
+        16,
+        11,
+        14,
+        23,
+        24,
+        35
+      ],
+      "last": [
+        "Response",
+        "10:19 today"
+      ],
+      "flags": [
+        [
+          "info",
+          "pencil-line",
+          "29 in progress"
+        ]
+      ],
+      "machine": [
+        "bot",
+        "Machine flagged",
+        "10:19",
+        "Review 3 of 132 as spam",
+        "pampas-results.html?filter=spam"
+      ]
+    }
+  ],
+  "rows": [
+    [
+      "Call scripts",
+      14,
+      "30 Oct"
+    ],
+    [
+      "Quarterly review",
+      2,
+      "1 Nov"
+    ],
+    [
+      "Follow-ups",
+      19,
+      "14 Sep"
+    ],
+    [
+      "Sales process",
+      22,
+      "27 Oct"
+    ],
+    [
+      "Assets",
+      61,
+      "27 Oct"
+    ],
+    [
+      "Case studies",
+      4,
+      "26 Aug"
+    ],
+    [
+      "Competitor notes",
+      3,
+      "27 Oct"
+    ],
+    [
+      "Demo scripts",
+      11,
+      "1 Sep"
+    ],
+    [
+      "Discovery guides",
+      8,
+      "30 Oct"
+    ],
+    [
+      "Email templates",
+      27,
+      "29 Jul"
+    ],
+    [
+      "Events",
+      2,
+      "21 Aug"
+    ],
+    [
+      "Kickoff",
+      5,
+      "3 Sep"
+    ],
+    [
+      "Market research",
+      16,
+      "27 Oct"
+    ],
+    [
+      "Onboarding",
+      18,
+      "13 Aug"
+    ],
+    [
+      "Pricing sheets",
+      6,
+      "27 Oct"
+    ],
+    [
+      "Proposals",
+      9,
+      "7 Oct"
+    ],
+    [
+      "Running objections",
+      3,
+      "30 Oct"
+    ],
+    [
+      "Strategy",
+      12,
+      "27 Oct"
+    ],
+    [
+      "Templates",
+      1,
+      "29 Jul"
+    ],
+    [
+      "Training",
+      7,
+      "27 Oct"
+    ],
+    [
+      "Writing notes",
+      0,
+      "1 Nov"
+    ]
+  ],
+  "calls": [
+    {
+      "t": "11:38",
+      "day": "Thu 15 Oct",
+      "live": true,
+      "dir": "in",
+      "num": "+44 7700 900877",
+      "line": "Support line",
+      "lineNo": "+44 20 3884 1200",
+      "agent": [
+        "Tom Brennan",
+        "tom@northwind-outdoor.example",
+        "TB"
+      ],
+      "rec": "capturing"
+    },
+    {
+      "t": "11:21",
+      "dir": "in",
+      "num": "+44 7700 900412",
+      "fennec": "Marcus Webb",
+      "line": "Support line",
+      "lineNo": "+44 20 3884 1200",
+      "agent": [
+        "Priya Shah",
+        "priya@northwind-outdoor.example",
+        "PS"
+      ],
+      "dur": 374,
+      "out": "resolved",
+      "rec": "ready",
+      "ai": "Transcript ready",
+      "href": "cape-call.html"
+    },
+    {
+      "t": "11:02",
+      "dir": "out",
+      "num": "+44 1632 960231",
+      "line": "Returns line",
+      "lineNo": "+44 20 3884 1250",
+      "agent": [
+        "Maya Okafor",
+        "maya@northwind-outdoor.example",
+        "MO"
+      ],
+      "dur": 185,
+      "out": "follow_up",
+      "rec": "ready",
+      "ai": "Transcript ready"
+    },
+    {
+      "t": "10:47",
+      "dir": "in",
+      "num": null,
+      "line": "Support line",
+      "lineNo": "+44 20 3884 1200",
+      "agent": null,
+      "dur": null,
+      "out": "missed",
+      "rec": null
+    },
+    {
+      "t": "10:31",
+      "dir": "in",
+      "num": "+44 7700 900155",
+      "fennec": "Elena Russo",
+      "line": "Group orders",
+      "lineNo": "+44 20 3884 1270",
+      "agent": [
+        "Tom Brennan",
+        "tom@northwind-outdoor.example",
+        "TB"
+      ],
+      "dur": 582,
+      "out": "resolved",
+      "rec": "ready",
+      "ai": "Transcript ready"
+    },
+    {
+      "t": "10:12",
+      "dir": "out",
+      "num": "+44 1632 960718",
+      "line": "Returns line",
+      "lineNo": "+44 20 3884 1250",
+      "agent": [
+        "Priya Shah",
+        "priya@northwind-outdoor.example",
+        "PS"
+      ],
+      "dur": null,
+      "out": "unanswered",
+      "rec": null
+    },
+    {
+      "t": "09:55",
+      "dir": "in",
+      "num": "+44 7700 900623",
+      "line": "Support line",
+      "lineNo": "+44 20 3884 1200",
+      "agent": [
+        "Maya Okafor",
+        "maya@northwind-outdoor.example",
+        "MO"
+      ],
+      "dur": 258,
+      "out": "resolved",
+      "rec": "ready",
+      "ai": "Summary ready"
+    },
+    {
+      "t": "09:40",
+      "dir": "in",
+      "num": "+44 7700 900301",
+      "line": "Support line",
+      "lineNo": "+44 20 3884 1200",
+      "agent": null,
+      "dur": 41,
+      "out": "voicemail",
+      "rec": "ready"
+    },
+    {
+      "t": "09:12",
+      "dir": "in",
+      "num": "+44 7700 900990",
+      "line": "Group orders",
+      "lineNo": "+44 20 3884 1270",
+      "agent": [
+        "Tom Brennan",
+        "tom@northwind-outdoor.example",
+        "TB"
+      ],
+      "dur": 725,
+      "out": "follow_up",
+      "rec": "ready",
+      "ai": "Transcript ready"
+    }
+  ]
+}

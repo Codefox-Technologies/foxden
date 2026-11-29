@@ -1,0 +1,21 @@
+{
+  "about": "Library asking Codefox Admin for one reader-bound token per product and operation for one person, and Admin's answer: a token for Fennec and Arctic, and a refusal for Corsac, where the person has no account.",
+  "requester": "library",
+  "request": {
+    "v": 1,
+    "appUserId": "usr_0kzq3v9a1adalovelace",
+    "asks": [
+      { "app": "fennec", "op": "may_see" },
+      { "app": "recall", "op": "may_see" },
+      { "app": "corsac", "op": "may_see" }
+    ]
+  },
+  "answer": {
+    "v": 1,
+    "answers": [
+      { "app": "fennec", "op": "may_see", "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImNvZGVmb3gtcmVhZCtqd3QifQ.eyJhdWQiOiJmZW5uZWMifQ.c2lnbmF0dXJl" },
+      { "app": "recall", "op": "may_see", "token": "eyJhbGciOiJFZERTQSIsInR5cCI6ImNvZGVmb3gtcmVhZCtqd3QifQ.eyJhdWQiOiJyZWNhbGwifQ.c2lnbmF0dXJl" },
+      { "app": "corsac", "op": "may_see", "refused": "not_linked" }
+    ]
+  }
+}

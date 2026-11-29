@@ -1,0 +1,73 @@
+/* The den chassis, ink canvas.
+ *
+ * Imported only by products that actually ship a dark theme. Corsac does not
+ * (yet) — its surfaces are hand-rolled light hex, and flipping the tokens
+ * under them on an OS preference would render half a dark app. When Corsac's
+ * surfaces move onto the chassis, it imports this file and gets the theme.
+ *
+ * Same rule as den.css: literal hex is a documented copy of a brand token or
+ * a measured derivation, re-checked by tests/chassis.test.mjs.
+ */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fx-ground: #15130e;      /* --brand-den-ground-dark */
+    --fx-surface: #1e1b14;     /* --brand-den-surface-dark */
+    --fx-surface-2: #26221a;   /* derived: one step off surface */
+    --fx-ink: #f3eee2;         /* --brand-den-ink-dark (16.0:1 on ground) */
+    --fx-line: #2c2721;        /* --brand-den-border-dark */
+    --fx-line-soft: #262019;   /* derived: a divider INSIDE a surface */
+    --fx-line-strong: #3a342c; /* derived: the line under a control */
+
+    /* Same rule as the light canvas: reading grey clears 4.5:1 on every
+       surface (floor 6.71:1), metadata grey does not (4.28:1 on the
+       lightest) and stays metadata. */
+    --fx-muted: #b9b09c;
+    --fx-muted-soft: #948b78;
+
+    /* On ink the dark accent is the text and indicator colour; the FILL
+       stays the light accent in both themes (founder ruling —
+       white on the dark accent is nowhere near AA). */
+    --fx-accent: var(--brand-accent-dark);
+    --fx-accent-ink: var(--brand-accent-dark);
+    --fx-accent-soft: color-mix(in srgb, var(--brand-accent-dark) 16%, var(--fx-surface));
+    --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 85%, #ffffff);
+
+    /* Lifted danger: a text colour here, never a ground under white. The
+       danger FILL keeps the light token, which does hold white. */
+    --fx-danger: #e07a6a;      /* derived: --brand-danger lifted for ink */
+    --fx-danger-soft: #2a1d1a; /* derived: the danger hover ground on ink */
+    --fx-success: #5cb79f;     /* derived: --brand-success lifted for ink */
+    /* Lifted warning, oklch(0.75 0.13 95): 8.40:1 on ground, 7.78:1 on
+       surface, 7.17:1 on surface-2. Arctic's dark cut, as Admin copies it. */
+    --fx-warn: #c8ad3f;        /* derived: --brand-warning lifted for ink */
+
+    --fx-focus: var(--brand-accent-dark);
+
+    /* Shadows and the scrim are made of the darkest ground, not of --fx-ink,
+       which is pale here — see den.css. The ink canvas has less contrast to
+       spend, so both go deeper than their light cuts. */
+    --fx-shadow-ink: var(--fx-ground);
+    --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 40%, transparent);
+    --fx-shadow-md: 0 4px 16px color-mix(in srgb, var(--fx-shadow-ink) 55%, transparent);
+    --fx-shadow-lg: 0 12px 40px color-mix(in srgb, var(--fx-shadow-ink) 70%, transparent);
+    --fx-scrim: color-mix(in srgb, var(--fx-shadow-ink) 72%, transparent);
+
+    /* Dark glass is more opaque than light glass: the same 78% over a busy
+       page is legible on paper and muddy on ink. The edge inverts — the lip
+       of a dark material catches light, so it is drawn from the pale ink
+       rather than from the surface. */
+    --fx-material: color-mix(in srgb, var(--fx-surface) 86%, transparent);
+    --fx-material-thick: color-mix(in srgb, var(--fx-surface) 95%, transparent);
+    --fx-material-edge: color-mix(in srgb, var(--fx-ink) 10%, transparent);
+
+    --fx-shadow-card: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 50%, transparent),
+      0 2px 8px -2px color-mix(in srgb, var(--fx-shadow-ink) 40%, transparent);
+    --fx-surface-tint: color-mix(in srgb, var(--brand-accent-dark) 7%, var(--fx-surface-2));
+
+    --fx-avatar-ink-l: 0.86;
+    --fx-avatar-ink-c: 0.07;
+    --fx-avatar-wash-l: 0.36;
+    --fx-avatar-wash-c: 0.05;
+  }
+}

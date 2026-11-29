@@ -1,0 +1,399 @@
+# Corsac Sign (product id: corsac) — foxden's manifest.
+#
+# Sources of truth: products/corsac/compose.prod.yaml (the prod compose, run
+# from /opt/corsac), products/corsac/.env.production.example (the env
+# contract — lib/config/env.ts parses it eagerly and refuses to boot on a bad
+# value) and .github/workflows/corsac-deploy.yml (the image is built on
+# GitHub and pushed to ghcr.io — registry-shape since Aug 2026, which is what
+# the PRD's §13 gated a Corsac manifest on).
+
+id: corsac
+name: Corsac
+installDir: /opt/corsac
+productPath: products/corsac
+envExample: products/corsac/.env.production.example
+
+stack:
+  # CONSTANT — corsac-deploy.yml runs compose from /opt/corsac with no
+  # `name:` in the file, so the project name is the directory basename:
+  # `corsac`, giving the volumes their real prod names (corsac_corsac-pg,
+  # corsac_corsac-data — deploy/backup.sh reads the second by that name).
+  # NOT codefox-corsac — that prefix would orphan both volumes on the first
+  # foxden-driven `up`.
+  name: corsac
+  nameSource: manifest
+  composeFiles:
+    - compose.prod.yaml
+  # The updater sidecar (packages/updater) — what `foxden update` drives.
+  profiles:
+    - updater
+  overlays: []
+
+sizing:
+  # One tier: db + app + worker is a light stack
+  # (the shared fleet box runs it alongside five others). No published sizing
+  # table exists for Corsac; these mirror the fleet baseline.
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 4
+      diskGb: 40
+  headroomGb: 1.0
+
+# Loopback-only app (127.0.0.1:3400->3000) behind the foxden shared ingress —
+# no host ports of its own; the ingress stack owns 80/443. (On the fleet box
+# the host nginx plays that role — runbook §2.3.)
+ports: []
+
+ingress:
+  mode: shared
+  subdomain: sign
+  upstreamPort: 3400
+
+health:
+  # Loopback port directly. Note healthz, not health. 503 until the database
+  # answers and the seal certificate exists, so a wait loop blocks on real
+  # readiness. `version` carries the GIT_SHA stamped at image build.
+  url: http://127.0.0.1:3400/api/healthz
+  versionField: version
+
+images:
+  registryEnv: CORSAC_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  # One image, three services (migrate/app/worker all run codefox-corsac).
+  repos:
+    - codefox-corsac
+    # The suite's updater sidecar, published at the same commit.
+    - codefox-updater
+
+backup:
+  # Two artifacts per run: pg_dump AND a tar of the corsac-data volume —
+  # every sealed artifact revision, signature image and certificate lives on
+  # disk; the database stores only their keys. A dump alone is a catalogue
+  # of evidence whose bytes are gone (backup.sh's header).
+  script: deploy/backup.sh
+  # Corsac's real slot: corsac-deploy.yml installs /etc/cron.d/corsac-backup
+  # at 01:25 (runbook §6), between Fennec's 01:15 and Admin's 01:30. The
+  # "15 1" in backup.sh's own header comment is CRM's slot, not this one's.
+  cron: "25 1 * * *"
+  logPath: /var/log/corsac-backup.log
+
+# `foxden restore` — eject onto a different box. The archive carries both the
+# pg_dump and the data tarball; restore.sh unpacks both.
+restore:
+  script: deploy/restore.sh
+  # NOTHING is regenerated, and APP_SECRET least of all: it wraps the seal
+  # certificate's private key at rest (seal_certificates.encrypted_key_pem).
+  # A restore under a fresh APP_SECRET leaves that ciphertext unopenable and
+  # every already-sealed artifact impossible to re-sign — the .env example
+  # says "not rotatable in isolation, and not recoverable". The secret
+  # travels with the archive, the way POSTGRES_PASSWORD does everywhere.
+  regenerateSecrets:
+    # A pairing with this box's own sidecar; the new box's first update re-pairs.
+    - UPDATER_SECRET
+    # The runtime login's: restore.sh's `up -d` runs migrate, which sets it again.
+    - CORSAC_DB_APP_PASSWORD
+  providerHandoff:
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+    - name: "Google OAuth redirect URI"
+      note: "if GOOGLE_CLIENT_ID is set (unmanaged), add https://sign.<new-domain>/api/auth/google/callback in the Google Cloud console (and remove the old host's)."
+    - name: "Microsoft Entra redirect URI"
+      note: "if ENTRA_CLIENT_ID is set (unmanaged), add https://sign.<new-domain>/api/auth/microsoft/callback to the app registration's redirect URIs (and remove the old host's)."
+    - name: "Resend outbound email"
+      key: RESEND_API_KEY
+      note: "if EMAIL_BACKEND is `resend`, re-verify the sender domain (SPF/DKIM) on the new host, re-register the delivery webhook at https://sign.<new-domain>/api/hooks/email in the Resend dashboard and set RESEND_WEBHOOK_SECRET to its signing secret."
+    - name: "Codefox Admin sign-in client"
+      note: "only if CODEFOX_AUTH_ISSUER is set: point Admin's CORSAC_ORIGIN (or its CODEFOX_APEX) at https://sign.<new-domain>; Admin registers Corsac's sign-in callback from that origin, and refuses every sign-in until it moves."
+    - name: "Fennec event peer"
+      key: CODEFOX_EVENT_URL
+      note: "if set, Fennec's CORSAC_ORIGIN must point at the new host or its document links go to the old one."
+
+# The suite's updater sidecar (packages/updater; the `updater` service in
+# compose.prod.yaml). No urlEnv: Corsac has no in-app update screen.
+updater:
+  container: updater
+  secretEnv: UPDATER_SECRET
+  appId: corsac-updater
+
+# The password first boot (/setup): with no Google client the password is the
+# only door and no account exists yet, so the hand-over prints the link with the
+# generated CORSAC_SETUP_TOKEN. Once the first admin exists the token opens nothing.
+setupLink:
+  tokenKey: CORSAC_SETUP_TOKEN
+  path: /setup?token=
+
+migrate:
+  # Migrations reach the database ONLY through this one-shot runner
+  # (`npm run db:migrate`), as the owner; it then makes the runtime login
+  # corsac_app. App and worker wait on its completion.
+  service: migrate
+
+# Outbound email (R12 — deliverability). Codefox's box runs `resend`;
+# `foxden init` seeds EMAIL_BACKEND=none (below) so a fresh install boots
+# before a Resend key exists; `foxden email set` switches it on (fromEnv and
+# backendEnv below). `used: true` with the sending identity read from EMAIL_FROM: the SPF /
+# DMARC checks run against the domain in that line, the Resend webhook check
+# only once RESEND_API_KEY is filled (doctor/facts.ts).
+email:
+  used: true
+  # A fresh install sends no mail until `foxden email set`: while RESEND_API_KEY is blank the email checks skip.
+  optional: true
+  sendingDomainEnv: EMAIL_FROM
+  resendApiKeyEnv: RESEND_API_KEY
+  fromEnv: EMAIL_FROM
+  backendEnv: EMAIL_BACKEND
+  webhookCallbackPath: /api/hooks/email
+  dkimSelectors:
+    - resend
+
+# The env contract (products/corsac/.env.production.example, uncommented
+# KEY= lines). DATABASE_URL is NOT a row: compose.prod.yaml composes it
+# inline, from POSTGRES_PASSWORD for migrate and from CORSAC_DB_APP_PASSWORD
+# for app and worker, so nothing in .env carries it.
+env:
+  # --- generated: the secrets the installer must create. POSTGRES_PASSWORD
+  # is hex-only by contract (it is interpolated into DATABASE_URL — hex32 is
+  # 64 hex chars, exactly what `openssl rand -hex 32` gives) and what compose
+  # demands from .env (`${POSTGRES_PASSWORD:?…}`). APP_SECRET derives every
+  # per-purpose crypto key, the seal-key wrapping key included; the example
+  # suggests `-hex 48`, and hex32's 64 hex chars clear env.ts's floor.
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  # The runtime login app and worker connect as (`corsac_app`, which owns
+  # nothing); `migrate` makes it with this password, and compose refuses to
+  # start without it. Hex, like POSTGRES_PASSWORD: it is interpolated into a
+  # URL. Random per box, never derived from CODEFOX_BOX_KEY.
+  - key: CORSAC_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- derived. BASE_URL is the public origin: signs every emailed link and
+  # is the base for the Google redirect URI, never derived from a request
+  # Host. EMAIL_FROM is the sending identity Resend must recognise — the
+  # operator's own address, on the domain they will verify with Resend,
+  # rather than the code's default `corsac@<BASE_URL host>` (the example
+  # says why that one fails: the product host is not a verified sender).
+  - key: BASE_URL
+    kind: derived
+    from: domain
+    shape: https-url
+  - key: EMAIL_FROM
+    kind: derived
+    from: adminEmail
+    shape: email
+  # Who may sign in with Google: the admin's own domain on a fresh box. `init`
+  # keeps a list an operator has since edited.
+  - key: ALLOWED_EMAIL_DOMAINS
+    kind: derived
+    from: adminEmail
+    shape: email-domain
+  # The first admin: the installer's own first sign-in, through Admin (when
+  # `init` pairs it) or the Google client, makes them the admin — no password
+  # (@codefox/shared/auth/first-owner, Fennec's key and rule).
+  - key: SEED_OWNER_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+  # The password first boot's setup link token (/setup?token=…). Generated so
+  # an install with no sign-in door can still make its first admin; with a
+  # door it is never asked for.
+  - key: CORSAC_SETUP_TOKEN
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- prompted: displayed org name and the default From display name.
+  - key: ORG_NAME
+    kind: prompted
+    prompt: "Organisation name (shown in the app and on outbound email)"
+    answerKey: orgName
+
+  # --- EMAIL_BACKEND: `none` in the example `init` copies, so a fresh install
+  # boots with no Resend key (compose defaults to `resend` only when the key is
+  # unset, i.e. on Codefox's own box). Optional rather than fixed because
+  # switching email on is `foxden config set EMAIL_BACKEND resend` plus
+  # `foxden config set RESEND_API_KEY …`, both in this contract.
+  - key: EMAIL_BACKEND
+    kind: optional
+
+  # --- HOSTING_PROVIDER: the host named on the public /trust page. Nothing can
+  # detect it, so it stays blank until the operator says.
+  - key: HOSTING_PROVIDER
+    kind: optional
+
+  # --- the version pin and the updater sidecar (packages/updater); every
+  # service here is `codefox-corsac:${TAG:-latest}`. COMPOSE_PROFILES turns
+  # the sidecar on and is this stack's own; every other row is the suite's, spelled out once in
+  # _shared.yaml.
+  - shared: tag-pin
+  - shared: updater-secret
+  - shared: updater-pull
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "updater"
+  - shared: updater-knobs
+  - shared: compose-file
+  - shared: apex
+  # Whether Corsac turns away somebody Admin's access feed says is out: `off`, `shadow` (logs only, the default) or
+  # `enforce`. In the contract because PEOPLE_MANAGED_BY=admin below refuses to boot without `enforce`, and the
+  # tool's own advice is `foxden config set ACCESS_ENFORCEMENT enforce`: a key it tells you to set has to be one
+  # it will set (12 Nov 2026: it refused, and a hand-over restarted Corsac into that refusal).
+  - key: ACCESS_ENFORCEMENT
+    kind: optional
+  # Who manages Corsac's people: `admin` (Codefox Admin) or `corsac` (its own
+  # People page; blank means this). `admin` without the pairing keys and
+  # ACCESS_ENFORCEMENT=enforce is a Corsac that refuses to boot, which doctor warns of.
+  - key: PEOPLE_MANAGED_BY
+    kind: optional
+    shape: admin-or-corsac
+
+# Operator-tunable — the CLI reads and writes none of these. (Registry pull
+# credentials are the UPDATER_REGISTRY_* rows above: the updater sidecar needs
+# them in .env.)
+unmanaged:
+  # The suite bug-report button. The secret is generated once on the Pulse box
+  # (BUG_INTAKE_SECRET) and pasted into every product, so foxden cannot mint it
+  # (Pulse is operate-only: no install mints it). PULSE_ORIGIN is usually already resolved from
+  # CODEFOX_APEX and only needs naming on a suite that is not on one apex.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  # outbound email, once EMAIL_BACKEND is switched to `resend` (or `smtp`)
+  - RESEND_API_KEY
+  - SMTP_URL
+  - RESEND_WEBHOOK_SECRET
+  # operator mailbox for instance-level alerts (deploy/healthcheck.sh)
+  - OPS_EMAIL
+  # backups (read on the box by deploy/backup.sh, never by the app). Declared
+  # because `foxden init` seeds BACKUP_PASSPHRASE_FILE for every product and
+  # the hand-over screen offers `foxden config set BACKUP_RCLONE_REMOTE`.
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  # Corsac's own Google client and Microsoft Entra app: sign-in works
+  # without them (password + invites are the break-glass path); dark while
+  # Codefox Admin signs people in. The tenant list is optional.
+  - GOOGLE_CLIENT_ID
+  - GOOGLE_CLIENT_SECRET
+  - ENTRA_CLIENT_ID
+  - ENTRA_CLIENT_SECRET
+  - ENTRA_ALLOWED_TENANTS
+  # Codefox Admin integration: access feed + mirror probe, not login. The
+  # origin usually resolves from CODEFOX_APEX; `init` names it when it pairs.
+  - CODEFOX_AUTH_FEED_SECRET
+  - CODEFOX_AUTH_ORIGIN
+  # Login delegated to Admin's central SSO (the relying-party leg landed
+  # 2026-09-07). Unmanaged, but `init` pairs it when Admin is in the same
+  # selection (plan.ts `pairingFor`): the issuer and the feed secret above are
+  # written together, and Admin's bootstrap grants the installer this app.
+  - CODEFOX_AUTH_ISSUER
+  # suite exchange (self-hosters leave all four unset); with Fennec on the box, the
+  # URL and secret are written by `foxden init` / `foxden link set`
+  - CODEFOX_EVENT_URL
+  - CODEFOX_EVENT_SECRET
+  # The Fennec link, also `foxden init` / `foxden link set`. The worker turns these into a service
+  # agent with the key's digest and a webhook (lib/api/fennec-link.ts); blank, it makes nothing.
+  - FENNEC_SERVICE_KEY
+  - FENNEC_ACTIVITY_WEBHOOK_URL
+  - FENNEC_ACTIVITY_WEBHOOK_SECRET
+  # Library's key, also `foxden init` / `foxden link set` (library->corsac): the worker
+  # keeps it live for a Vulpes Library agent (lib/api/library-link.ts); blank, no key.
+  - LIBRARY_SERVICE_KEY
+  # Library's CORSAC_WEBHOOK_SECRET, also `foxden init` / `foxden link set`
+  # (corsac-webhook->library): the worker keeps that agent's webhook to Library.
+  - LIBRARY_WEBHOOK_SECRET
+  - SUITE_FILE_READERS
+  - SUITE_FILE_SECRETS
+  # Vulpes Library's door for signed documents in its rooms (the same as
+  # LIBRARY_CORSAC_SECRET in Library's .env); with Library on the box, written
+  # by `foxden init` / `foxden link set` (corsac->library). Off until set.
+  - LIBRARY_CORSAC_SECRET
+  # Vulpes Library's origin, for filing signed documents there (with the
+  # secret above and an admin's setting). Never from an apex.
+  - LIBRARY_ORIGIN
+  # Library keeps this product's files: with
+  # LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
+  - LIBRARY_FILES_SECRET
+  # The suite, as `foxden init` tells it: which products share this box, and their
+  # addresses, for the app switcher. Each origin alone turns on no feature here.
+  - CODEFOX_SUITE
+  - RECALL_ORIGIN
+  - FENNEC_ORIGIN
+  - PAMPAS_ORIGIN
+  - COMMUNICATIONS_ORIGIN
+  - CAPE_ORIGIN
+  # Embedded signing: origins allowed to frame /sign/*. Optional, blank = the
+  # admin setting (nobody by default).
+  - EMBED_ALLOWED_ORIGINS
+  # operator-set: private hosts a webhook may reach (Library on the office network); off while unset
+  - SUITE_EVENTS_PRIVATE_TARGETS
+  # Timestamp anchoring's kill switch (`false`; blank is the compose default,
+  # on) and the authorities' SPKI pins (blank is unpinned).
+  - TSA_ENABLED
+  - TSA_SPKI_PINS
+
+# The sovereignty matrix (R11/R13). Sign-in has a no-provider mode (password
+# + invites) that every other den product lacks; AI is Admin's gateway or
+# off; email is operator-supplied or off.
+services:
+  # The suite's one AI rule (@codefox/shared/ai/mode.ts).
+  - id: ai
+    label: AI suggestions (party hints, invite suggestions)
+    doctorChecks: []
+    sovereignty:
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway; Admin chooses the model and holds the keys, limits and prices
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      none:
+        available: true
+        degrade: no AI suggestions; Corsac's own heuristics fill the same fields
+    dataLeavesBox:
+      codefoxOperated: signer names and emails and the document title (never the PDF) reach the model through your own Admin install, and from there the vendor Admin routes to
+      none: nothing leaves the box
+  - id: sso
+    label: Sign-in
+    wizardStep: 5
+    doctorChecks: []
+    sovereignty:
+      # Central sign-in is not a step-5 pick but a consequence of installing
+      # Admin alongside (plan.ts `pairingFor` writes CODEFOX_AUTH_ISSUER and
+      # the feed pair; Admin's bootstrap grants the installer), so the mode is
+      # read off the issuer. The two below stay available as the fallback doors.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin sign-in; the login page's SSO link goes to your Admin install
+        envKeys: [CODEFOX_AUTH_ISSUER]
+      operatorSupplied:
+        available: true
+        envKeys: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET]
+        alternatives:
+          - [ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET]
+      none:
+        available: true
+        degrade: password sign-in and invitations only (the break-glass path, and a supported one)
+    dataLeavesBox:
+      codefoxOperated: sign-in flows go through your own Admin install; nothing leaves the box
+      operatorSupplied: sign-in email + Google (or Entra) id round-trips through your own OAuth app
+      none: nothing leaves the box
+  - id: email
+    label: Outbound email (Resend)
+    wizardStep: 7
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys: [RESEND_API_KEY, EMAIL_FROM]
+      none:
+        available: true
+        degrade: EMAIL_BACKEND=none is the seeded default. Signers are not emailed; share the signing link yourself
+    dataLeavesBox:
+      operatorSupplied: recipient addresses + message bodies go through Resend
+      none: nothing leaves the box

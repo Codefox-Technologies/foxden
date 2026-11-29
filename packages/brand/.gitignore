@@ -1,0 +1,6 @@
+# dist/*.css IS committed: every product consumes it through its `packages/brand`
+# symlink and never runs this package's build. The styleguide is the exception —
+# nothing but `npm test` / `npm run design-check` reads it, both of which build
+# it first, and 31 committed versions of a 3.5 MB generated page were a quarter
+# of this repo's entire object history.
+dist/styleguide.html

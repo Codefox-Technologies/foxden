@@ -1,0 +1,50 @@
+/* The public verify page: layout only. Every surface, control and mark is the
+   den library's (HeadBand, Card, Alert, Chip, Table, CodeBlock, Timeline);
+   the top bar and the column are app/public-pages.module.css. */
+
+.verdictDetail {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stack {
+  display: grid;
+  gap: 14px;
+}
+
+.prose {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--fx-ink-2, var(--fx-ink));
+}
+
+.prose a {
+  color: var(--fx-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Ids and hashes: what a machine wrote and you could paste (canon §9). */
+.mono {
+  font-family: var(--fx-font-mono, var(--font-fragment-mono)), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}

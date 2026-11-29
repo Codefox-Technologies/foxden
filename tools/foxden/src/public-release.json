@@ -1,0 +1,8 @@
+{
+  "about": "Where the public Foxden release lives: the repository whose GitHub releases the installer and `foxden self-update` read with no credential, the registry namespace the public images are pushed to, and the workflow that signs both. That workflow runs in Codefox's private repository (Codefox-Technologies/foxden, named Codefox-Technologies/foxden until the public repository took that name), so the signer accepts either name and nothing else. Change these values here and nowhere else (tests hold every other copy to this file).",
+  "placeholder": false,
+  "repository": "Codefox-Technologies/foxden",
+  "registry": "ghcr.io/codefox-technologies/foxden-suite",
+  "privateRegistry": "ghcr.io/codefox-technologies",
+  "signerIdentityRegexp": "^https://github.com/Codefox-Technologies/(foxden|foxden-private)/\\.github/workflows/public-release\\.yml@refs/heads/main$"
+}

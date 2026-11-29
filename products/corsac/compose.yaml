@@ -1,0 +1,40 @@
+services:
+  app:
+    build: .
+    # Container port is always 3000; APP_PORT only moves the host binding
+    # (scripts/smoke.sh uses it when 3000 is taken on the host).
+    ports: ["${APP_PORT:-3000}:3000"]
+    environment: &env
+      DATABASE_URL: postgres://corsac:corsac@db:5432/corsac
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      BASE_URL: http://localhost:3000
+      # Required since 4 Nov 2026 (no codefox.ai default). A local box admits nobody
+      # by domain unless you name yours.
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-example.com}
+      ORG_NAME: ${ORG_NAME:-Corsac Dev}
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
+      # The e2e/smoke backstage (app/api/dev/*): scripts/smoke.sh sets it, a plain `up` leaves it shut.
+      E2E_BACKSTAGE: ${E2E_BACKSTAGE:-}
+      CORSAC_SETUP_TOKEN: ${CORSAC_SETUP_TOKEN:-}
+      # Dev/smoke compose never calls a real timestamp authority.
+      TSA_ENABLED: "false"
+      STORAGE_DIR: /data
+    volumes: ["corsac-data:/data"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    build: .
+    command: ["npm", "run", "worker"]
+    environment: *env
+    volumes: ["corsac-data:/data"] # shared with app — spec §3
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  migrate:
+    build: .
+    command: ["npm", "run", "db:migrate"]
+    environment: *env
+    depends_on: { db: { condition: service_healthy } }
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: corsac, POSTGRES_PASSWORD: corsac, POSTGRES_DB: corsac }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U corsac"], interval: 2s, retries: 30 }
+    volumes: ["corsac-pg:/var/lib/postgresql/data"]
+volumes: { corsac-data: {}, corsac-pg: {} }

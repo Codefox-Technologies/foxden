@@ -1,0 +1,22 @@
+/* Public share-link viewer (0019), layout only: the top bar, head band and
+   column are the public pages' (components/brand/BrandScreen.tsx PublicPage);
+   this sizes the document under them. */
+
+.viewer {
+  width: 100%;
+  min-height: 70vh;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+}
+
+.fine {
+  padding: 16px;
+  font-size: 14px;
+  color: var(--fx-muted);
+}
+
+.fine a {
+  color: var(--fx-accent-ink);
+  text-decoration: underline;
+}

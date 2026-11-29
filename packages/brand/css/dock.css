@@ -1,0 +1,213 @@
+/*
+ * The suite dock (react/Dock.tsx): the seven foxes on a glass shelf, swelling
+ * toward the pointer. Chassis roles only; each icon's ground is its species
+ * colour, passed as --dock-color by the component. Fixed to the viewport foot.
+ */
+@layer components {
+  .fx-dock {
+    position: fixed;
+    inset-inline: 0;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 40;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .fx-dock-tray {
+    --base: 38px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-evenly;
+    gap: clamp(6px, 1.6vw, 16px);
+    width: min(calc(100vw - 32px), 580px);
+    margin: 0;
+    padding: 8px clamp(12px, 3vw, 24px);
+    list-style: none;
+    pointer-events: auto;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--fx-surface) 62%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    backdrop-filter: blur(22px) saturate(1.5);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--fx-ink) 14%, transparent),
+      inset 0 1px 0 color-mix(in srgb, var(--fx-surface) 70%, transparent),
+      0 18px 40px -16px color-mix(in srgb, var(--fx-ink) 55%, transparent);
+    animation: fx-dock-rise 520ms var(--fx-ease) both;
+  }
+
+  .fx-dock-slot { display: block; }
+
+  /* Says what the shelf is. Quiet: it names, it does not compete with the page. */
+  .fx-dock-label {
+    align-self: center;
+    margin-inline-end: auto;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--fx-muted);
+    pointer-events: none;
+  }
+
+  .fx-dock-item {
+    --s: 1;
+    transition: scale 110ms ease-out;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: calc(var(--base) * var(--s));
+    height: calc(var(--base) * var(--s));
+    padding: calc(var(--base) * var(--s) * 0.1);
+    border-radius: calc(var(--base) * var(--s) * 0.26);
+    background: var(--dock-color);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--fx-ink) 16%, transparent),
+      0 6px 14px -8px color-mix(in srgb, var(--dock-color) 80%, var(--fx-ink));
+    text-decoration: none;
+  }
+
+  .fx-dock-item img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  /* The open-app dot, as the Dock draws one. */
+  .fx-dock-item[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    bottom: -7px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--fx-ink);
+  }
+
+  .fx-dock-tip {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 50%;
+    display: grid;
+    gap: 1px;
+    justify-items: center;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    color: var(--fx-ink);
+    background: color-mix(in srgb, var(--fx-surface) 92%, transparent);
+    box-shadow: inset 0 0 0 1px var(--fx-line), 0 8px 20px -10px color-mix(in srgb, var(--fx-ink) 60%, transparent);
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    pointer-events: none;
+    transition: opacity 120ms, transform 160ms var(--fx-ease);
+  }
+
+  .fx-dock-tip strong { font-weight: 650; }
+  .fx-dock-tip small { margin-top: 2px; font-size: 10px; letter-spacing: .02em; color: var(--fx-muted); opacity: .85; }
+  .fx-dock-tip em { font-style: normal; font-size: 11px; color: var(--fx-muted); }
+
+  /* The icon under the pointer glows in its own species colour and its ground lifts off the shelf. */
+  .fx-dock-item:hover {
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--fx-surface) 40%, transparent),
+      0 0 0 4px color-mix(in srgb, var(--dock-color) 28%, transparent),
+      0 18px 32px -10px color-mix(in srgb, var(--dock-color) 85%, transparent);
+  }
+
+  /* A reflection of light on the shelf under the icon, as on glass. */
+  .fx-dock-item::before {
+    content: "";
+    position: absolute;
+    inset: auto 12% -9px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dock-color);
+    filter: blur(6px);
+    opacity: 0;
+    transition: opacity 180ms;
+  }
+  .fx-dock-item:hover::before { opacity: 0.55; }
+
+  .fx-dock-item:hover .fx-dock-tip,
+  .fx-dock-item:focus-visible .fx-dock-tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  /* Respond on pointer-down: the press is felt before the release (the item's transition is in its first rule). */
+  .fx-dock-item:active { scale: 0.92; }
+
+  .fx-dock-item:focus-visible {
+    --s: 1.5;
+    outline: 2px solid var(--fx-accent, currentColor);
+    outline-offset: 3px;
+  }
+
+  /* Launch: the Dock's hop, once, on click. */
+  .fx-dock-item[data-launch] { animation: fx-dock-hop 620ms var(--fx-ease) 1; }
+
+  @keyframes fx-dock-hop {
+    0%, 100% { translate: 0 0; }
+    28% { translate: 0 -18px; }
+    52% { translate: 0 0; }
+    72% { translate: 0 -7px; }
+  }
+
+  @keyframes fx-dock-rise {
+    from { opacity: 0; transform: translateY(24px) scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (pointer: coarse) { .fx-dock-tray { --base: 40px; } }
+  @media (max-width: 520px) { .fx-dock-tray { --base: 34px; padding-inline: 10px; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-dock-tray, .fx-dock-item[data-launch] { animation: none; }
+    .fx-dock-item { transition: none; }
+  }
+
+  /* Frostier, never see-through, when asked. */
+  @media (prefers-reduced-transparency: reduce) {
+    .fx-dock-tray { background: var(--fx-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .fx-dock-tip { background: var(--fx-surface); }
+  }
+
+  @media (prefers-contrast: more) {
+    .fx-dock-tray { box-shadow: inset 0 0 0 2px var(--fx-ink); }
+    .fx-dock-item { box-shadow: inset 0 0 0 2px var(--fx-ink); }
+  }
+
+  /* Not enough height to stand under the page: the dock moves to the right edge, upright, and the pull runs down it. */
+  @media (max-width: 640px) { .fx-dock-label { display: none; } }
+
+  @media (max-height: 740px) and (min-width: 1000px) {
+    .fx-dock-label { display: none; }
+    .fx-dock { inset: 0 14px 0 auto; align-items: center; justify-content: flex-end; }
+    .fx-dock-tray {
+      --base: 36px;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      width: auto;
+      gap: 12px;
+      padding: 14px 8px;
+      animation-name: fx-dock-slide;
+    }
+    .fx-dock-tip { bottom: auto; left: auto; top: 50%; right: calc(100% + 12px); transform: translate(4px, -50%); }
+    .fx-dock-item:hover .fx-dock-tip, .fx-dock-item:focus-visible .fx-dock-tip { transform: translate(0, -50%); }
+    .fx-dock-item[aria-current="page"]::after { bottom: auto; top: 50%; right: -7px; }
+    .fx-dock-item::before { inset: 12% -9px 12% auto; width: 6px; height: auto; }
+  }
+  @media (max-height: 460px) and (min-width: 1000px) { .fx-dock-tray { --base: 28px; gap: 8px; } }
+
+  @keyframes fx-dock-slide {
+    from { opacity: 0; transform: translateX(24px) scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+}

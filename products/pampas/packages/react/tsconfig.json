@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["dom", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    // fields/Signature.tsx reaches the shared signature stack through the
+    // committed packages/shared symlink, and that package's internal
+    // specifiers name the files that actually exist (`./ink-trim.ts`).
+    "allowImportingTsExtensions": true
+  },
+  "include": ["src", "test"]
+}

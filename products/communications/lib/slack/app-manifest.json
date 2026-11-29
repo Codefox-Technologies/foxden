@@ -1,0 +1,24 @@
+{
+  "_metadata": { "major_version": 2, "minor_version": 1 },
+  "display_information": {
+    "name": "Culpeo Agent",
+    "description": "Customer conversations from Culpeo at agent.example.com: one thread each, and replies in it reach the visitor."
+  },
+  "features": { "bot_user": { "display_name": "Culpeo Agent", "always_online": true } },
+  "oauth_config": {
+    "scopes": {
+      "bot": ["chat:write", "channels:history", "groups:history", "channels:join", "users:read", "users:read.email", "usergroups:read"],
+      "bot_optional": ["usergroups:read"]
+    }
+  },
+  "settings": {
+    "event_subscriptions": {
+      "request_url": "https://agent.example.com/api/slack/events",
+      "bot_events": ["message.channels", "message.groups"]
+    },
+    "interactivity": { "is_enabled": true, "request_url": "https://agent.example.com/api/slack/interactivity" },
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

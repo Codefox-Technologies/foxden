@@ -1,0 +1,79 @@
+/* The body of a form's working pages (page-frame.tsx). Chassis roles only: no colour is typed here. */
+
+.pmps-page {
+  position: relative;
+  isolation: isolate;
+  /* A flex column's child with auto margins shrinks to its content; the width keeps it full. */
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 24px var(--fx-page-px) 56px;
+}
+
+.pmps-glance-fox {
+  position: relative;
+  margin-top: 36px;
+}
+
+/* The fox lies along the card's top edge (64px wide draws it 36px tall), its belly on the border. */
+.pmps-glance-perch {
+  position: absolute;
+  top: -35px;
+  right: 22px;
+}
+
+.pmps-glance-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.pmps-glance-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  font-size: var(--fx-text-sm, 13px);
+}
+
+.pmps-glance-row > dt {
+  color: var(--fx-muted);
+  min-width: 0;
+}
+
+.pmps-glance-row > dd {
+  margin: 0;
+  color: var(--fx-ink);
+  font-weight: 600;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A short paragraph in a side card: what the page is for, in the muted voice. */
+.pmps-glance-note {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm, 13px);
+  line-height: 1.5;
+}
+
+.pmps-glance-links {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A side card's tag list: the questions a rule set touches, the kinds of destination in use. */
+.pmps-glance-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

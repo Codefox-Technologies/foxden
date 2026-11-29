@@ -1,0 +1,12 @@
+{
+  "about": "A room showing one pinned version of a document Fennec keeps itself, asked for a verified visitor, and the two shapes of answer.",
+  "request": {
+    "v": 1,
+    "purpose": "view",
+    "item": { "app": "fennec", "type": "document-version", "documentId": "dcm_0kzq3v9a1apexproposal", "versionId": "dcv_0kzq3v9a1apexproposal2", "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" },
+    "outsider": { "email": "willem@apex.example", "verified": true },
+    "room": { "id": "rom_apex", "name": "Apex data room" }
+  },
+  "allow": { "allow": true, "url": "https://crm.example.test/api/files/dcv_0kzq3v9a1apexproposal2", "expiresAt": "2026-11-02T09:05:00.000Z" },
+  "deny": { "deny": true, "reason": "not_deliverable" }
+}

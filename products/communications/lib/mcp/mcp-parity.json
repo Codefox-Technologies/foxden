@@ -1,0 +1,308 @@
+{
+  "page:/": {
+    "exempt": "browser",
+    "why": "A redirect-only page: it sends a signed-in person to /inbox, whose reads are mapped (list_conversations, get_conversation)."
+  },
+  "page:/about": {
+    "exempt": "visitor",
+    "why": "Culpeo's public landing page for someone who has not signed in: a static description of the product with the organisation's name; no workspace data or act on it."
+  },
+  "page:/channels": [
+    "list_inboxes",
+    "create_inbox",
+    "update_inbox"
+  ],
+  "page:/chat/[slug]": {
+    "exempt": "visitor",
+    "why": "The hosted chat a visitor opens by the inbox's public link to write in; the workspace reads what they wrote with list_conversations and get_conversation."
+  },
+  "page:/chat/[slug]/email-updates": {
+    "exempt": "visitor",
+    "why": "The page a visitor reaches from 'Stop reply emails' in a reply email, by their signed link."
+  },
+  "page:/embed/[slug]": {
+    "exempt": "visitor",
+    "why": "The website widget's frame, loaded on a customer's own site for its visitors."
+  },
+  "page:/embed/[slug]/preview": "get_embed_settings",
+  "page:/forgot-password": {
+    "exempt": "browser",
+    "why": "The signed-out password reset request page, part of signing in with a password."
+  },
+  "page:/inbox": [
+    "list_conversations",
+    "get_conversation",
+    "list_tags",
+    "get_workspace"
+  ],
+  "page:/knowledge": [
+    "list_knowledge",
+    "get_knowledge_source",
+    "get_knowledge_version",
+    "search_knowledge"
+  ],
+  "page:/login": {
+    "exempt": "browser",
+    "why": "The sign-in page."
+  },
+  "page:/overview": "get_overview",
+  "page:/people": [
+    "get_people_overview",
+    "list_staff"
+  ],
+  "page:/reset-password": {
+    "exempt": "browser",
+    "why": "The page a password reset email's link opens to choose a new password, part of signing in."
+  },
+  "page:/settings": [
+    "get_embed_settings",
+    "get_ai_policy",
+    "get_slack_connection",
+    "get_slack_inbox_settings",
+    "list_slack_deliveries",
+    "get_whatsapp_connection",
+    "list_whatsapp_deliveries",
+    "list_staff",
+    "get_export_summary",
+    "get_updates"
+  ],
+  "page:/setup": {
+    "exempt": "browser",
+    "why": "The first-run page that creates the instance's first manager with a password, before anyone can sign in; done once from the box's browser."
+  },
+  "route:DELETE /api/ai-runs/[id]": "dismiss_ai_run",
+  "route:DELETE /api/conversations/[id]/tags": "remove_conversation_tag",
+  "route:DELETE /api/conversations/[id]/visitor": {
+    "exempt": "human",
+    "why": "Erasing a visitor is kept off MCP on purpose (the 'No erasing a visitor' guard in lib/mcp/admin-tools.ts): it cannot be undone and an agent reads visitors' text, so it stays a manager's button behind a confirmation in the conversation panel."
+  },
+  "route:DELETE /api/notifications": "clear_notifications",
+  "route:DELETE /api/slack/connection": "disconnect_slack",
+  "route:DELETE /api/whatsapp/connection": "disconnect_whatsapp",
+  "route:GET /api/admin/activity": {
+    "exempt": "machine",
+    "why": "Admin's Activity log reads each product's entries here with the feed secret (answerActivity); no person calls it."
+  },
+  "route:GET /api/admin/mirror": {
+    "exempt": "machine",
+    "why": "Admin's access mirror reads Culpeo's people and roles here, signed with the feed secret."
+  },
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Admin's Products page reads this install's update status here, signed with the feed secret; a person's read is get_updates."
+  },
+  "route:GET /api/ai-runs/[id]": "get_ai_run",
+  "route:GET /api/attachments/[id]": [
+    "download_attachment",
+    "get_attachment"
+  ],
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The sign-in callback from Codefox Admin."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts the browser's sign-in with Codefox Admin."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/bug-report": "report_bug",
+  "route:GET /api/channels": "list_inboxes",
+  "route:GET /api/conversations": "list_conversations",
+  "route:GET /api/conversations/[id]": "get_conversation",
+  "route:GET /api/conversations/[id]/ai-runs": "list_ai_runs",
+  "route:GET /api/conversations/[id]/fennec": "get_fennec_person",
+  "route:GET /api/export": [
+    "export_data",
+    "get_export_summary"
+  ],
+  "route:GET /api/healthz": {
+    "exempt": "machine",
+    "why": "The health and version check the deploy, the updater sidecar and monitoring poll."
+  },
+  "route:GET /api/inboxes/[id]/ai-policy": "get_ai_policy",
+  "route:GET /api/inboxes/[id]/assignees": "list_assignees",
+  "route:GET /api/inboxes/[id]/embed": "get_embed_settings",
+  "route:GET /api/inboxes/[id]/slack": "get_slack_inbox_settings",
+  "route:GET /api/knowledge": "list_knowledge",
+  "route:GET /api/knowledge/[id]": "get_knowledge_source",
+  "route:GET /api/knowledge/passages": "search_knowledge_passages",
+  "route:GET /api/knowledge/search": "search_knowledge",
+  "route:GET /api/knowledge/versions/[id]": "get_knowledge_version",
+  "route:GET /api/knowledge/versions/[id]/original": [
+    "download_knowledge_original",
+    "get_knowledge_version_original"
+  ],
+  "route:GET /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's MCP backend endpoint; GET only answers 405 to say use POST."
+  },
+  "route:GET /api/notifications": "list_notifications",
+  "route:GET /api/notifications/preferences": "get_notification_preferences",
+  "route:GET /api/openapi.json": {
+    "exempt": "machine",
+    "why": "The generated OpenAPI description a REST client generator reads; an agent's equivalent is the gateway's own tool listing."
+  },
+  "route:GET /api/overview": "get_overview",
+  "route:GET /api/people": "get_people_overview",
+  "route:GET /api/settings/updates": "get_updates",
+  "route:GET /api/slack/connection": "get_slack_connection",
+  "route:GET /api/slack/deliveries": "list_slack_deliveries",
+  "route:GET /api/slack/manifest": "get_slack_manifest",
+  "route:GET /api/slack/usergroups": "list_slack_usergroups",
+  "route:GET /api/slack/users": "list_slack_users",
+  "route:GET /api/staff": "list_staff",
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "The rail's app switcher reads the suite's product links here to draw navigation; the gateway's foxden_status says which products a connection reaches."
+  },
+  "route:GET /api/tags": "list_tags",
+  "route:GET /api/visitor/attachments/[id]": {
+    "exempt": "visitor",
+    "why": "A visitor's own chat fetching an image in their conversation, by their visitor session."
+  },
+  "route:GET /api/visitor/conversation": {
+    "exempt": "visitor",
+    "why": "A visitor's own chat reading their conversation, by their visitor session."
+  },
+  "route:GET /api/visitor/probe": {
+    "exempt": "visitor",
+    "why": "The visitor chat frame checking whether its partitioned cookie came back, on first open."
+  },
+  "route:GET /api/visitor/unread": {
+    "exempt": "visitor",
+    "why": "The website widget's launcher asking whether the visitor has an unread reply."
+  },
+  "route:GET /api/whatsapp/connection": "get_whatsapp_connection",
+  "route:GET /api/whatsapp/webhook": {
+    "exempt": "machine",
+    "why": "Meta's webhook verification handshake for WhatsApp."
+  },
+  "route:GET /api/workspace": "get_workspace",
+  "route:GET /chat/[slug]/mark": {
+    "exempt": "visitor",
+    "why": "The inbox's mark as an image URL, loaded by visitors' reply emails and the hosted chat."
+  },
+  "route:GET /chat/[slug]/resume": {
+    "exempt": "visitor",
+    "why": "The 'View and reply' link in a visitor's reply email, which signs their browser into their conversation."
+  },
+  "route:GET /embed/[slug]/status": {
+    "exempt": "visitor",
+    "why": "The status document the website widget loads on a customer's site for its visitors."
+  },
+  "route:PATCH /api/conversations/[id]": "update_conversation",
+  "route:PATCH /api/inboxes/[id]": "update_inbox",
+  "route:PATCH /api/inboxes/[id]/ai-policy": "set_ai_policy",
+  "route:PATCH /api/inboxes/[id]/embed": "set_embed_settings",
+  "route:PATCH /api/inboxes/[id]/slack": "set_slack_inbox_settings",
+  "route:PATCH /api/notifications/preferences": "set_notification_preferences",
+  "route:PATCH /api/staff/[id]": "set_staff_status",
+  "route:PATCH /api/staff/[id]/role": "set_staff_role",
+  "route:POST /api/admin/members": {
+    "exempt": "machine",
+    "why": "Codefox Admin's signed member invitation (an agent made, or a person expected), with the feed secret; no person calls it."
+  },
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Admin's Products page asking this install to update or restart, signed with the feed secret; a person's act here is apply_update."
+  },
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Admin's back-channel logout, server to server with a signed logout token."
+  },
+  "route:POST /api/auth/login": {
+    "exempt": "browser",
+    "why": "Password sign-in from the login page."
+  },
+  "route:POST /api/auth/logout": {
+    "exempt": "browser",
+    "why": "Sign-out of the browser session."
+  },
+  "route:POST /api/auth/password-reset": {
+    "exempt": "browser",
+    "why": "Requesting a password reset email from the signed-out page, part of signing in."
+  },
+  "route:POST /api/auth/password-reset/confirm": {
+    "exempt": "browser",
+    "why": "Choosing a new password from a reset email's link, part of signing in."
+  },
+  "route:POST /api/auth/setup": {
+    "exempt": "browser",
+    "why": "The first-run form that creates the first manager and signs that browser in, before any account exists to call a tool as."
+  },
+  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/conversations/[id]/ai-runs": "request_ai_run",
+  "route:POST /api/conversations/[id]/fennec": "add_fennec_lead",
+  "route:POST /api/conversations/[id]/messages": "send_message",
+  "route:POST /api/conversations/[id]/return-to-agent": "return_conversation_to_agent",
+  "route:POST /api/conversations/[id]/tags": "add_conversation_tag",
+  "route:POST /api/inboxes": "create_inbox",
+  "route:POST /api/inboxes/[id]/slack/check": "check_slack_channel",
+  "route:POST /api/knowledge": "import_knowledge",
+  "route:POST /api/knowledge/versions/[id]/publish": "publish_knowledge",
+  "route:POST /api/knowledge/versions/[id]/withdraw": "withdraw_knowledge",
+  "route:POST /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's MCP backend: Admin's foxden gateway forwards every tool call here with its suite token."
+  },
+  "route:POST /api/notifications/read": "mark_notifications_read",
+  "route:POST /api/settings/updates": "apply_update",
+  "route:POST /api/slack/deliveries/[id]/discard": "discard_slack_delivery",
+  "route:POST /api/slack/deliveries/[id]/retry": "retry_slack_delivery",
+  "route:POST /api/slack/events": {
+    "exempt": "machine",
+    "why": "Slack's Events API webhook, signed by Slack."
+  },
+  "route:POST /api/slack/interactivity": {
+    "exempt": "machine",
+    "why": "Slack's interactivity webhook (button presses in a Slack thread), signed by Slack."
+  },
+  "route:POST /api/staff": {
+    "exempt": "human",
+    "why": "Adding a colleague always sets their password (staffCreateInputSchema requires one; there is no invite path), and the guard 'No tool accepts or returns a credential' (lib/mcp/admin-tools.ts) keeps it a Settings action and a CLI script."
+  },
+  "route:POST /api/staff/[id]/inbox-grants": "set_staff_inbox_access",
+  "route:POST /api/visitor/messages": {
+    "exempt": "visitor",
+    "why": "A visitor writing in their own chat, by their visitor session."
+  },
+  "route:POST /api/visitor/probe": {
+    "exempt": "visitor",
+    "why": "The visitor chat frame storing its partitioned cookie, on first open."
+  },
+  "route:POST /api/visitor/seen": {
+    "exempt": "visitor",
+    "why": "A visitor's chat marking replies seen, by their visitor session."
+  },
+  "route:POST /api/visitor/session": {
+    "exempt": "visitor",
+    "why": "A visitor starting a conversation from the chat or the widget."
+  },
+  "route:POST /api/visitor/session/restart": {
+    "exempt": "visitor",
+    "why": "A visitor starting over in their own chat."
+  },
+  "route:POST /api/whatsapp/webhook": {
+    "exempt": "machine",
+    "why": "Meta's inbound WhatsApp webhook, signed with the app secret."
+  },
+  "route:POST /chat/[slug]/email-updates/stop": {
+    "exempt": "visitor",
+    "why": "The 'Stop reply emails' button a visitor presses from their signed email link."
+  },
+  "route:PUT /api/slack/connection": {
+    "exempt": "human",
+    "why": "Connecting Slack takes the bot token, signing secret and app-level token, and Culpeo's guard 'No tool accepts a credential' (lib/mcp/slack-tools.ts) keeps that a Settings action; reading and disconnecting are get_slack_connection and disconnect_slack."
+  },
+  "route:PUT /api/visitor/email": {
+    "exempt": "visitor",
+    "why": "A visitor giving or changing their email in their own chat."
+  },
+  "route:PUT /api/whatsapp/connection": {
+    "exempt": "human",
+    "why": "Connecting WhatsApp takes Meta's access token, app secret and verify token, and Culpeo's guard 'No tool accepts a credential' (lib/mcp/whatsapp-tools.ts) keeps that a Settings action; reading, routing and disconnecting are get_whatsapp_connection, set_whatsapp_inbox and disconnect_whatsapp."
+  }
+}

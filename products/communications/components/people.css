@@ -1,0 +1,322 @@
+/* The People page.
+
+   It is the den library's now: the overview composition in the head band
+   (`HeadBand` + `PageHeader` + `ScopeLine` + `Tiles`), a `Table` with
+   `IdentCell` rows under a `ToolbarBand` that carries the search, the filter
+   and the sort menu, and `Sparkline` wherever a week of replies is drawn.
+   So this file carries no table, no figure and no sparkline of its own.
+
+   Two things the library has no component for stay here: the agent's band
+   (the agent is not a teammate, so it is not a row) and the leaderboard.
+   Colours are chassis roles; nothing hand-types a hex. */
+.people-view {
+  flex: 0 0 auto;
+  width: 240px;
+}
+
+
+.people-section {
+  display: grid;
+  gap: var(--fx-space-4);
+}
+
+/* ---------- the table ---------- */
+.people-search {
+  min-width: 200px;
+  max-width: 320px;
+}
+/* A zero is "nothing yet", not a result: it steps back rather than reading as
+   a figure somebody should act on. */
+.people-zero {
+  color: var(--fx-muted-soft);
+}
+.people-open {
+  color: inherit;
+  font-weight: var(--fx-weight-label);
+  text-decoration: none;
+}
+.people-open:hover {
+  text-decoration: underline;
+}
+.people-spark {
+  width: 120px;
+}
+
+/* ---------- the agent's band ---------- */
+/* The two facts, then the week of replies beneath them: both run the card's
+   full width, so the rule above the facts and the chart's baseline share one
+   left and one right edge. */
+.people-agent-body {
+  display: grid;
+  gap: var(--fx-space-5);
+}
+.people-agent .fx-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.people-spark-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--fx-space-3);
+  margin: 6px 0 0;
+  font-size: var(--fx-text-xs);
+  color: var(--fx-muted);
+}
+.people-spark-caption strong {
+  color: var(--fx-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- leaderboard ----------
+   A place is not a person, a status or the accent, so second and third take
+   the suite's neutral grey mark (canon §6); first keeps the accent, which is
+   what the crown and the tallest block already say. */
+.leaderboard {
+  display: grid;
+  gap: 18px;
+}
+.place-1 { --place: var(--fx-accent); }
+.place-2 { --place: var(--fx-grey-mark); }
+.place-3 { --place: var(--fx-muted-soft); }
+
+.podium {
+  list-style: none;
+  margin: 0;
+  padding: 28px 24px 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background:
+    radial-gradient(120% 90% at 50% 100%, var(--culpeo-open-soft), transparent 70%),
+    var(--fx-surface);
+  box-shadow: var(--fx-shadow-sm);
+  overflow: hidden;
+}
+.podium-place {
+  flex: 0 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.podium-person {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding-bottom: 14px;
+  text-align: center;
+  min-width: 0;
+}
+.podium-avatar .fx-avatar {
+  width: 52px;
+  height: 52px;
+  font-size: 17px;
+  box-shadow: 0 0 0 3px var(--fx-surface), 0 0 0 5px color-mix(in srgb, var(--place) 55%, transparent);
+}
+.place-1 .podium-avatar .fx-avatar {
+  width: 64px;
+  height: 64px;
+  /* 22, not 20: the register (canon §9) runs 18, 22, 24 — 20 is not a step. */
+  font-size: 22px;
+}
+.podium-crown {
+  color: var(--fx-accent);
+  margin-bottom: -4px;
+}
+.podium-person strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.podium-value {
+  font-family: var(--font-sora), sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--place) 70%, var(--fx-ink));
+}
+.podium-value small {
+  font-family: var(--font-source), sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fx-muted);
+}
+.podium-block {
+  display: grid;
+  place-items: start center;
+  padding-top: 12px;
+  border-radius: 10px 10px 0 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--place) 22%, var(--fx-surface)), color-mix(in srgb, var(--place) 8%, var(--fx-surface)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--place) 45%, transparent);
+  transform-origin: bottom;
+}
+/* The place number on the block. 24 and 600, not 26 and 700: 26 is not a step
+   in the register and canon §9 keeps 700 for initials — a figure is 600. */
+.podium-block span {
+  font-family: var(--font-sora), sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--place) 75%, var(--fx-ink));
+}
+.place-1 .podium-block { height: 132px; }
+.place-2 .podium-block { height: 96px; }
+.place-3 .podium-block { height: 72px; }
+
+/* Still an <ol> of <li>, not a table: the re-rank animation below measures
+   each row's offset inside this list, and a row that is a <tr> measures
+   against the table instead. The columns are intrinsic, so the list narrows
+   by giving the bar its room back rather than by a breakpoint. */
+.rank-list {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-card);
+}
+.rank-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1.2fr) minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-2) var(--fx-space-3);
+  border-radius: var(--fx-radius);
+}
+.rank-row + .rank-row {
+  box-shadow: 0 -1px 0 var(--fx-line-soft);
+}
+.rank-number {
+  font-family: var(--font-sora), sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fx-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.rank-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-surface-2);
+}
+.rank-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--fx-accent) 55%, var(--fx-surface));
+  transform-origin: left;
+  /* The value changes when the metric does: the fill retargets from where it is. */
+  transition: transform 420ms var(--culpeo-ease-move);
+}
+.rank-value {
+  text-align: right;
+  font-family: var(--font-sora), sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rank-value[data-zero] {
+  color: var(--fx-muted);
+}
+
+/* The podium is the payoff of choosing this view (or a metric that crowns
+   someone new): blocks rise third, second, then first, and each person drops
+   onto their block as it lands. Rows follow, 40ms apart. Plays on mount only,
+   so the 30s refresh never replays it. */
+.podium-block {
+  transition: transform 380ms var(--fx-ease) var(--rise, 0ms);
+}
+.podium-person {
+  transition: opacity 240ms var(--fx-ease) calc(var(--rise, 0ms) + 200ms), transform 240ms var(--fx-ease) calc(var(--rise, 0ms) + 200ms);
+}
+.place-3 { --rise: 0ms; }
+.place-2 { --rise: 70ms; }
+.place-1 { --rise: 140ms; }
+@starting-style {
+  .podium-block {
+    transform: scaleY(0);
+  }
+  .podium-person {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  .rank-row {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .rank-fill {
+    transform: scaleX(0);
+  }
+}
+.rank-row {
+  --i: 0;
+  transition: opacity 240ms var(--fx-ease) calc(var(--i) * 40ms + 260ms), transform 240ms var(--fx-ease) calc(var(--i) * 40ms + 260ms);
+}
+.rank-row:nth-child(2) { --i: 1; }
+.rank-row:nth-child(3) { --i: 2; }
+.rank-row:nth-child(4) { --i: 3; }
+.rank-row:nth-child(n + 5) { --i: 4; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rank-fill,
+  .podium-block {
+    transition: none;
+  }
+  .podium-person,
+  .rank-row {
+    transition: opacity 200ms ease;
+  }
+  @starting-style {
+    .podium-block,
+    .podium-person,
+    .rank-row,
+    .rank-fill {
+      transform: none;
+    }
+  }
+}
+
+@media (max-width: 899px) {
+  .people-view {
+    width: 100%;
+  }
+}
+
+@media (max-width: 699px) {
+  .podium {
+    padding: 22px 10px 0;
+    gap: 6px;
+  }
+  .podium-avatar .fx-avatar {
+    width: 40px;
+    height: 40px;
+    font-size: 14px;
+  }
+  .place-1 .podium-avatar .fx-avatar {
+    width: 48px;
+    height: 48px;
+  }
+  .podium-person strong .fx-person-you {
+    display: none;
+  }
+  /* The bar is the only cell that can be inferred from the number beside it. */
+  .rank-row {
+    grid-template-columns: 24px minmax(0, 1fr) 44px;
+  }
+  .rank-bar {
+    display: none;
+  }
+}

@@ -1,0 +1,515 @@
+/* The agent console: a workspace (den canon v9, 4). It keeps its own layout, the call (or the waiting state) on top and
+   the callbacks under it while nothing is ringing, and every control on it is the den library's: the top bar, the
+   bands, the buttons and toggles, the chips, the keypad, the level meters and the rings. What is left here is layout,
+   the console's own instruments (the waiting ring, the ringer, the ring tape) and RecordingLane's key until the call
+   record's recording instrument replaces it. Every colour is a chassis role. */
+
+/* The bands under the top bar (Banner): full width, in the page's gutters. */
+.band { border-radius: 0; padding-inline: var(--fx-page-px); }
+
+/* ---- the work area ----
+   A workspace, not a page: its own width and the vertical padding the 1366×768 fits depend on, but `.cape-page`'s
+   gutters (theme.css), so the left edge stays put moving between the console and any other screen. The status bar and
+   its bands above it wear the same gutters. */
+.page { box-sizing: border-box; padding: 20px var(--fx-page-px) 24px; color: var(--fx-ink); display: flex; flex-direction: column; gap: 16px; max-width: 1320px; }
+
+.secondary { margin: 6px 0 0; font-size: 14px; line-height: var(--fx-leading-body); color: var(--fx-muted); }
+
+.row{ display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.counter { font-size: 12px; font-weight: 500; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+
+.notice { margin: 12px 0 0; }
+
+.preflight { padding: 16px 24px; background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); }
+.preflight[data-state="fail"] { border-left: 3px solid var(--fx-danger); }
+.preflightTitle { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 600; }
+.preflightTitle svg { color: var(--fx-muted); }
+.fineprint { margin: 8px 0 0; font-size: 12px; color: var(--fx-muted); }
+
+/* ---- the call stage ---- */
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.panel { padding: 28px 32px; background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); overflow-wrap: anywhere; min-width: 0; }
+
+/* ---- on a call (direction A, "the call is an instrument"): the head, the two level meters, the reserved slot, the
+   keys, the hold ring. The caller's level is ink, yours the grey mark (never the accent: canon 6). ---- */
+.panel:has(.call) { padding: 20px 26px 18px; border-radius: 18px; box-shadow: var(--fx-shadow-md); }
+.callHead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+.callWho { min-width: 0; }
+.callKicker { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--fx-muted); }
+.callKicker[data-tone="ring"], .callKicker[data-tone="consult"], .callKicker[data-tone="live"] { color: var(--fx-ink); }
+
+.callBrand { font-family: var(--brand-font-display), sans-serif; font-size: 46px; font-weight: 640; line-height: 1.02; letter-spacing: -0.03em; margin: 6px 0 8px; }
+/* Stage 5c: the consult's band, under who is calling — the colleague's mark, one line, the note. Open is the info soft
+   wash (a consult is under way, canon 6); a three-way the info edge; one that failed (the caller still held) the danger
+   text role on paper, never a fill. */
+.consultBand { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; row-gap: 2px; margin: 10px 0 0; padding: 8px 12px 8px 8px;
+  border-radius: 12px; border: 1px solid var(--fx-line); background: var(--fx-info-soft, var(--fx-surface-2)); max-width: 780px; }
+.consultMark { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--fx-surface); color: var(--fx-info, var(--fx-muted)); }
+.consultMark svg { width: 17px; height: 17px; }
+.consultLine { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--fx-ink); }
+.consultCount { font: 600 14px/1 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; }
+.consultNote { grid-column: 2; font-size: 13px; color: var(--fx-muted); quotes: "“" "”"; }
+.consultBand[data-tone="three"] { background: var(--fx-surface); border-color: var(--fx-info, var(--fx-line-strong)); }
+.consultBand[data-tone="warn"], .consultBand[data-tone="failed"] { background: var(--fx-surface); border-color: color-mix(in srgb, var(--fx-danger) 45%, var(--fx-line)); }
+.consultBand[data-tone="warn"] .consultMark, .consultBand[data-tone="failed"] .consultMark { color: var(--fx-danger); background: var(--fx-danger-soft); }
+.consultBand[data-tone="holding"] { background: var(--fx-surface); border-style: dashed; }
+.consultBand[data-tone="done"] { background: var(--fx-surface-2); border-color: var(--fx-line); }
+
+.consultUnavailable { margin: 10px 0 0; font-size: 13px; line-height: 1.35; color: var(--fx-muted); }
+.wrapNote { margin: 8px 0 0; max-inline-size: 640px; }
+.callMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0; font-size: 14px; color: var(--fx-muted); }
+.callerNumber { font-family: var(--brand-font-mono), monospace; font-size: 15px; color: var(--fx-ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+
+/* Plan 03 P2: the number she dialled, as the call's name; the line it went out on under it. */
+.callNumber { font-family: var(--brand-font-mono), monospace; font-weight: 500; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.outLine { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--fx-muted); }
+.outLine b { color: var(--fx-ink); font-weight: 600; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.greet q { quotes: "“" "”"; }
+
+.clock { display: flex; align-items: center; gap: 18px; min-height: 104px; }
+.callTime { text-align: right; }
+.elapsed { font-family: var(--brand-font-mono), monospace; font-size: 82px; line-height: 0.9; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; margin: 0; }
+.clockSub { display: block; margin-top: 8px; font-size: 13px; color: var(--fx-muted); }
+.clock[data-hold] .elapsed { font-size: 34px; }
+
+/* The hold ring (ProgressRing) drains over the 60-minute cap, its seconds hand stepped once a second by its render. */
+.hold { display: flex; align-items: center; gap: 18px; }
+.dial { flex: none; }
+
+.holdCopy { display: flex; flex-direction: column; gap: 4px; }
+.holdCopy b { font-family: var(--brand-font-mono), monospace; font-size: 34px; font-weight: 400; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.holdCopy small { max-width: 170px; font-size: 13px; line-height: 1.3; color: var(--fx-muted); }
+.holdState { font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.hold[data-confirmed] .holdState { color: var(--fx-ink); }
+
+/* The two level meters (LevelMeter): is sound flowing both ways? A label, the meter, the word. The track says what the
+   level cannot (CallMeters.tsx picks it from the lane's state). */
+.meters { display: grid; gap: 10px; margin-top: 16px; max-width: 780px; }
+.mrow { display: grid; grid-template-columns: 72px minmax(0, 1fr) 128px; align-items: center; column-gap: 18px; min-height: 22px; }
+.mlabel { font-size: 14px; font-weight: 600; }
+.mstate { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--fx-muted); white-space: nowrap; }
+.mstate svg { width: 15px; height: 15px; flex: none; }
+.secs { font-weight: 400; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.mrow[data-state="talking"] .mstate, .mrow[data-state="none"] .mstate { color: var(--fx-ink); font-weight: 600; }
+.mrow[data-state="muted"] .mstate { color: var(--fx-danger); font-weight: 600; }
+.mrow[data-state="held"] .mstate, .mrow[data-state="holding"] .mstate, .mrow[data-state="dialling"] .mstate, .mrow[data-state="ringing"] .mstate { color: var(--fx-ink); font-weight: 600; }
+
+/* The slot: reserved height, so the keys never move under the agent's hand; one message at a time. */
+.slot { min-height: 56px; margin: 10px 0 12px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 6px 8px; max-width: 780px; }
+/* Plan 03 P2: the ring tape of a call she dialled, in the slot — the outbound cadence past a "now" head, in step with the
+   ringback in her headset (useRinger); held still while the call is still being placed. */
+.outRing { flex: 1 1 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; padding: 6px 14px; min-height: 44px; box-sizing: border-box;
+  border-radius: 14px; background: var(--fx-surface-2); }
+.outRing .ringLabel { display: inline-flex; align-items: center; gap: 8px; text-align: left; color: var(--fx-ink); font-weight: 600; }
+.outRing .ringLabel svg { width: 16px; height: 16px; margin: 0; color: var(--fx-muted); }
+.outRing[data-stage="dialling"] .tapeStrip { opacity: 0.3; }
+.outRing[data-stage="dialling"] .tapeHead { background: var(--fx-line-strong); }
+
+/* One message in the slot (an Alert note), side by side with the next one so the slot keeps its height. */
+/* (An Alert is an inline-size container, so it takes its width from the slot: two messages share the row.) */
+.slotSay { inline-size: auto; flex: 1 1 0; min-inline-size: min(100%, 240px); }
+/* RecordingLane's own notices in the slot, until the recording instrument replaces it. */
+.slotNotice { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 10px; font-size: 13.5px; font-weight: 600; line-height: 1.3; animation: slotIn 200ms var(--fx-ease) both; }
+.slotNotice svg { width: 17px; height: 17px; flex: none; }
+@keyframes slotIn { from { opacity: 0; transform: translateY(-4px); } }
+
+/* The call's keys (CallKeys.tsx): the library's buttons and toggles at the touch size, filling the console's grid. Hang
+   up (and a shared call's Leave call) takes the wider last column. */
+.keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.55fr); gap: 12px; }
+/* Stage 5c: Consult beside Transfer (six keys); a consult's own row (Back to caller wide, the primary: the way back);
+   a shared call's row (Leave call in Hang up's place, as wide). */
+.keys[data-layout="call"] { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.55fr); }
+.keys[data-layout="shared"] { grid-template-columns: repeat(var(--n), minmax(0, 1fr)) minmax(0, 1.55fr); }
+.keys[data-layout="owner-lost"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr) minmax(0, 1.55fr); }
+.callKey { inline-size: 100%; min-width: 0; }
+.callKey :global(.fx-kbd) { margin-inline-start: 2px; }
+/* Held but not yet confirmed by the provider: Hold's mark dims every other second (the hold timer's tick, no animation). */
+.keyHold[data-blink] svg { opacity: 0.35; }
+/* RecordingLane's latching key (Pause recording), until the recording instrument replaces it. */
+.key { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
+  height: 86px; padding: 8px 8px 6px; border-radius: 14px; border: 1px solid var(--fx-line-strong); border-bottom-width: 5px;
+  background: linear-gradient(to bottom, var(--fx-surface) 30%, var(--fx-surface-2)); color: var(--fx-ink);
+  font: 600 14px/1 var(--brand-font-body), sans-serif; cursor: pointer;
+  transition: transform var(--fx-motion-press) var(--fx-ease), border-bottom-width var(--fx-motion-press) var(--fx-ease), background-color var(--fx-motion) var(--fx-ease); }
+.key svg { width: 22px; height: 22px; flex: none; }
+.key:not(:disabled):active, .key[aria-pressed="true"] { transform: translateY(3px); border-bottom-width: 2px; }
+.key:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.key:disabled { cursor: not-allowed; color: var(--fx-muted); }
+.key kbd { display: inline-grid; place-items: center; min-width: 22px; height: 21px; padding: 0 6px; box-sizing: border-box; font: 11px/1 var(--brand-font-mono), monospace;
+  color: var(--fx-muted); background: var(--fx-surface); border: 1px solid var(--fx-line-strong); border-bottom-width: 3px; border-radius: 6px; }
+.pip { position: absolute; top: 11px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--fx-line-strong);
+  transition: background-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease); }
+/* The joining state (ruling): why Hold, Transfer and Keypad are off for a moment. */
+.joiningNote { margin: 10px 0 0; font-size: 13px; line-height: 1.35; color: var(--fx-muted); }
+.holdUnavailable { margin: 12px 0 0; padding: 10px 14px; border-radius: var(--fx-radius); background: var(--fx-surface-2); font-size: 14px; }
+
+/* Calm display (and reduced motion): nothing slides, blinks or turns on its own; no peak tick. */
+.call[data-calm] .slotNotice { animation: none; }
+.call[data-calm] .key, .call[data-calm] .pip { transition: none; }
+.keypad { margin-top: 16px; }
+/* Stage 1e: the transfer sheet (TransferPicker.module.css) lies over this part of the card, and needs room for its list. */
+.callBody { position: relative; }
+.callBody[data-sheet] { min-height: 452px; }
+.callBody[data-sheet]:has(form [role="alert"]) { min-height: 476px; } /* room for the sheet's refusal line, so its list keeps most of its rows */
+.telemetry { font-family: var(--brand-font-mono), monospace; font-size: 10px; color: var(--fx-muted); margin: 10px 0 0; }
+
+/* Wrap-up (direction A, stage 1d): the call redrawn as a two-lane replay with its holds and mutes, then outcome keys
+   that latch with an LED, the note and Save. The replay is this page's own measurement (replay.ts), never sent. */
+.wrapHead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px 24px; }
+.wrapHead .secondary { margin: 0; }
+
+.wrapTitle { margin: 4px 0 4px; font-family: var(--brand-font-display), sans-serif; font-size: 34px; font-weight: 640; line-height: 1; letter-spacing: -0.025em; }
+.wrapSum { text-align: right; min-width: 0; max-width: 420px; }
+.wrapSum b { display: block; font-family: var(--brand-font-mono), monospace; font-size: 40px; font-weight: 400; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.wrapSum span { display: block; font-size: 13px; color: var(--fx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.replay { --lane-caller: var(--fx-ink); --lane-you: var(--fx-accent); position: relative; height: 64px; }
+:global(:root[data-theme="dark"]) .replay { --lane-caller: color-mix(in srgb, var(--fx-ink) 80%, var(--fx-ground)); }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme="light"])) .replay { --lane-caller: color-mix(in srgb, var(--fx-ink) 80%, var(--fx-ground)); }
+}
+.replay[data-labels] { height: 96px; margin-top: 12px; border-radius: 12px; border: 1px solid var(--fx-line); background: color-mix(in srgb, var(--fx-ink) 3%, var(--fx-surface)); overflow: hidden; }
+.replay canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* The lane colours the canvas reads (Replay.tsx). */
+.swatches { display: none; }
+.swatches [data-swatch="caller"] { color: var(--lane-caller); }
+.swatches [data-swatch="you"] { color: var(--lane-you); }
+.swatches [data-swatch="hold"] { color: var(--fx-accent-ink); }
+.swatches [data-swatch="mute"] { color: var(--fx-danger); }
+.replayKey { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 10px; font-size: 13px; color: var(--fx-muted); }
+.replayKey b { color: var(--fx-ink); font-weight: 600; }
+.replayKey i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; }
+.replayKey i[data-lane="caller"] { background: var(--fx-ink); }
+.replayKey i[data-lane="you"] { background: var(--fx-accent); }
+.replayKey i[data-lane="hold"] { background: color-mix(in srgb, var(--fx-accent) 40%, transparent); }
+.replayKey i[data-lane="mute"] { background: color-mix(in srgb, var(--fx-danger) 40%, transparent); }
+.replayGone { margin: 14px 0 12px; padding: 12px 14px; border-radius: 12px; border: 1px dashed var(--fx-line-strong); font-size: 14px; color: var(--fx-muted); }
+/* The outcomes (RadioCards): the console lays the cards out as one row of keys — five for the inbound set, seven for the
+   outbound one — each card its keycap and its word; a set's groups are captioned over their own keys. */
+.outcomes > :global(.fx-choice-items), .outcomes[aria-busy] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.outcomes :global(.fx-fieldset-legend) { margin-bottom: 8px; }
+/* The keys while the call's own set is read: the same grid, a placeholder for each key, so the set lands without a jump. */
+.outcomeSkel { height: 52px; border-radius: var(--fx-radius); }
+.outcome { min-height: 52px; padding: 8px 12px; align-items: center; overflow-wrap: normal; line-height: 1.15; }
+.outcome :global(.fx-kbd) { margin-inline-end: 4px; }
+/* Plan 03 P2: the outbound set on one row of seven keys, each level captioned above its keys (Connected 1–5, No contact 6–7). */
+.outcomes[data-set="outbound"] > :global(.fx-choice-items) { grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 6px; }
+.outcomeGroup { grid-row: 1; font-size: 12px; font-weight: 600; color: var(--fx-muted); padding-bottom: 4px; border-bottom: 1px solid var(--fx-line); }
+.outcomeGroup[data-group="connected"] { grid-column: 1 / span 5; }
+.outcomeGroup[data-group="no-contact"] { grid-column: 6 / span 2; }
+.outcomes:is([data-set="outbound"], [data-set="custom"]) .outcome { padding-inline: 10px; }
+/* Stage 8b-2: a campaign's own set — on one row while it has up to seven outcomes, each group captioned over its own keys
+   (--col, --span); with more, each group takes its own rows under its caption. */
+.outcomes[data-set="custom"] > :global(.fx-choice-items) { grid-template-columns: repeat(var(--keys, 5), minmax(0, 1fr)); row-gap: 6px; }
+.outcomes[data-set="custom"] .outcomeGroup { grid-column: var(--col) / span var(--span); }
+.outcomes[data-set="custom"][data-wrap] > :global(.fx-choice-items) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.outcomes[data-set="custom"][data-wrap] .outcomeGroup { grid-row: auto; grid-column: 1 / -1; }
+.markDone { min-height: 24px; align-items: center; } /* the label is the 24 px target (WCAG 2.5.8) */
+.markDone:first-of-type { margin-right: auto; }
+.note { margin-top: 10px; }
+.note textarea { height: 64px; min-height: 0; resize: vertical; }
+.wrapActions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.wrapButtons { display: flex; flex-wrap: wrap; gap: 10px; }
+.saveKey { padding-inline: 26px; }
+
+/* Filed (stage 1d): after Save, a card that says what was filed (the success soft: it is done), the call's small replay,
+   and the Today strip below.
+   The card is a polite live region that is always mounted; while there is nothing filed the row takes no room. */
+.filedRow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px 22px; padding: 14px 18px;
+  background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: 14px; }
+.filedRow:not([data-shown]) { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+.filedCard { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--fx-success-soft, var(--fx-surface-2)); }
+.filedRow[data-shown] .filedCard { animation: filedIn 600ms var(--fx-ease) both; }
+@keyframes filedIn { from { transform: translateY(10px) scale(0.96); opacity: 0; } }
+.filedCard svg { flex: none; width: 18px; height: 18px; color: var(--fx-success); }
+.filedCard b { display: block; font-weight: 700; }
+.filedCard span { font-size: 13px; color: var(--fx-muted); }
+.filedCall { min-width: 0; }
+.filedNote { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0 0; font-size: 13px; color: var(--fx-muted); }
+.filedNote span:first-child { color: var(--fx-ink); }
+.filedRow[data-calm] .filedCard { animation: none; }
+/* Plan 03 P2: the result card's slot (DialPad.module.css draws the card). */
+.resultSlot { min-width: 0; }
+.filedRow[data-result] { grid-template-columns: minmax(240px, auto) minmax(0, 1fr); }
+@media (prefers-reduced-motion: reduce) { .filedRow[data-shown] .filedCard { animation: none; } }
+
+/* ---- waiting (direction A, stage 1c): the Cape mark in a ring that says what the console is doing. Offline a quiet
+   ring and Go available as the primary key; getting ready an arc that fills per check; ready a dot that steps round
+   the ring once a second beside the waiting clock (a render, never a running animation); line down a broken ring. ---- */
+.standby { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; align-items: center; gap: 26px; padding: 22px 30px 22px 22px;
+  background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: 18px; box-shadow: var(--fx-shadow-md); }
+.ring { position: relative; width: 112px; height: 112px; }
+.ring svg { display: block; width: 100%; height: 100%; }
+.ring circle { fill: none; }
+.ringTrack { stroke: var(--fx-line); stroke-width: 2; }
+/* Sixty ticks round the ring in one element: the circumference (2π·54 ≈ 339.3) cut into 60 dashes. */
+.ringTicks { stroke: var(--fx-line-strong); stroke-width: 6; stroke-dasharray: 0.9 4.755; }
+.ringArc { stroke: var(--fx-accent); stroke-width: 6; transition: stroke-dasharray var(--fx-motion-slow) var(--fx-ease); }
+.ringMinute { stroke: color-mix(in srgb, var(--fx-accent) 30%, transparent); stroke-width: 6; }
+.ringMark { position: absolute; inset: 17px; display: grid; place-items: center; border-radius: 50%; background: var(--fx-surface);
+  box-shadow: 0 0 0 1px var(--fx-line), var(--fx-shadow-sm); }
+.ringMark img { width: 60%; height: auto; display: block; }
+.ringDot { position: absolute; inset: 0; pointer-events: none; }
+.ringDot::before { content: ""; position: absolute; left: calc(50% - 4px); top: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--fx-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 25%, transparent); }
+.ringBadge { position: absolute; right: 2px; bottom: 6px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--fx-ink); color: var(--fx-surface); box-shadow: 0 0 0 3px var(--fx-surface); }
+.standby[data-state="offline"] .ringTicks, .standby[data-state="starting"] .ringTicks { stroke: var(--fx-line); }
+.standby[data-state="ready"] .ringTrack { stroke: color-mix(in srgb, var(--fx-accent) 45%, var(--fx-line)); }
+.standby[data-state="ready"] .ringTicks { stroke: color-mix(in srgb, var(--fx-accent) 55%, var(--fx-line-strong)); }
+.standby[data-state="ready"] .ringMark { box-shadow: 0 0 0 2px var(--fx-accent), var(--fx-shadow-sm); }
+.standby[data-state="line-down"] .ringTrack, .standby[data-state="reconnecting"] .ringTrack { stroke: var(--fx-line-strong); stroke-dasharray: 10 7; }
+.standby[data-state="line-down"] .ringTicks, .standby[data-state="reconnecting"] .ringTicks { stroke: none; }
+/* Stage 5b: Away (missed calls) — the ring broken in the accent's ink; the kicker says why, I'm back is the key. */
+.standby[data-state="away"] .ringTrack { stroke: var(--fx-accent-ink); stroke-dasharray: 4 8; }
+.standby[data-state="away"] .ringTicks { stroke: none; }
+.standby[data-state="away"] .standbyKicker { color: var(--fx-ink); }
+
+.standbyText { min-width: 0; }
+.standbyKicker { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--fx-muted); }
+.standby[data-state="ready"] .standbyKicker { color: var(--fx-ink); }
+
+.standbyHeading { margin: 6px 0 0; font-family: var(--brand-font-display), sans-serif; font-size: 30px; font-weight: 640; line-height: 1.1; letter-spacing: -0.025em; }
+.standbyText .secondary { margin-top: 8px; font-size: 15px; max-width: 640px; }
+.standbyAside { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.waitClock { display: flex; flex-direction: column; align-items: flex-end; margin: 0; }
+.waitClock span { font-size: 13px; font-weight: 600; color: var(--fx-muted); }
+.waitClock b { font-family: var(--brand-font-mono), monospace; font-size: 46px; font-weight: 400; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+
+/* The primary key: Go available (and I'm back) on the waiting band; Accept on the offer. The library's primary button. */
+.goKey { white-space: nowrap; }
+
+/* Pre-flight: one row per check, each with its mark and a word; the mic level as the library's Meter. */
+.checks { list-style: none; margin: 10px 0 0; padding: 0; max-width: 780px; }
+.checks li { display: grid; grid-template-columns: 10px 130px minmax(0, 1fr); align-items: center; column-gap: 14px; min-height: 38px; border-top: 1px solid var(--fx-line); }
+.checks li:first-child { border-top: 0; }
+.checkName { font-size: 14px; font-weight: 600; }
+.checkWord { font-size: 14px; color: var(--fx-muted); }
+
+.checks [data-led="ok"] .checkWord { color: var(--fx-ink); }
+.checks [data-led="warn"] .checkWord { color: var(--fx-ink); font-weight: 600; }
+.checks [data-led="fail"] .checkWord { color: var(--fx-danger); font-weight: 600; }
+.micMeter { grid-column: 2 / -1; width: 100%; margin: 0 0 12px; }
+.preflightFail { display: flex; align-items: center; justify-content: space-between; gap: 10px 18px; flex-wrap: wrap; }
+.preflightFail .secondary { flex: 1 1 320px; }
+
+/* ---- the offer (direction A, console-offer.html): the band rings on the South African cadence. `data-ring` is set
+   on each edge by useRinger from the AudioContext's clock; calm display drops the shake, ripple, wash and scrolling. ---- */
+.panel.offerPanel { position: relative; padding: 0; overflow: hidden; border-radius: 18px; border-color: var(--fx-line-strong); box-shadow: var(--fx-shadow-md); }
+.offerBand { --ringer: 160px; --indent: calc(var(--ringer) + 28px); position: relative; padding: 24px 30px 26px 26px; }
+.flash { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(120% 140% at 9% 30%, color-mix(in srgb, var(--fx-accent) 24%, transparent), transparent 60%); }
+.offerBand[data-ring="on"] .flash { opacity: 1; }
+.offers { position: relative; list-style: none; margin: 0; padding: 0; }
+.offerTop { display: grid; grid-template-columns: var(--ringer) minmax(0, 1fr); gap: 28px; align-items: center; }
+.ringer { position: relative; width: var(--ringer); height: var(--ringer); display: grid; place-items: center; }
+.disc { position: relative; z-index: 1; width: 78%; height: 78%; border-radius: 50%; display: grid; place-items: center; background: var(--fx-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-accent) 40%, var(--fx-line)), var(--fx-shadow-md); }
+.disc img { width: 66%; height: auto; display: block; }
+.ripple { position: absolute; inset: 11%; border-radius: 50%; border: 2px solid var(--fx-accent); opacity: 0; pointer-events: none; }
+.offerBand[data-ring="on"] .disc { transform: scale(1.05); box-shadow: 0 0 0 3px var(--fx-accent), 0 0 28px color-mix(in srgb, var(--fx-accent) 45%, transparent); }
+/* Stage 1e: the mark's shake, each ripple's growth and the tape's slide are stepped by useRinger on the ring's clock
+   (style writes, five a second) — no transition or animation runs while a call rings. */
+.offerWho { min-width: 0; }
+.incoming { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15px; font-weight: 600; color: var(--fx-ink); }
+.waited { margin-left: auto; display: inline-flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; color: var(--fx-muted); }
+.waited b { font-family: var(--brand-font-mono), monospace; font-size: 28px; font-weight: 400; line-height: 1; letter-spacing: -0.03em; color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+.offerLine { margin: 8px 0 12px; font-family: var(--brand-font-display), sans-serif; font-size: 84px; font-weight: 680; line-height: 0.98; letter-spacing: -0.045em;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.offerLine[data-long] { font-size: 56px; letter-spacing: -0.035em; }
+.who { display: flex; align-items: baseline; gap: 6px 16px; margin: 0; font-size: 15px; color: var(--fx-muted); min-width: 0; }
+.whoNum { font-family: var(--brand-font-mono), monospace; font-size: 18px; color: var(--fx-ink); min-width: 0; max-width: 60%; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.whoLine { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.handover { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 0; font-size: 14px; }
+.handNote { color: var(--fx-ink); white-space: pre-wrap; quotes: "“" "”"; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.say { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; margin: 18px 0 0 var(--indent); padding: 13px 18px; border-radius: 12px; background: var(--fx-surface-2); }
+.say small { font-size: 13px; font-weight: 700; color: var(--fx-muted); }
+.say .greeting { margin: 0; font-size: 21px; line-height: 1.3; }
+/* The caller's history (CallerHistory.tsx), under the greeting: one tape row and one line, held at that height while it loads. */
+.historySlot { margin: 12px 0 0 var(--indent); min-height: 52px; }
+.ringtape { display: grid; grid-template-columns: var(--ringer) minmax(0, 1fr); gap: 28px; align-items: center; margin-top: 12px; }
+.ringLabel { margin: 0; font-size: 13px; line-height: 1.3; color: var(--fx-muted); text-align: right; }
+.ringLabel svg { vertical-align: -3px; margin-right: 6px; }
+.ringtape[data-sound="off"] .ringLabel { color: var(--fx-ink); font-weight: 600; }
+.tape { position: relative; height: 28px; overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent, black 90px); mask-image: linear-gradient(to right, transparent, black 90px); }
+.tape::before { content: ""; position: absolute; left: 0; right: 4px; top: 50%; height: 1px; background: var(--fx-line-strong); }
+/* The cadence at 60 px a second (one 3 s cycle = 180 px), tiles aligned to the strip's right edge; useRinger slides it
+   left by up to one cycle, in step with the ring, so the "now" head always shows the burst being heard. */
+.tapeStrip { position: absolute; top: 5px; bottom: 5px; left: 0; right: -180px;
+  background: repeating-linear-gradient(to right, var(--fx-accent) 0 24px, transparent 24px 36px, var(--fx-accent) 36px 60px, transparent 60px 180px) right center / 180px 100% repeat-x; }
+.tapeHead { position: absolute; right: 0; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--fx-accent); box-shadow: 0 0 0 3px var(--fx-surface); }
+.tapeHead[data-ring="on"] { transform: scale(1.4); }
+.offerActions { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 14px; margin: 18px 0 0 var(--indent); }
+.acceptKey, .declineKey { inline-size: 100%; }
+.acceptKey { justify-content: flex-start; }
+.acceptKey :global(.fx-kbd) { margin-inline-start: auto; }
+.offerMore { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; margin: 18px 0 0 var(--indent); padding-top: 14px; border-top: 1px solid var(--fx-line); }
+.moreWho { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.moreWho b { font-family: var(--brand-font-display), sans-serif; font-size: 18px; }
+.moreWho > span:not([class]) { color: var(--fx-muted); font-family: var(--brand-font-mono), monospace; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.offerMore .waited { margin-left: 0; }
+.offerMore .waited b { font-size: 18px; }
+/* Calm display and reduced motion: the LED and the mark change on each burst, nothing shakes, ripples, washes or scrolls. */
+.offerBand[data-calm] .flash, .offerBand[data-calm] .ripple { display: none; }
+.offerBand[data-calm] .disc { transform: none; }
+
+/* Connecting: the 20 s limit, in words under the kicker and as a dial that drains on the right. */
+.connectLimit { margin: 6px 0 0; font-size: 13px; line-height: 1.35; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.connectDial { flex: none; }
+
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap; padding-top: 4px; }
+.shortcuts { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--fx-muted); font-size: 12px; }
+.shortcuts span { display: inline-flex; gap: 5px; align-items: center; }
+.notification { display: flex; gap: 8px; align-items: center; color: var(--fx-muted); font-size: 12px; }
+
+@media (max-width: 1199px) {
+  /* Beside the rail the offer's column is half the width: the line's name stays on one line. */
+  .offerLine { font-size: 64px; }
+  .offerLine[data-long] { font-size: 44px; }
+  .outcomes[aria-busy], .outcomes > :global(.fx-choice-items), .outcomes[data-set] > :global(.fx-choice-items) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .outcomeGroup[data-group], .outcomes[data-set="custom"] .outcomeGroup { grid-row: auto; grid-column: 1 / -1; }
+}
+@media (max-width: 899px) {
+  .page { padding-block: 16px 28px; gap: 12px; }
+  .panel { padding: 18px; }
+  .panel:has(.call) { padding: 18px 16px; border-radius: 16px; }
+  .callHead { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .callBrand { font-size: 32px; margin: 6px 0 8px; }
+  .clock { justify-content: space-between; gap: 10px; min-height: 0; }
+  .callTime { display: flex; align-items: baseline; gap: 10px; text-align: left; }
+  .clock[data-hold] .callTime { flex-direction: column; align-items: flex-end; gap: 0; text-align: right; }
+  .elapsed { font-size: 54px; }
+  .clockSub { margin-top: 4px; font-size: 12px; }
+  .clock[data-hold] .elapsed { font-size: 22px; }
+  .clock[data-hold] .clockSub { display: none; }
+  .hold { flex: 1; gap: 12px; }
+  .holdCopy b { font-size: 24px; }
+  .holdCopy small { font-size: 12px; }
+  .meters { margin-top: 20px; gap: 9px; }
+  .mrow { grid-template-columns: 48px minmax(0, 1fr) 96px; column-gap: 12px; }
+  .mlabel { font-size: 13px; }
+  .mstate { font-size: 13px; }
+  .slot { min-height: 52px; margin: 12px 0 14px; }
+  .keys { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .key { height: 80px; gap: 5px; padding: 8px 6px 6px; font-size: 13px; border-radius: 12px; }
+  /* Four to a row on a phone: each key's mark over its word, so the word is never cut. */
+  .callKey { flex-direction: column; gap: 2px; min-height: 56px; padding: 6px 4px; font-size: 13px; }
+  .keyHang, .keyBack { flex-direction: row; gap: 8px; }
+  .callKey :global(.fx-kbd) { display: none; }
+  .keyHang { grid-column: 1 / -1; }
+  .keys[data-layout="call"] .keyHang { grid-column: span 3; }
+  .keys[data-layout] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .keyBack { grid-column: 1 / -1; }
+  .keys[data-layout="owner-lost"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .keys[data-layout="owner-lost"] .keyBack { grid-column: span 2; }
+  .callBody[data-sheet] { min-height: 0; }
+  /* The transfer sheet rises from the bottom; the head gives up the greeting (said by now) so the clock stays above it. */
+  .call:has(.callBody[data-sheet]) .greet { display: none; }
+  .call:has(.callBody[data-sheet]) .callHead { gap: 6px; }
+  .call:has(.callBody[data-sheet]) .elapsed { font-size: 40px; }
+  .pip { top: 8px; right: 8px; width: 7px; height: 7px; }
+  .outcomes[aria-busy], .outcomes > :global(.fx-choice-items), .outcomes[data-set] > :global(.fx-choice-items) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .outcome { min-height: 48px; padding-inline: 10px; }
+  .outcomeSkel { height: 48px; }
+  .wrapHead { grid-template-columns: minmax(0, 1fr); }
+  .wrapSum { text-align: left; }
+  .wrapSum b { font-size: 30px; }
+  .wrapTitle { font-size: 28px; }
+  .replay[data-labels] { height: 84px; }
+  .filedRow, .filedRow[data-result] { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .saveKey { width: 100%; }
+  .wrapButtons { width: 100%; }
+  .preflight { padding: 14px 16px; }
+  .shortcuts { display: none; }
+}
+@media (max-width: 899px) {
+  .standby { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 16px; padding: 16px; border-radius: 16px; }
+  .ring { width: 72px; height: 72px; }
+  .ringMark { inset: 11px; }
+  .ringDot::before { top: 1px; width: 6px; height: 6px; left: calc(50% - 3px); }
+  .ringBadge { width: 24px; height: 24px; right: -2px; bottom: 0; }
+  .ringBadge svg { width: 13px; height: 13px; }
+  .standbyHeading { font-size: 22px; }
+  .standbyText .secondary { font-size: 14px; }
+  .standbyAside { grid-column: 1 / -1; align-items: stretch; }
+  .standby[data-state="ready"] .standbyAside { grid-column: 2; align-items: flex-start; }
+  .waitClock { flex-direction: row; align-items: baseline; gap: 8px; }
+  .connectDial { display: none; }
+  .waitClock b { font-size: 28px; }
+  .goKey { width: 100%; margin-top: 6px; }
+  .checks li { grid-template-columns: 10px 104px minmax(0, 1fr); column-gap: 10px; }
+  .checkName, .checkWord { font-size: 13px; }
+  .offerBand { --ringer: 84px; --indent: 0px; padding: 18px 16px 18px; }
+  .offerTop { gap: 14px; align-items: start; }
+  .incoming { flex-wrap: wrap; row-gap: 2px; font-size: 14px; }
+  .waited { width: 100%; margin-left: 0; order: 3; }
+  .waited b { font-size: 20px; }
+  .offerLine, .offerLine[data-long] { font-size: 34px; margin: 4px 0 8px; letter-spacing: -0.03em; }
+  .who { flex-wrap: wrap; font-size: 14px; }
+  .whoNum { font-size: 15px; max-width: 100%; }
+  .whoLine { display: none; }
+  .say { grid-template-columns: 1fr; gap: 4px; margin-top: 14px; padding: 12px 14px; }
+  .say .greeting { font-size: 17px; }
+  .ringtape { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .ringLabel { text-align: left; max-width: 130px; }
+  .offerActions { grid-template-columns: 1fr; gap: 10px; margin-top: 14px; }
+  .offerMore { grid-template-columns: minmax(0, 1fr) auto; }
+}
+
+/* Stage 5d (plan 04 Phase 3): the recording lane — a third, slim row under the meters, in their grid: what is recorded
+   on the left, one latching key on the right (Pause recording ↔ Resume recording, a danger LED like Mute's, blinking
+   until the provider's read-back). It adds one 28 px row; what a pause has to say (the limit, an unconfirmed pause) goes
+   in the meters' reserved slot, so the keys below never move. While a pause is open a hatched band runs across both
+   meters (`.pauseBand`). */
+.meters { position: relative; }
+.recLane { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; column-gap: 18px; max-width: 780px; margin-top: 8px; height: 28px; }
+.recLane + .slot { margin-top: 2px; }
+.recLine { display: inline-flex; align-items: center; gap: 7px; margin: 0; min-width: 0; max-width: 100%; font-size: 13.5px; font-weight: 600; color: var(--fx-danger); white-space: nowrap; }
+.recLine svg { width: 16px; height: 16px; flex: none; }
+.recText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.recLine[data-live] { color: var(--fx-ink); font-weight: 500; }
+.recLine[data-live] svg { color: var(--fx-danger); }
+.recClock { flex: none; margin-left: 4px; font: 600 13.5px/1 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; color: var(--fx-ink); }
+.recLane[data-pause-state="pausing"] .recLine, .recLane[data-pause-state="resuming"] .recLine { color: var(--fx-ink); }
+.recOff { margin: 0; font-size: 13px; line-height: 1.35; color: var(--fx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keyRec { flex-direction: row; gap: 8px; height: 28px; padding: 0 8px 0 10px; border-bottom-width: 3px; border-radius: 9px; font-size: 13px; white-space: nowrap; }
+.keyRec svg { width: 15px; height: 15px; }
+.keyRec .pip { position: static; flex: none; width: 7px; height: 7px; }
+.keyRec kbd { height: 18px; min-width: 18px; border-bottom-width: 2px; }
+.keyRec:not(:disabled):active, .keyRec[aria-pressed="true"] { transform: translateY(1px); border-bottom-width: 2px; }
+.keyRec[aria-pressed="true"] { background: var(--fx-danger-soft); border-color: color-mix(in srgb, var(--fx-danger) 55%, var(--fx-line-strong)); color: var(--fx-ink); }
+.keyRec[aria-pressed="true"] .pip { background: var(--fx-danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-danger) 22%, transparent), 0 0 10px var(--fx-danger); }
+.keyRec[data-blink] .pip { opacity: 0.25; }
+.keyRec[data-locked] .pip { display: none; }
+/* In the slot: the unconfirmed pause (the one alarm, with Pause again), the limit prompt, a Resume not confirmed. */
+.slotNotice[data-tone="rec"] { background: var(--fx-danger-soft); color: var(--fx-danger); }
+.slotNotice[data-tone="rec-note"] { background: var(--fx-surface-2); color: var(--fx-ink); box-shadow: inset 3px 0 0 var(--fx-danger); }
+.slotNotice :global(.fx-btn) { margin-left: 6px; white-space: nowrap; flex: none; }
+/* The band: over the meter column of both rows, hatched in danger, its words on the card's surface. */
+.pauseBand { position: absolute; top: -6px; bottom: -6px; left: calc(72px + 18px); right: calc(128px + 18px); display: grid; place-items: center; pointer-events: none;
+  border: 1px dashed color-mix(in srgb, var(--fx-danger) 55%, transparent); border-radius: 7px;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fx-danger) 24%, transparent) 0 4px, transparent 4px 10px); }
+.pauseBand span { display: inline-flex; align-items: baseline; gap: 8px; padding: 3px 11px; white-space: nowrap; border-radius: var(--fx-radius-pill); background: var(--fx-surface);
+  color: var(--fx-danger); font: 700 11.5px/1.2 var(--brand-font-mono), monospace; letter-spacing: var(--fx-track-caps); text-transform: uppercase;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fx-danger) 35%, transparent); }
+.pauseBand b { font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--fx-ink); }
+.pauseBand[data-pause-band="pausing"], .pauseBand[data-pause-band="resuming"] { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fx-danger) 12%, transparent) 0 3px, transparent 3px 10px); }
+/* Review M2: an unverified pause is never drawn as a proven one — the light "not yet" hatch, a solid danger edge. */
+.pauseBand[data-pause-band="unverified"] { border-style: solid; border-color: var(--fx-danger);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fx-danger) 12%, transparent) 0 3px, transparent 3px 10px); }
+/* The keypad's readout: the digits sent on this call, each one sent while the recording was paused shown as "•". */
+.keypadSent { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--fx-muted); }
+.keypadSent span { margin-left: 6px; font: 600 14px/1 var(--brand-font-mono), monospace; letter-spacing: 0.12em; color: var(--fx-ink); }
+@media (max-width: 899px) {
+  .recLane { grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: 12px; margin-top: 10px; height: 32px; }
+  .pauseBand { left: calc(48px + 12px); right: calc(96px + 12px); }
+  .pauseBand span { gap: 5px; padding: 2px 6px; font-size: 10px; letter-spacing: 0.02em; }
+  .keyRec { height: 32px; font-size: 13px; }
+  .keyRec kbd { display: none; }
+  .recWord { display: none; }
+  .recLine { font-size: 13px; }
+  .recLine svg { display: none; }
+  .recClock { font-size: 13px; }
+}
+.call[data-calm] .keyRec, .call[data-calm] .keyRec .pip { transition: none; }

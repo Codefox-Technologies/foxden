@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Say>We are sorry, we cannot take your call right now because of a technical problem. Please leave a message after the tone, with your name and number, and we will call you back.</Say>
+  <Record maxLength="120" timeout="5" playBeep="true" trim="trim-silence" action="https://handler.twilio.com/twiml/EH4ea1a500000000000000000000000000" method="POST" recordingStatusCallback="https://calls.test.invalid/api/voice/recording-status?outage=1" recordingStatusCallbackMethod="POST" recordingStatusCallbackEvent="completed absent"/>
+  <Hangup/>
+</Response>

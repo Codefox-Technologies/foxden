@@ -1,0 +1,37 @@
+{
+  "name": "@codefox/den-showroom",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The den canon v9 showroom: the real packages/brand components and stylesheets, worn as each den product, v9 on and off.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 3031 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit -p .",
+    "proof": "node scripts/render-proof.mjs",
+    "test:forms": "node scripts/forms-render.test.mjs",
+    "test:forms:browser": "node scripts/forms-interactions.mjs",
+    "test:behaviour:browser": "node scripts/behaviour-interactions.mjs",
+    "props": "node scripts/extract-props.mjs && node scripts/extract-keyboard.mjs && node scripts/agent-catalogue.mjs",
+    "prebuild": "npm run props",
+    "pretypecheck": "npm run props",
+    "test:docs": "node --test --test-isolation=none scripts/documentation.test.mjs",
+    "test:overflow": "node scripts/overflow-check.mjs",
+    "test:axe": "node scripts/axe-check.mjs",
+    "pretest:docs": "npm run props"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "axe-core": "^4.14.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.3.7"
+  },
+  "license": "Apache-2.0"
+}

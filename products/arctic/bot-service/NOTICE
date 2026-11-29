@@ -1,0 +1,17 @@
+Foxden
+Copyright 2026 Codefox L.L.C-FZ and contributors
+
+Original Codefox code in this component is licensed under Apache-2.0.
+Third-party materials retain their own licences and attribution notices.
+The licence does not grant rights to Codefox trademarks or imply endorsement.
+See the NOTICE and LICENSE files at the root of the repository for the licence that covers the whole distribution.
+
+Google Meet identity decoding provenance
+Protocol field numbers were first located by reading Attendee (Elastic License
+2.0). Arctic's maintained source records that its reader and message walks were
+written for Arctic. Device-output fields were checked against a live capture
+on 27 July 2026; roster fields were checked against production transcripts.
+See src/worker/join/meetProtoIdentity.ts for the maintained provenance.
+This notice records that provenance; it does not claim a clean-room derivation.
+
+Bundled tile fonts retain assets/tile/fonts/OFL.txt.

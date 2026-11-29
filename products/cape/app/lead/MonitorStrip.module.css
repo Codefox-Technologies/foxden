@@ -1,0 +1,56 @@
+/* Stage 5e (direction A, slim): the lead's monitor strip — fixed to the foot of Team while a session is open.
+   Every colour is a chassis role or a mix of roles; the mode is always a word too. */
+.strip {
+  --lane-call: var(--fx-ink);
+  /* The lead's own mic: a second series, never the accent (the accent is never "you", canon 6). */
+  --lane-you: var(--fx-series-3, var(--fx-info));
+  position: sticky; bottom: 12px; z-index: 5; margin-top: 18px;
+  display: grid; grid-template-columns: minmax(220px, 1.1fr) minmax(220px, 1fr) auto; align-items: center; gap: 10px 22px;
+  padding: 12px 16px; border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius-lg, 14px);
+  background: var(--fx-surface); box-shadow: var(--fx-shadow-lg);
+}
+:global(:root[data-theme="dark"]) .strip { --lane-call: color-mix(in srgb, var(--fx-ink) 80%, var(--fx-ground)); }
+@media (prefers-color-scheme: dark) { :global(:root:not([data-theme="light"])) .strip { --lane-call: color-mix(in srgb, var(--fx-ink) 80%, var(--fx-ground)); } }
+.strip[data-monitor-strip="ended"] { grid-template-columns: minmax(0, 1fr); border-color: var(--fx-line); box-shadow: var(--fx-shadow-md); }
+
+.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* The session's mark is a status, never the accent (canon 6): live in the success role; barge — the caller hears the
+   lead — in the danger role; joining hollow. The mode is always a word too. */
+.led { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--fx-success); box-shadow: 0 0 0 4px var(--fx-success-soft, transparent); }
+.led[data-mode="barge"] { background: var(--fx-danger); box-shadow: 0 0 0 4px var(--fx-danger-soft, transparent); }
+.led[data-joining] { background: transparent; box-shadow: inset 0 0 0 2px var(--fx-muted); animation: led-wait 1.2s var(--fx-ease) infinite alternate; }
+@keyframes led-wait { to { box-shadow: inset 0 0 0 2px var(--fx-muted), 0 0 0 4px var(--fx-line); } }
+.words { margin: 0; min-width: 0; font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+/* "· 2:31" wraps as one: a long headline never leaves its dot at the end of a line. */
+.clock { white-space: nowrap; }
+.time { font: 400 16px/1 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+.meters { display: grid; gap: 6px; min-width: 0; }
+.mrow { display: grid; grid-template-columns: 38px minmax(0, 1fr) minmax(0, max-content); align-items: center; column-gap: 10px; min-height: 18px; }
+.mlabel { font-size: 12px; font-weight: 600; }
+.meter { --seg: calc(100% / var(--n, 24)); position: relative; display: block; height: 6px; overflow: hidden; border-radius: 2px; background: var(--fx-surface-2); }
+.meter::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(var(--seg) - 3px), var(--fx-surface) calc(var(--seg) - 3px) var(--seg)); }
+.meterFill { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--lane-call); border-top: 0 solid var(--lane-call); }
+.meterFill[data-side="local"] { color: var(--lane-you); border-top-color: var(--lane-you); }
+.mstate { font-size: 12px; color: var(--fx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.keys { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.key { gap: 6px; }
+/* The latched mode: the one pressed recipe (canon 6), whatever the mode; the LED says barge in red. */
+.key[aria-pressed="true"] { background: var(--fx-pressed-ground, var(--fx-accent-soft)); border-color: var(--fx-pressed-edge, var(--fx-accent)); color: var(--fx-accent-ink); }
+.stop { gap: 6px; margin-left: 6px; color: var(--fx-danger); }
+
+.note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; padding: 7px 12px; border-radius: 10px;
+  background: var(--fx-surface-2); color: var(--fx-ink); box-shadow: inset 3px 0 0 var(--fx-line-strong); font-size: 13px; font-weight: 600; line-height: 1.35; }
+
+@media (max-width: 1099px) {
+  .strip { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .keys { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 699px) {
+  .strip { grid-template-columns: minmax(0, 1fr); bottom: 8px; padding: 10px 12px; gap: 8px; }
+  .words { font-size: 15px; }
+  .stop { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .led[data-joining] { animation: none; } }
+.why { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 14px; margin: -2px 0 0; font-size: 12px; color: var(--fx-muted); }

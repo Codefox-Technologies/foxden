@@ -1,0 +1,63 @@
+/* Rich-text chrome: the frame, the toolbar, the selection's bubble and the
+   slash or mention list. The engine is the product's (Tiptap in Fennec and
+   Vulpes); the text inside wears Prose, so what is written reads as it will be
+   read. Pressed tools use the shared pressed recipe; the toolbar is chrome, so
+   it sits on the panel. */
+@layer components {
+  .fx-editor { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); }
+  /* The text's own outline is transparent (so forced colours still draw one); the ring goes round the whole field. */
+  .fx-editor:has(.fx-editor-content:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-editor[data-invalid] { border-color: var(--fx-danger); }
+  .fx-editor[data-disabled] { background: var(--fx-surface-2); }
+  .fx-editor[data-disabled] .fx-editor-content { color: var(--fx-muted); cursor: default; }
+
+  .fx-editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; padding: 4px 6px; border-bottom: 1px solid var(--fx-line); border-radius: calc(var(--fx-radius) - 1px) calc(var(--fx-radius) - 1px) 0 0; background: var(--fx-panel, var(--fx-surface-2)); }
+  .fx-editor-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: var(--fx-ink-2, var(--fx-ink)); font: 500 13px/1 var(--fx-font-body, "Source Sans 3", sans-serif); cursor: pointer; transition: background-color var(--fx-motion) var(--fx-ease), color var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease); }
+  .fx-editor-tool > svg { width: 16px; height: 16px; flex: none; }
+  .fx-editor-tool:hover:not([aria-disabled="true"]) { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  /* On the panel the neutral hover step can be paler than the panel itself, so a tool there lifts to the surface. */
+  .fx-editor-toolbar .fx-editor-tool:hover:not([aria-disabled="true"]) { background: var(--fx-surface); box-shadow: inset 0 0 0 1px var(--fx-line); }
+  .fx-editor-tool:active:not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); transform: scale(var(--fx-press-scale)); }
+  .fx-editor-tool:is([aria-pressed="true"], [aria-expanded="true"], [data-active]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); color: var(--fx-ink); }
+  .fx-editor-tool[aria-disabled="true"] { color: var(--fx-muted-soft); cursor: default; }
+  .fx-editor-tool:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); position: relative; z-index: 1; }
+  .fx-editor-style { min-width: 112px; justify-content: space-between; padding-inline: 10px 8px; font-size: 14px; }
+  .fx-editor-style > svg { width: 14px; height: 14px; color: var(--fx-muted); }
+  .fx-editor-separator { flex: none; width: 1px; height: 20px; margin-inline: 2px; background: var(--fx-line-strong); }
+  /* The text style menu shows each style in its own register. */
+  .fx-editor-style-sample[data-style="heading-1"] { font-size: 18px; font-weight: 600; }
+  .fx-editor-style-sample[data-style="heading-2"] { font-size: 16px; font-weight: 600; }
+  .fx-editor-style-sample[data-style="heading-3"] { font-size: 14px; font-weight: 600; }
+
+  .fx-editor-content { flex: 1; min-height: 160px; max-width: none; padding: 12px 14px; outline: var(--fx-focus-width) solid transparent; overflow-wrap: break-word; cursor: text; caret-color: var(--fx-ink); }
+  .fx-editor-content:focus-visible { outline: var(--fx-focus-width) solid transparent; }
+  /* Placeholders: Tiptap's placeholder marks the empty first block; a plain editable marks itself. */
+  .fx-editor-content :is(p.is-editor-empty:first-child, p.is-empty:first-child)::before,
+  .fx-editor-content[data-empty]::before { content: attr(data-placeholder); float: inline-start; height: 0; color: var(--fx-muted); pointer-events: none; }
+  .fx-editor-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 32px; padding: 4px 14px; border-top: 1px solid var(--fx-line-soft); color: var(--fx-muted); font-size: 13px; }
+
+  .fx-editor-bubble { position: fixed; inset: auto; margin: 0; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); box-shadow: var(--fx-shadow-md); }
+  .fx-editor-bubble[hidden] { display: none; }
+  .fx-editor-bubble:popover-open { animation: fx-editor-bubble-in var(--fx-motion) var(--fx-ease); }
+  @keyframes fx-editor-bubble-in { from { opacity: 0; transform: translateY(4px); } }
+
+  .fx-editor-link { width: min(320px, calc(100vw - 32px)); padding: 12px; }
+  .fx-editor-link form { display: grid; gap: 8px; }
+  .fx-editor-link-label { color: var(--fx-ink); font-size: 13px; font-weight: 600; }
+  .fx-editor-link-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+  /* A list at the caret is as wide as its words, not as the whole editor. */
+  .fx-editor .fx-choosing-popup { max-width: min(360px, calc(100vw - 16px)); }
+  .fx-editor-suggestion { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .fx-editor-suggestion-tile { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-sm, 4px); background: var(--fx-surface); color: var(--fx-ink-2, var(--fx-ink)); }
+  .fx-editor-suggestion-tile > svg { width: 16px; height: 16px; }
+  .fx-editor-suggestion-text { display: grid; gap: 1px; min-width: 0; }
+  .fx-editor-suggestion-text > span { font-size: 14px; font-weight: 600; }
+  .fx-editor-suggestion-text > small { overflow: hidden; color: var(--fx-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-editor-tool { transition: none; }
+    .fx-editor-tool:active:not([aria-disabled="true"]) { transform: none; }
+    .fx-editor-bubble:popover-open { animation: none; }
+  }
+}

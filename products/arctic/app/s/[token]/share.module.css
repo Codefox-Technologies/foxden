@@ -1,0 +1,121 @@
+/* Public meeting share-link view. Read-only, no dashboard chrome — just the
+   notes and recording someone chose to share, as one readable column.
+
+   Chassis roles only. This file used to read `--text` and `--text-muted`,
+   which Arctic never defines, so it always fell through to hard-coded dark
+   fallbacks: pale text on the light theme's paper, unreadable to anybody
+   opening the link with their system set to light. */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  /* globals.css locks the body (overflow: hidden) because the app shell
+     scrolls its own panes; this page has no shell, so it scrolls itself. */
+  height: 100dvh;
+  overflow-y: auto;
+  /* No ground of its own: the body draws the dotted paper behind it. */
+  color: var(--fx-ink);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem var(--fx-page-px);
+  border-bottom: 1px solid var(--fx-line);
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sharedTag {
+  font-size: 0.8125rem;
+  color: var(--fx-muted);
+}
+
+.main {
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--fx-page-py) var(--fx-page-px) calc(var(--fx-page-py) * 2);
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.title {
+  font-size: 1.5rem;
+  line-height: var(--fx-leading-title);
+  font-weight: 650;
+  margin: 0;
+  text-wrap: balance;
+}
+
+/* Sits under the title as its byline, not as a section of its own. */
+.date {
+  margin: -1.25rem 0 0;
+  color: var(--fx-muted);
+  font-size: 0.9375rem;
+}
+
+.video {
+  width: 100%;
+  border-radius: var(--fx-radius-lg);
+  background: #000;
+  max-height: 60vh;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* A plain heading. It was a tracked all-caps label, which on a page of four
+   short sections read as four eyebrows shouting over the notes. */
+.sectionTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--fx-ink);
+  margin: 0;
+}
+
+.tldr {
+  margin: 0;
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+}
+
+.list {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  line-height: var(--fx-leading-body);
+}
+
+.owner {
+  color: var(--fx-muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.chip {
+  font-size: 0.8125rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-surface-2);
+  border: 1px solid var(--fx-line);
+}
+
+.empty {
+  color: var(--fx-muted);
+}

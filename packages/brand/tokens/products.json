@@ -1,0 +1,122 @@
+[
+  { "id": "codefox",  "displayName": "Codefox",  "family": "machine", "species": "red fox", "accent": null },
+  { "id": "pulse",    "displayName": "Pulse",    "family": "machine", "species": null, "accent": null },
+  { "id": "probe",    "displayName": "Probe",    "family": "machine", "species": null, "accent": null },
+  { "id": "protocol", "displayName": "Protocol", "family": "machine", "species": null, "accent": null },
+  { "id": "admin",    "displayName": "Admin",    "family": "machine", "species": null, "accent": null },
+  { "id": "fennec",   "displayName": "Fennec",   "family": "den", "species": "fennec fox", "descriptor": "CRM",
+    "accent": { "light": "#524CE3", "dark": "#96A2FC", "ink": "#463ECC", "fill": "#524CE3" },
+    "theme": {
+      "light": {
+        "ground": "#F8F9FB", "surface": "#FFFFFF", "surface2": "#F1F3F6", "ink": "#16181E", "muted": "#595D69", "mutedSoft": "#696D78", "line": "#E2E4E9", "lineSoft": "#ECEDF1", "lineStrong": "#D1D4DB",
+        "success": "#04764C", "successSoft": "#E5F8ED", "warning": "#995B03", "warningSoft": "#FFEFE1", "danger": "#C22826", "dangerSoft": "#FEEEEC", "dangerFill": "#C22826", "info": "#026A9D", "infoSoft": "#E8F5FE",
+        "tag": {
+          "blue": { "bg": "#E3F3FE", "ink": "#035B88" },
+          "teal": { "bg": "#D9F8F5", "ink": "#06625F" },
+          "green": { "bg": "#DDF9E2", "ink": "#00672D" },
+          "yellow": { "bg": "#F8F0D6", "ink": "#685300" },
+          "orange": { "bg": "#FFECE2", "ink": "#873D02" },
+          "red": { "bg": "#FEEBE9", "ink": "#9E141E" },
+          "pink": { "bg": "#FEEAF2", "ink": "#912061" },
+          "purple": { "bg": "#F5ECFF", "ink": "#6E3498" },
+          "gray": { "bg": "#EEF0F4", "ink": "#505561" }
+        },
+        "chart": ["#524CE3", "#079A94", "#E26B1B", "#D84D99", "#BD8703", "#248FCC", "#1B9247", "#9847CA"],
+        "vizRest": "#CDD1D9", "vizGood": "#03856A", "vizWarn": "#E19B1B", "vizBad": "#D33E25"
+      },
+      "dark": {
+        "ground": "#0D0E12", "surface": "#14161B", "surface2": "#1C1E24", "ink": "#EDEEF3", "muted": "#B0B4BF", "mutedSoft": "#91959F", "line": "#292B31", "lineSoft": "#212328", "lineStrong": "#3C4047",
+        "success": "#6BCF9D", "successSoft": "#0F2D1F", "warning": "#F3AD66", "warningSoft": "#35210D", "danger": "#F6857A", "dangerSoft": "#3A1D1A", "dangerFill": "#C22826", "info": "#79C0F1", "infoSoft": "#0F293A",
+        "tag": {
+          "blue": { "bg": "#053049", "ink": "#A4D8FE" },
+          "teal": { "bg": "#093431", "ink": "#A4DEDA" },
+          "green": { "bg": "#14351C", "ink": "#ADE0B6" },
+          "yellow": { "bg": "#352C0B", "ink": "#E0D0A0" },
+          "orange": { "bg": "#46210A", "ink": "#FFC2A0" },
+          "red": { "bg": "#481E1C", "ink": "#FEBFB9" },
+          "pink": { "bg": "#441D31", "ink": "#FEBAD9" },
+          "purple": { "bg": "#362345", "ink": "#E1C2FE" },
+          "gray": { "bg": "#2A2C33", "ink": "#CDD1DB" }
+        },
+        "chart": ["#6E76F0", "#079A94", "#D76821", "#D14E95", "#BD8703", "#248FCC", "#319751", "#A761D5"],
+        "vizRest": "#4A4D55", "vizGood": "#03856A", "vizWarn": "#DE9C31", "vizBad": "#D33E25"
+      }
+    },
+    "v9": {
+      "accent": "#554f9f", "fill": "#554f9f", "accentInk": "#554f9f", "accentSoft": "#f4f5fe", "accentSoft2": "#e7e8fc", "accentLine": "#8d8eb4", "accentDeep": "#2a284e",
+      "wash": "#f7f7fe", "panel": "#eff0fc",
+      "rail": "#2a2850", "railHover": "#333159", "railRaise": "#39385e", "railLine": "#525271", "railInk": "#f2f3fa", "railInk2": "#c7c8e1", "railMark": "#c3c4ff",
+      "ink": "#181920", "ink2": "#35363f", "muted": "#555563", "faint": "#636370", "line": "#e2e2ea", "lineSoft": "#eeeef3", "lineStrong": "#ceced8", "hover": "#f8f9fe", "controlLine": "#8b8b96",
+      "grey": { "soft": "#eeeef4", "ink": "#575760", "mark": "#70707b" },
+      "series": ["#554f9f", "#bd809c", "#367d53", "#9b88bf", "#886e25"], "sequential": ["#babbd9", "#9c9ccb", "#7f7ebc", "#6966ae", "#554f9f"],
+      "stage": ["#4c82c6", "#2c867c", "#95581e", "#7b385a", "#1c5136"]
+    }
+  },
+  { "id": "recall",   "displayName": "Arctic",   "family": "den", "species": "arctic fox", "descriptor": "Meet",
+    "accent": { "light": "#3E7A99", "dark": "#7FB9D8", "ink": "#2F5C73", "fill": "#3E7A99" },
+    "v9": {
+      "accent": "#2a6f73", "fill": "#2a6f73", "accentInk": "#2a6f73", "accentSoft": "#ecf9f9", "accentSoft2": "#d6eff1", "accentLine": "#7d989a", "accentDeep": "#143335",
+      "wash": "#f1f9fb", "panel": "#e9f4f7",
+      "rail": "#0d3638", "railHover": "#1a3f41", "railRaise": "#234547", "railLine": "#435c5e", "railInk": "#ecf6f6", "railInk2": "#b1d2d4", "railMark": "#a4d5d8",
+      "ink": "#121b1c", "ink2": "#2d393a", "muted": "#495b5c", "faint": "#586869", "line": "#dce5e6", "lineSoft": "#e9f0f0", "lineStrong": "#c6d2d3", "hover": "#f4fbfb", "controlLine": "#818f90",
+      "grey": { "soft": "#e9f0f1", "ink": "#4f5b5b", "mark": "#677575" },
+      "series": ["#2a6f73", "#9b88bf", "#886e25", "#7592c2", "#a55f34"], "sequential": ["#adc3c4", "#87a9ab", "#619093", "#417b7f", "#2a6f73"]
+    }
+  },
+  { "id": "corsac",   "displayName": "Corsac",   "family": "den", "species": "corsac fox", "descriptor": "Sign",
+    "accent": { "light": "#948C82", "dark": "#A39A8F", "ink": "#777068", "fill": "#6F675D" },
+    "v9": {
+      "accent": "#316092", "fill": "#316092", "accentInk": "#316092", "accentSoft": "#f0f7fe", "accentSoft2": "#ddebfc", "accentLine": "#7f94ac", "accentDeep": "#192f47",
+      "wash": "#f4f8fe", "panel": "#eaf2fb",
+      "rail": "#162f4b", "railHover": "#203853", "railRaise": "#283f59", "railLine": "#45576d", "railInk": "#eff4fa", "railInk2": "#bbcde1", "railMark": "#a9cef9",
+      "ink": "#151a20", "ink2": "#31373f", "muted": "#4e5863", "faint": "#5d6670", "line": "#dee3ea", "lineSoft": "#ebeff3", "lineStrong": "#c9d0d8", "hover": "#f6f9fe", "controlLine": "#858d96",
+      "grey": { "soft": "#ebeff4", "ink": "#535960", "mark": "#6b727b" },
+      "series": ["#316092", "#bd809c", "#367d53", "#9b88bf", "#886e25"], "sequential": ["#afc0d3", "#8aa4c2", "#6689b1", "#4973a1", "#316092"]
+    }
+  },
+  { "id": "pampas",   "displayName": "Pampas",   "family": "den", "species": "pampas fox", "descriptor": "Forms",
+    "accent": { "light": "#A4604E", "dark": "#DA9580", "ink": "#814839", "fill": "#A4604E" },
+    "v9": {
+      "accent": "#9d5038", "fill": "#9d5038", "accentInk": "#9d5038", "accentSoft": "#fef3f0", "accentSoft2": "#fbe4dd", "accentLine": "#ad887d", "accentDeep": "#472217",
+      "wash": "#fdf6f2", "panel": "#faeee8",
+      "rail": "#4c221e", "railHover": "#552c27", "railRaise": "#5b342f", "railLine": "#6f4f4a", "railInk": "#faf1f0", "railInk2": "#e1c3be", "railMark": "#fab9a5",
+      "ink": "#1f1715", "ink2": "#3e3431", "muted": "#62534e", "faint": "#6f615c", "line": "#e9e1de", "lineSoft": "#f3edeb", "lineStrong": "#d7cdc9", "hover": "#fef8f6", "controlLine": "#958985",
+      "grey": { "soft": "#f4edeb", "ink": "#5f5652", "mark": "#7a6f6b" },
+      "series": ["#9d5038", "#4067aa", "#bd809c", "#367d53", "#9b88bf"], "sequential": ["#d4b6ac", "#c39587", "#b17562", "#a05b45", "#9d5038"]
+    }
+  },
+  { "id": "communications", "displayName": "Culpeo", "family": "den", "species": "culpeo", "descriptor": "Agent", "dormant": true,
+    "accent": { "light": "#8F6295", "dark": "#D0ACD5", "ink": "#704576", "fill": "#8F6295" },
+    "v9": {
+      "accent": "#804375", "fill": "#804375", "accentInk": "#804375", "accentSoft": "#fcf3f9", "accentSoft2": "#f6e3f1", "accentLine": "#a5879f", "accentDeep": "#40223a",
+      "wash": "#fcf6fa", "panel": "#f8edf5",
+      "rail": "#41213b", "railHover": "#4a2a44", "railRaise": "#50324a", "railLine": "#654c60", "railInk": "#f8f1f6", "railInk2": "#d9c2d4", "railMark": "#ecb7e1",
+      "ink": "#1e171c", "ink2": "#3c343a", "muted": "#5f525c", "faint": "#6c6169", "line": "#e7e0e6", "lineSoft": "#f2edf0", "lineStrong": "#d5ccd3", "hover": "#fcf7fb", "controlLine": "#938990",
+      "grey": { "soft": "#f2ecf1", "ink": "#5d555b", "mark": "#786e75" },
+      "series": ["#804375", "#7592c2", "#886e25", "#9b88bf", "#367d53"], "sequential": ["#ceb5c8", "#b994b1", "#a4749a", "#925a87", "#804375"]
+    }
+  },
+  { "id": "cape",     "displayName": "Cape",     "family": "den", "species": "cape fox", "descriptor": "Calls", "dormant": true,
+    "accent": { "light": "#748D53", "dark": "#A6BE8A", "ink": "#60783F", "fill": "#647D43" },
+    "v9": {
+      "accent": "#5e7340", "fill": "#5e7340", "accentInk": "#5a6f3c", "accentSoft": "#f3f8ee", "accentSoft2": "#e4edda", "accentLine": "#8c9780", "accentDeep": "#28321a",
+      "wash": "#f6f9f3", "panel": "#eef3e8",
+      "rail": "#283217", "railHover": "#313b21", "railRaise": "#384129", "railLine": "#515945", "railInk": "#f2f5ee", "railInk2": "#c5cfb6", "railMark": "#c0d2a9",
+      "ink": "#181b14", "ink2": "#34382f", "muted": "#53594c", "faint": "#61675b", "line": "#e1e4dd", "lineSoft": "#edefea", "lineStrong": "#cdd1c8", "hover": "#f8faf5", "controlLine": "#898e84",
+      "grey": { "soft": "#edefea", "ink": "#565a51", "mark": "#6f736a" },
+      "series": ["#5e7340", "#bd809c", "#4067aa", "#c87e7d", "#745aa6"], "sequential": ["#b9c1af", "#9aa78a", "#7d8d67", "#65784b", "#5e7340"]
+    }
+  },
+  { "id": "library",  "displayName": "Vulpes",  "family": "den", "species": null, "descriptor": "Library",
+    "provisional": "Named Vulpes, the fox genus (founder, 1 Nov 2026). Its head and lockup are not drawn yet, so species stays null (the styleguide draws only a den product with a head) and its accent is provisional. Its SUITE_APPS row takes this accent through sync-registry.",
+    "accent": { "light": "#2F7A6C", "dark": "#7CC2B2", "ink": "#245E53", "fill": "#2F7A6C" },
+    "v9": {
+      "accent": "#832d46", "fill": "#832d46", "accentInk": "#832d46", "accentSoft": "#fef2f4", "accentSoft2": "#fbe2e7", "accentLine": "#b0858d", "accentDeep": "#481e29",
+      "wash": "#fef6f5", "panel": "#f9eeee",
+      "rail": "#431522", "railHover": "#4c202b", "railRaise": "#522731", "railLine": "#66434a", "railInk": "#faf1f2", "railInk2": "#e0c2c7", "railMark": "#edbbc5",
+      "ink": "#1f1718", "ink2": "#3e3335", "muted": "#625255", "faint": "#6f6063", "line": "#e9e0e2", "lineSoft": "#f3edee", "lineStrong": "#d7ccce", "hover": "#fef7f8", "controlLine": "#95888b",
+      "grey": { "soft": "#f4eced", "ink": "#5f5557", "mark": "#7a6e70" },
+      "series": ["#832d46", "#9b88bf", "#367d53", "#bd809c", "#4067aa"], "sequential": ["#d7b3b9", "#c6919b", "#b46f7e", "#a45366", "#832d46"]
+    }
+  }
+]

@@ -1,0 +1,62 @@
+/* A comparison's reading view and raw diff (lib/history/render.ts marks the blocks and words). Chassis vars only.
+   What was added wears the success role and what was removed the danger role: the accent is the page's links' and
+   red's own colour in this product, so an insertion in it read as a link, and an added line as a removed one. */
+
+.diff ins { background: var(--fx-success-soft); color: var(--fx-success); text-decoration: none; }
+.diff del { background: var(--fx-danger-soft); color: var(--fx-danger); text-decoration: line-through; }
+.diff [data-diff] { padding-left: var(--fx-space-3); border-radius: var(--fx-radius); }
+.diff [data-diff="added"] { box-shadow: inset 3px 0 0 var(--fx-success-solid); background: var(--fx-success-soft); }
+.diff [data-diff="removed"] { box-shadow: inset 3px 0 0 var(--fx-danger); background: var(--fx-danger-soft); color: var(--fx-danger); text-decoration: line-through; }
+
+/* What colour alone says, said in words to a screen reader. */
+.diff ins::before, .diff del::before, .diff [data-diff]::before {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.diff ins::before { content: "added: "; }
+.diff del::before { content: "removed: "; }
+.diff [data-diff="added"]::before { content: "Added block: "; }
+.diff [data-diff="removed"]::before { content: "Removed block: "; }
+
+.legend { display: flex; flex-wrap: wrap; gap: var(--fx-space-3); margin: 0 0 var(--fx-space-4); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+.raw { margin: 0; padding: var(--fx-space-3); overflow-x: auto; border-radius: var(--fx-radius); background: var(--fx-surface-2); font-size: var(--fx-text-sm); line-height: 1.5; }
+.raw > span { display: block; white-space: pre-wrap; }
+.raw [data-line="+"] { background: var(--fx-success-soft); color: var(--fx-success); }
+.raw [data-line="-"] { background: var(--fx-danger-soft); color: var(--fx-danger); }
+.raw [data-line="@"] { color: var(--fx-muted); }
+
+/* An AI session's pages (SessionPages): one block each, ruled, readable at a phone's width. */
+.sessionPages { margin: 0; padding: 0; list-style: none; }
+.sessionPage { display: grid; gap: var(--fx-space-1); padding: var(--fx-space-3) var(--fx-space-4); border-bottom: 1px solid var(--fx-line-soft); min-width: 0; }
+.sessionPage:last-child { border-bottom: 0; }
+.sessionPageWhat { font-size: var(--fx-text-ui); }
+.sessionPageLinks a { color: var(--fx-accent-ink); }
+.sessionPageHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.sessionPageMeta, .sessionPageWhat, .sessionPageLinks { margin: 0; overflow-wrap: anywhere; }
+.sessionPageMeta { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.sessionPageLinks { display: flex; flex-wrap: wrap; gap: var(--fx-space-3); font-size: var(--fx-text-sm); }
+
+/* Under a finger (phone.css's two conditions): the session page's links take the 44px floor. */
+@media (pointer: coarse), (max-width: 639px) {
+  .sessionPageLinks a, .sessionLink { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+}
+
+/* The versions' time line (VersionTimeline): its first day tick says its month when no month's first day comes
+   before it, so the axis never starts on a bare day ("28 Sept", then "Oct"). */
+.timeline :global(.fx-axis-tick:first-child:not(.fx-axis-tick-major)) > span::after { content: " " var(--lib-axis-month); }
+
+/* A phone keeps the months alone: a day between two of them has no room and sat on the month's own label
+   ("Oct" on "5"). Its first tick shows only its month, unless the next month's first day is too near; a month's first
+   day near the end reads to the left of its tick, so it stays on the card. */
+@media (max-width: 639px) {
+  .timeline :global(.fx-axis-tick:not(.fx-axis-tick-major)) > span { visibility: hidden; }
+  .timeline:not([data-lead-tight]) :global(.fx-axis-tick:first-child:not(.fx-axis-tick-major)) > span { visibility: visible; font-size: 0; }
+  .timeline:not([data-lead-tight]) :global(.fx-axis-tick:first-child:not(.fx-axis-tick-major)) > span::after { content: var(--lib-axis-month); font-size: var(--fx-text-xs); }
+  .timeline[data-end-month] :global(.fx-axis-tick-major:last-child) > span { left: auto; right: 5px; }
+}
+
+/* Compare, in the history table's foot: its words and its version pickers in the UI register (§9, 14px) beside a
+   default-size button, the pickers 16px under a finger so a phone never zooms. */
+.compare { font-size: var(--fx-text-ui); }
+.compare :global(.fx-select) { font-size: var(--fx-text-ui); }
+@media (pointer: coarse), (max-width: 639px) { .compare :global(.fx-select) { font-size: 16px; } }

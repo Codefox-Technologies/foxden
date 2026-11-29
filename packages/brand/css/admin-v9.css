@@ -1,0 +1,99 @@
+/* Admin's machine identity on the v9 chassis. Opt-in only.
+ *
+ * Admin has no species colour: the canon binds seven products to a colour and leaves Admin "not drawn".
+ * It is the machine above them, so it is neutral: paper, machine ink, and greys mixed from
+ * those two and nothing else. The fill (a primary button, a switch that is on) is graphite under white: the one
+ * call to action on a page is the strongest contrast on it. The house orange is a mark, never a fill and never
+ * mixed into a surface: the lockup, the rail's marker, a tab's underline, a chart's last bar. (orange
+ * washes read as beige, a darkened orange under white read as brown, and the bright orange under ink read as
+ * muddy. Each was tried and seen.) On the rail the active row is graphite in both themes.
+ */
+:root[data-den="v9"][data-product="management"] {
+  --brand-v9-accent: var(--brand-machine-accent);
+  /* Accent text (a link, a selected label, the focus ring) is machine ink: the darkened orange read as brown. */
+  --brand-v9-accent-ink: var(--brand-machine-line);
+  --brand-v9-fill: var(--brand-machine-line);
+  --brand-v9-on-fill: var(--brand-v9-paper);
+  --brand-v9-accent-soft: color-mix(in srgb, var(--brand-machine-ink) 6%, var(--brand-v9-paper));
+  --brand-v9-accent-soft-2: color-mix(in srgb, var(--brand-machine-ink) 10%, var(--brand-v9-paper));
+  --brand-v9-accent-line: var(--brand-machine-line);
+  --brand-v9-accent-deep: var(--brand-machine-ink);
+  --brand-v9-panel: color-mix(in srgb, var(--brand-machine-ink) 4%, var(--brand-v9-paper));
+  --brand-v9-wash: color-mix(in srgb, var(--brand-machine-ink) 2%, var(--brand-v9-paper));
+  --brand-v9-rail: var(--brand-machine-tile);
+  --brand-v9-rail-hover: var(--brand-machine-line);
+  --brand-v9-rail-raise: var(--brand-machine-line);
+  --brand-v9-rail-line: color-mix(in srgb, var(--brand-machine-foreground) 20%, var(--brand-machine-ink));
+  --brand-v9-rail-ink: var(--brand-machine-foreground);
+  --brand-v9-rail-ink-2: color-mix(in srgb, var(--brand-machine-foreground) 70%, var(--brand-machine-ink));
+  --brand-v9-rail-mark: var(--brand-machine-accent);
+  --brand-v9-ink: var(--brand-machine-line);
+  --brand-v9-ink-2: color-mix(in srgb, var(--brand-machine-ink) 80%, var(--brand-v9-paper));
+  --brand-v9-muted: color-mix(in srgb, var(--brand-machine-ink) 64%, var(--brand-v9-paper));
+  --brand-v9-faint: var(--brand-v9-muted);
+  --brand-v9-line: color-mix(in srgb, var(--brand-machine-ink) 12%, var(--brand-v9-paper));
+  --brand-v9-line-soft: color-mix(in srgb, var(--brand-machine-ink) 7%, var(--brand-v9-paper));
+  --brand-v9-line-strong: color-mix(in srgb, var(--brand-machine-ink) 24%, var(--brand-v9-paper));
+  --brand-v9-control-line: color-mix(in srgb, var(--brand-machine-ink) 48%, var(--brand-v9-paper));
+  --brand-v9-grey-soft: color-mix(in srgb, var(--brand-machine-ink) 5%, var(--brand-v9-paper));
+  --brand-v9-grey-ink: var(--brand-v9-muted);
+  --brand-v9-grey-mark: var(--brand-v9-muted);
+  /* A notice is a quiet tint on a neutral page: the canon's softs are tuned to sit beside a species' colour, and
+     with none here they were the loudest thing on the screen. The inks and solids are the canon's. */
+  --brand-v9-info-soft: color-mix(in oklab, var(--brand-v9-info-solid) 7%, var(--brand-v9-paper));
+  --brand-v9-success-soft: color-mix(in oklab, var(--brand-v9-success-solid) 8%, var(--brand-v9-paper));
+  --brand-v9-warning-soft: color-mix(in oklab, var(--brand-v9-warning-solid) 9%, var(--brand-v9-paper));
+  --brand-v9-danger-soft: color-mix(in oklab, var(--brand-v9-danger-solid) 7%, var(--brand-v9-paper));
+  --fx-font-body: var(--font-source-sans), "Source Sans 3", sans-serif;
+  --fx-font-display: var(--font-sora), "Sora", sans-serif;
+  --fx-font-mono: var(--font-fragment-mono), "Fragment Mono", monospace;
+  /* Status fills always carry white, independent of the machine primary. */
+  --fx-danger-fill-ink: var(--brand-v9-paper);
+  --fx-danger-ink: var(--brand-v9-paper);
+}
+
+/* The primary's lift is the species' colour in the canon. Admin has none, so its lift is a plain shadow: an
+   orange glow under a graphite button is a colour nobody chose. The fill is lit from above (the top of the button
+   is the fill mixed toward its own text) and stands off the page on a real shadow, so the one call to action on a
+   page reads as a key and not as a black rectangle (product owner: "the CTAs look bad"). */
+:root[data-den="v9"][data-product="management"] .fx-btn-primary {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--fx-accent-fill-ink) 18%, var(--fx-accent-fill)), var(--fx-accent-fill) 70%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fx-accent-fill-ink) 26%, transparent),
+    0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 32%, transparent),
+    0 8px 18px -8px color-mix(in srgb, var(--fx-shadow-ink) 55%, transparent);
+  font-weight: 600;
+}
+:root[data-den="v9"][data-product="management"] .fx-btn-primary:not(:disabled):hover {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--fx-accent-fill-ink) 26%, var(--fx-accent-fill)), color-mix(in srgb, var(--fx-accent-fill-ink) 6%, var(--fx-accent-fill)) 70%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fx-accent-fill-ink) 30%, transparent),
+    0 2px 4px color-mix(in srgb, var(--fx-shadow-ink) 30%, transparent),
+    0 12px 24px -8px color-mix(in srgb, var(--fx-shadow-ink) 60%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-den="v9"][data-product="management"] .fx-btn-primary { transition: transform var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease), background-color var(--fx-motion) var(--fx-ease); }
+  :root[data-den="v9"][data-product="management"] .fx-btn-primary:not(:disabled):hover { transform: translateY(-1px); }
+}
+/* A page's own actions, in its heading, are a size up from a control inside a card: they are the page's verbs. */
+:root[data-den="v9"][data-product="management"] .fx-head-band .fx-btn:not(.fx-btn-xs, .fx-btn-sm) { min-block-size: 40px; padding-inline: 16px; border-radius: 10px; }
+
+/* Depth ("bland"). Admin has no colour to lean on, so its pages are made of ground and light: cards
+   are paper on a ground a few percent toward ink, each on a soft two-layer shadow, where both were paper divided by
+   hairlines. The heading band is paper too, so a page reads as a sheet with its title above the work. The dark
+   theme keeps its own grounds (its ground is already below its cards) and takes the same shadow. */
+:root[data-den="v9"][data-product="management"] .fx-shell-main { background: var(--fx-texture, none), color-mix(in srgb, var(--brand-machine-ink) 3.5%, var(--brand-v9-paper)); }
+:root[data-den="v9"][data-product="management"] .fx-head-band { background: var(--fx-texture, none), var(--fx-surface); }
+:root[data-den="v9"][data-product="management"] :is(.fx-card, .fx-settings-group, .fx-tiles > *) {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 5%, transparent),
+    0 12px 28px -18px color-mix(in srgb, var(--fx-shadow-ink) 28%, transparent);
+}
+:root.dark[data-den="v9"][data-product="management"] .fx-shell-main { background: var(--fx-texture, none), var(--fx-ground); }
+
+/* The rail's active row: graphite under the foreground, in both themes, with the orange as its marker. */
+:root[data-den="v9"][data-product="management"] :is(.fx-rail, .fx-drawer) {
+  --brand-v9-fill: var(--brand-machine-line);
+  --brand-v9-on-fill: var(--brand-machine-foreground);
+}
+
+:root[data-den="v9"][data-product="management"] [data-product]:not([data-product="management"]) {
+  --brand-v9-on-fill: var(--brand-v9-paper);
+}

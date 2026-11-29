@@ -1,0 +1,30 @@
+.lab {
+  display: grid;
+  gap: var(--fx-space-4);
+  padding: var(--fx-space-6);
+}
+
+.sessions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: var(--fx-space-4);
+  align-items: start;
+}
+
+.session {
+  display: grid;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-4);
+}
+
+.markdown {
+  margin: 0;
+  padding: var(--fx-space-3);
+  overflow-x: auto;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+  font-size: var(--fx-text-xs);
+  white-space: pre-wrap;
+}

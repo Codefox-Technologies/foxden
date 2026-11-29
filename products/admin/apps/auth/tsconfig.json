@@ -1,0 +1,91 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "zod": ["./node_modules/zod"],
+      "@/*": [
+        "./src/*"
+      ],
+      "@codefox/shared/*": [
+        "../../packages/shared/src/*"
+      ],
+      // The suite's shared React — today the bug-report button and its dialog.
+      // `@/*` maps to ./src, so the brand package needs an alias of its own.
+      //
+      // It points at the symlink beside this file, NOT at the older one two
+      // directories up at products/admin/packages/brand. That one is at the
+      // wrong level for an app nested this deep: a bare `react` imported from a
+      // file under it walks products/admin/packages, products/admin, products —
+      // and finds no node_modules anywhere, because this app installs its own
+      // in apps/auth. Corsac, Fennec and Pampas are spared only because their
+      // brand symlink already sits inside the app that installs React. The
+      // older symlink stays: `globals.css` reaches the CSS through it by
+      // relative path, which needs no resolution at all.
+      "@brand/*": [
+        "./packages/brand/*"
+      ],
+      // NOT redundant — do not delete. @codefox/shared declares next-auth an
+      // OPTIONAL PEER dependency, which means "resolve to the host app's copy",
+      // and this repo has no root workspace on purpose (three independent
+      // installs), so nothing dedupes it for us. Left unmapped, resolution from
+      // packages/shared/src finds the copy installed for the shared package's
+      // own tests, which drags in its own `next` and makes the two
+      // NextAuthConfig types unrelated.
+      //
+      // This service does NOT mount `createAuth` — it owns `auth_sessions` and
+      // runs the OIDC handshake directly (`@codefox/shared/auth/oidc`), because
+      // an Auth.js JWT session alongside a server-side session table is two
+      // mechanisms disagreeing about who is signed in. The mapping is still
+      // load-bearing: `include` compiles `packages/shared/src/**/*.ts`, and
+      // `auth/next-auth.ts` in there imports next-auth for its types. The same
+      // mapping exists in next.config.mjs and both vitest configs.
+      "next-auth": [
+        "./node_modules/next-auth"
+      ],
+      "next-auth/*": [
+        "./node_modules/next-auth/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "../../packages/shared/src/**/*.ts",
+    "packages/brand/react/**/*.tsx",
+    "packages/brand/react/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    // The symlink beside packages/brand exists so brand's own relative
+    // `../../shared` import resolves (PhoneSign), not to be compiled: the
+    // `**/*.ts` glob above would follow it into shared's tests and scripts.
+    // Shared's source is already in via `../../packages/shared/src/**/*.ts`.
+    "packages/shared"
+  ]
+}

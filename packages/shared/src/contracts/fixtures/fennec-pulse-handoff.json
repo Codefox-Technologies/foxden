@@ -1,0 +1,45 @@
+{
+  "$comment": "Golden wire fixture for Fennec's control-plane-only Pulse handoff. Full evidence remains in its source systems and is read directly through MCP.",
+  "qualified": {
+    "eventId": "evt_qualified",
+    "eventType": "opportunity.qualified",
+    "version": 1,
+    "occurredAt": "2026-08-17T10:00:00.000Z",
+    "data": {
+      "fennecCompanyId": "cmp_1",
+      "companyName": "Acme",
+      "fennecOpportunityId": "dl_1",
+      "opportunityName": "Acme rescue",
+      "opportunityUrl": "https://crm.codefox.ai/deals/dl_1",
+      "owner": {
+        "fennecUserId": "usr_1",
+        "name": "Owner",
+        "email": "owner@codefox.ai"
+      },
+      "qualifiedAt": "2026-08-17T10:00:00.000Z"
+    }
+  },
+  "signed": {
+    "eventId": "evt_signed",
+    "eventType": "opportunity.signed",
+    "version": 1,
+    "occurredAt": "2026-09-15T13:10:00.000Z",
+    "data": {
+      "fennecCompanyId": "cmp_1",
+      "fennecOpportunityId": "dl_1",
+      "signedAt": "2026-09-15T13:05:00.000Z",
+      "agreedStartAt": "2026-10-01T05:00:00.000Z",
+      "opportunityUrl": "https://crm.codefox.ai/deals/dl_1"
+    }
+  },
+  "deleted": {
+    "eventId": "evt_deleted",
+    "eventType": "opportunity.deleted",
+    "version": 1,
+    "occurredAt": "2026-10-14T09:14:00.000Z",
+    "data": {
+      "fennecOpportunityId": "dl_1",
+      "deletedAt": "2026-10-14T09:14:00.000Z"
+    }
+  }
+}

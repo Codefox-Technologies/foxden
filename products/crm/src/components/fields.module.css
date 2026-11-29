@@ -1,0 +1,129 @@
+/* The composed fields (fields.tsx): one bordered control wearing `.fx-input`,
+   with a bare text box inside and a button or picker at its end. */
+
+.date, .money {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 0 12px;
+  cursor: text;
+}
+/* The suite's one focus ring, on the whole control while its text box has the focus. */
+.date:has(> .bare:focus-visible), .money:has(> .bare:focus-visible) {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+.date[data-disabled] { opacity: 0.5; pointer-events: none; }
+
+.bare {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--fx-control-h) - 2px);
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.bare::placeholder { color: var(--fx-muted-soft); letter-spacing: 0.02em; }
+
+/* The calendar button at the end of a date. */
+.pick {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fx-muted);
+  cursor: pointer;
+}
+.pick:hover, .pick[aria-expanded="true"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.pick:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+
+.panel { padding: 0; }
+.calendar { width: 272px; padding: 10px; }
+.calHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.calTitle { font-size: var(--fx-text-sm); font-weight: 600; }
+.calGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.weekday { padding: 4px 0; color: var(--fx-muted); font-size: 11px; font-weight: 600; text-align: center; }
+.day {
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fx-ink);
+  font: inherit;
+  font-size: var(--fx-text-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.day:hover:not(:disabled) { background: var(--fx-accent-soft); }
+.day:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.day[data-out] { color: var(--fx-muted-soft); }
+.day[data-today] { box-shadow: inset 0 0 0 1px var(--fx-accent); font-weight: 600; }
+.day[aria-selected="true"] { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-weight: 600; }
+.day:disabled { color: var(--fx-line-strong); cursor: not-allowed; text-decoration: line-through; }
+.calFoot { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--fx-line-soft); }
+
+/* A day and its time on one row: the time is a short searchable list. */
+.dateTime { display: grid; grid-template-columns: minmax(9.5rem, 1fr) 6.75rem; gap: 8px; }
+.time { font-variant-numeric: tabular-nums; }
+
+/* The currency at the end of an amount: a quiet picker, or a label when fixed. */
+.currency, .currencyFixed {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 26px 0 10px;
+  border: 0;
+  border-left: 1px solid var(--fx-line);
+  border-radius: 0 6px 6px 0;
+  background: transparent;
+  color: var(--fx-ink);
+  font: inherit;
+  font-size: var(--fx-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.currency {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent calc(50% - 0.8px), var(--fx-muted) calc(50% - 0.8px), var(--fx-muted) calc(50% + 0.8px), transparent calc(50% + 0.8px)),
+    linear-gradient(-45deg, transparent calc(50% - 0.8px), var(--fx-muted) calc(50% - 0.8px), var(--fx-muted) calc(50% + 0.8px), transparent calc(50% + 0.8px));
+  background-position: calc(100% - 15px) 55%, calc(100% - 10px) 55%;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+.currency:hover { background-color: var(--fx-accent-soft); }
+.currency:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.currencyFixed { display: inline-flex; align-items: center; padding-right: 10px; color: var(--fx-muted); }
+
+/* Choices: the view switch's tray, as radios. */
+.choices { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px; background: var(--fx-surface-2, var(--fx-line-soft)); }
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--fx-motion) var(--fx-ease), color var(--fx-motion) var(--fx-ease);
+}
+.choice svg { width: 15px; height: 15px; }
+.choice:hover { color: var(--fx-ink); }
+.choice[data-on] { background: var(--fx-surface); color: var(--fx-ink); box-shadow: var(--fx-shadow-sm); }
+.choice[data-on] svg { color: var(--fx-accent-ink); }
+.choice input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.choice:has(input:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+
+/* Den canon v9: today is ink, never the accent, which marks the chosen day (canon 6). */
+:global(:root[data-den="v9"]) .day[data-today] { box-shadow: inset 0 0 0 1px var(--fx-ink); }

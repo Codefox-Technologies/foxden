@@ -1,0 +1,94 @@
+/* Channels' own layer, and deliberately short. The search row, the status
+   word, the table frame and the empty state are all the library's now
+   (`ToolbarBand`, `Chip`, `Table`, `EmptyState`), and the page's column is the
+   frame's (app/globals.css), so what is left is the two places a cell holds a
+   control. */
+
+.channels-list {
+  display: grid;
+  gap: var(--fx-space-2);
+}
+/* The address and the control that copies it: one line while there is room,
+   and the button below the URL rather than squeezing it when there is not. */
+.channels-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+.channels-url {
+  font-family: var(--font-mono), monospace;
+  font-size: var(--fx-text-xs);
+  word-break: break-all;
+}
+.channels-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-1);
+}
+.channels-rename .fx-input-wrap {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.channels-new {
+  display: grid;
+  gap: var(--fx-space-4);
+  margin: var(--fx-space-4) 0;
+  padding: 0;
+  border: 0;
+}
+/* A closed channel is still readable, just visibly not in service. */
+.channels-list tr[data-deactivated] .fx-ident-title,
+.channels-list tr[data-deactivated] .channels-url {
+  color: var(--fx-muted);
+}
+/* Every way a channel is reached, one line each: an icon, what it is, its
+   state, and for an administrator the way to its settings. Lines wrap inside
+   themselves before they squeeze their neighbours. */
+.channels-media {
+  display: grid;
+  gap: var(--fx-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.channels-media > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--fx-space-2);
+  min-width: 0;
+}
+.channels-medium-icon {
+  flex: none;
+  align-self: center;
+  color: var(--fx-muted);
+}
+.channels-medium,
+.channels-agent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-1) var(--fx-space-2);
+  min-width: 0;
+}
+.channels-number {
+  font-variant-numeric: tabular-nums;
+}
+.channels-medium-note {
+  font-size: var(--fx-text-xs);
+  color: var(--fx-muted);
+}
+.channels-settings-link {
+  font-size: var(--fx-text-xs);
+}
+.channels-open {
+  display: inline-grid;
+  justify-items: end;
+  gap: 2px;
+}
+.channels-unrouted {
+  display: grid;
+  gap: var(--fx-space-2);
+  margin-bottom: var(--fx-space-3);
+}

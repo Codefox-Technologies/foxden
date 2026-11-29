@@ -1,0 +1,5 @@
+/* Plan 03 P2: Settings → Do not call — the number in mono, where it came from and when on its own line. */
+.number { font-family: var(--brand-font-mono), monospace; font-size: 13px; font-variant-numeric: tabular-nums; }
+.meta { display: block; color: var(--fx-muted); }
+.addGrid { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; max-width: 760px; }
+@media (max-width: 699px) { .addGrid { grid-template-columns: minmax(0, 1fr); } }

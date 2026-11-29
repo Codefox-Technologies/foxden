@@ -1,0 +1,350 @@
+/*
+ * A custom room as its visitors see it: the page its author designed is the whole
+ * window, from the first pixel, and what is Library's own is as small and quiet as it can honestly be: one thin
+ * strip under the page (whose room this is, what it records, who made the product), a manager's preview band, and,
+ * only where the page leaves an item or the question box out, one small button that opens the room's own drawer.
+ * Chassis roles and the room's accent only (visitor.module.css's --ra*, set on the same element). The strip stands
+ * on the colour the page itself reported (--custom-ground), so it reads as the page's last line, not a bar of ours.
+ */
+
+.room {
+  --custom-ground: var(--fx-surface);
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--custom-ground);
+}
+
+/* What Library draws over the page (the question's confirmation, the drawer's buttons) wears the room's fill. */
+.wears {
+  display: contents;
+  --fx-accent-fill: var(--ra-fill);
+  --fx-accent-fill-hover: var(--ra-fill);
+  --fx-accent-fill-ink: var(--ra-on-fill);
+}
+
+.stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage :global(.lib-artifact) {
+  flex: 1;
+}
+
+.stage :global(.lib-artifact-frame) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* A page whose height follows the window's (100vh parts) gets the window, and scrolls within it. */
+.stage :global(.lib-artifact-frame[data-scrolls]) {
+  height: 100dvh;
+}
+
+.stage :global(.lib-artifact-wait) {
+  height: 100dvh;
+  border-radius: 0;
+  background: var(--custom-ground);
+}
+
+.stage :global(.lib-banner),
+.stage :global(.lib-muted) {
+  margin: var(--fx-space-6) 16px;
+}
+
+.strip {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--fx-space-5);
+  padding: 0 16px;
+  background: var(--custom-ground);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-xs);
+}
+
+/* On a ground that is not near white, the strip's words are the page's strongest ink, so they hold their contrast. */
+.strip[data-tone="mid"] {
+  color: var(--fx-ink);
+}
+
+.strip[data-tone="dark"] {
+  color: var(--fx-surface);
+}
+
+.stripLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--fx-space-4);
+}
+
+.strip a,
+.stripButton,
+.stripLinks > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+}
+
+.stripButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.strip a:focus-visible,
+.stripButton:focus-visible {
+  outline: var(--fx-focus-width) solid currentColor;
+  outline-offset: var(--fx-focus-offset);
+}
+
+/* Room for the button that floats over the page's last corner. */
+.strip[data-dock] {
+  padding-bottom: calc(44px + var(--fx-space-6));
+}
+
+.dock {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 5;
+}
+
+.dockButton {
+  composes: fx-btn fx-btn-touch from global;
+  border-radius: var(--fx-radius-pill);
+  background: var(--ra-fill);
+  border-color: var(--ra-fill);
+  color: var(--ra-on-fill);
+  box-shadow: var(--fx-shadow-md);
+}
+
+.dockCount {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.sheetList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.sheetList > h2 {
+  margin: 0;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-5);
+  padding: var(--fx-space-5);
+}
+
+/*
+ * An item opened from a custom room: one slim band in the room's own colour, in place of the bar with the company's
+ * logo. It carries the way back to the room, the item's title (the page's heading), its place and its Download, so
+ * no title block of Library's stands over the item. On a phone the title takes a line of its own.
+ */
+.band {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--fx-space-4);
+  min-height: 52px;
+  padding: var(--fx-space-1) 16px;
+  background: var(--ra);
+  color: var(--ra-band-text);
+}
+
+.bandBack {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  min-width: 0;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  font-size: var(--fx-text-sm);
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.bandBack:hover {
+  opacity: 1;
+}
+
+.bandBack svg {
+  flex: none;
+  transform: rotate(180deg);
+  transition: transform var(--fx-motion) var(--fx-ease);
+}
+
+.bandBack:hover svg {
+  transform: rotate(180deg) translateX(2px);
+}
+
+.bandBack:focus-visible,
+.bandAction:focus-visible {
+  outline: var(--fx-focus-width) solid currentColor;
+  outline-offset: var(--fx-focus-offset);
+}
+
+.bandName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bandTitle {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 0 0 var(--fx-space-2);
+  min-width: 0;
+  font-family: var(--fx-font-display);
+  font-size: var(--fx-text-lede);
+  font-weight: 600;
+  line-height: var(--fx-leading-display);
+  overflow-wrap: anywhere;
+}
+
+.bandEnd {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-3);
+}
+
+.bandPlace {
+  flex: none;
+  font-size: var(--fx-text-xs);
+  opacity: 0.9;
+  white-space: nowrap;
+}
+
+/* The item's Download, on the band: the band's own ink on its own colour, outlined. */
+.bandAction {
+  composes: fx-btn fx-btn-touch from global;
+  background: transparent;
+  border-color: currentColor;
+  color: inherit;
+}
+
+.bandAction:hover {
+  background: var(--ra-band-text);
+  border-color: var(--ra-band-text);
+  color: var(--ra);
+}
+
+@media (min-width: 760px) {
+  .band {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0 var(--fx-space-5);
+    padding-inline: var(--fx-space-6);
+  }
+
+  .bandBack {
+    max-width: 32vw;
+  }
+
+  .bandTitle {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+    padding-left: var(--fx-space-5);
+    border-left: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bandEnd {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .bandAction {
+    min-height: 36px;
+  }
+}
+
+/*
+ * The item itself, edge to edge under the band: a PDF's pages, a picture, a video or an interactive page stand on
+ * the room's own whisper, with no card and no title block of Library's between the band and the first page.
+ */
+.itemMain {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.docStage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding-bottom: var(--fx-space-6);
+  background: color-mix(in srgb, var(--ra) 7%, var(--fx-surface-2));
+}
+
+.docStage > div[role="document"] {
+  gap: var(--fx-space-2);
+}
+
+.docStage [data-pdf-page] {
+  box-shadow: none;
+}
+
+.docStage :global(.lib-artifact) {
+  align-self: stretch;
+}
+
+.docStage :global(.lib-artifact-frame) {
+  border: 0;
+  border-radius: 0;
+}
+
+/* What is Library's own under the item (the question, the way on), on the reading column. */
+.column {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--room-measure) + 32px);
+  margin: 0 auto;
+  padding: var(--fx-space-5) 16px var(--fx-space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-5);
+}
+
+/* A line about the item where it helps (a doc's summary), small: the band already says its name. */
+.itemLede {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-ui);
+}
+
+@media print {
+  .hidden,
+  .dock,
+  .band {
+    display: none;
+  }
+}

@@ -1,0 +1,108 @@
+/* Reading a page's body (WS10): a PDF and its page bar, an image, a video, and the row
+   of a page's actions. On a phone first; a desk keeps its look. Chassis variables only, and the
+   controls are ui.css's, sized for a thumb by its touch register. */
+
+/* ---------- a PDF, page by page (components/files/PdfPages.tsx) ---------- */
+.lib-pdf { position: relative; display: grid; gap: var(--fx-space-3); min-width: 0; }
+.lib-pdf-wait { margin: 0; }
+/* A zoomed page is wider than the column: it scrolls sideways in here, never the page around it. */
+.lib-pdf-pages { display: grid; gap: var(--fx-space-4); min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+.lib-pdf-page { position: relative; margin-inline: auto; background: var(--fx-surface); box-shadow: var(--fx-shadow-card); scroll-margin-top: var(--fx-space-4); }
+.lib-pdf-page canvas { display: block; }
+
+/* The page bar: after the pages, so it rides the foot of the screen while the PDF is on it. */
+.lib-pdf-bar {
+  position: sticky;
+  bottom: calc(var(--fx-space-3) + env(safe-area-inset-bottom, 0px));
+  z-index: 2;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--fx-material-edge);
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-material-thick);
+  backdrop-filter: var(--fx-material-blur);
+  -webkit-backdrop-filter: var(--fx-material-blur);
+  box-shadow: var(--fx-shadow-md);
+  color: var(--fx-ink);
+}
+.lib-pdf-bar .fx-btn { border-radius: var(--fx-radius-pill); }
+.lib-pdf-prev svg { transform: rotate(180deg); }
+.lib-pdf-where { min-width: 4.5em; color: var(--fx-ink); font-size: var(--fx-text-ui); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.lib-pdf-rule { align-self: stretch; width: 1px; margin: 6px 4px; background: var(--fx-line); }
+.lib-pdf-fit { min-width: 3.75em; padding: 0 var(--fx-space-2); font-variant-numeric: tabular-nums; }
+
+/* ---------- an image and a video (components/files/FilePreview.tsx) ---------- */
+.lib-preview { display: grid; justify-items: center; min-width: 0; }
+.lib-preview-image, .lib-preview-video { display: block; max-width: 100%; max-height: 80vh; border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+
+/* ---------- the other viewers: zoom, sound, HTML, text and a file's card (components/files/) ---------- */
+/* Each holds its place while it loads (a skeleton the size of what comes), so the column does not jump. */
+.lib-view-wait { display: grid; gap: var(--fx-space-2); width: 100%; min-height: 240px; align-content: start; }
+.lib-view-image { position: relative; }
+.lib-view-zoom { display: block; max-width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.lib-view-zoom:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--fx-radius); }
+.lib-view-image[data-zoomed] { justify-items: start; max-height: 80vh; overflow: auto; overscroll-behavior: contain; }
+.lib-view-image[data-zoomed] .lib-view-zoom { max-width: none; cursor: zoom-out; }
+.lib-view-image[data-zoomed] .lib-preview-image { max-width: none; max-height: none; }
+.lib-view-audio audio { width: 100%; max-width: 640px; }
+.lib-view-html { display: grid; gap: var(--fx-space-2); justify-items: start; min-width: 0; }
+/* The frame is the page's paper whatever the theme, as the file's author drew it: the light canvas. */
+.lib-view-frame { display: block; width: 100%; height: 75vh; min-height: 360px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); color-scheme: light; background: Canvas; }
+.lib-view-text { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.lib-view-code {
+  width: 100%; max-height: 75vh; margin: 0; padding: var(--fx-space-3); box-sizing: border-box; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius); background: var(--fx-surface-2); color: var(--fx-ink);
+  font-family: var(--brand-font-mono), ui-monospace, monospace; font-size: var(--fx-text-sm); line-height: 1.55; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.lib-view-table { max-height: 75vh; overflow: auto; }
+.lib-view-table th { position: sticky; top: 0; background: var(--fx-surface); }
+.lib-view-cut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-view-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); padding: var(--fx-space-4); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); }
+.lib-view-card-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--fx-radius); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.lib-view-card-text { display: grid; gap: 2px; flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; font-size: var(--fx-text-sm); }
+.lib-view-card .fx-btn { gap: 6px; }
+/* A file with no viewer, on its own page: the words read from it, as a sheet under its card. */
+.lib-file-words { display: grid; gap: var(--fx-space-2); margin-top: var(--fx-space-4); }
+.lib-file-words > p { margin: 0; font-size: var(--fx-text-sm); }
+.lib-file-words-text { max-height: 70vh; overflow-y: auto; padding: var(--fx-space-5) var(--fx-space-6); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.lib-file-words-text:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+
+/* ---------- a file's bar and its versions (components/files/FileSection.tsx) ---------- */
+/* A version's number opens it: a link in the accent, as every link in a list is. */
+.lib-file-versions a { color: var(--fx-accent-ink); }
+/* A size and a time stay on one line ("32.7 KB", "6 minutes ago"); the file's name is the column that wraps. */
+.lib-file-versions td:is(:nth-child(3), :nth-child(5)) { white-space: nowrap; }
+
+/* ---------- a page's actions: Share, Export to PDF, a room (components/pages/PageActions.tsx) ---------- */
+/* One row under the head, at its right edge. Each action draws its own wrapper (shares.css, render.css):
+   here they are the row's items, Share first, and Export's line about its PDF wraps under its button. */
+.lib-page-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-end; gap: var(--fx-space-2); margin: calc(-1 * var(--fx-space-3)) 0 var(--fx-space-4); }
+.lib-page-actions:empty { display: none; }
+.lib-page-actions > :is(.lib-share-action, .lib-export) { margin: 0; }
+.lib-page-actions > .lib-share-action { order: -1; }
+
+@media (max-width: 899px) {
+  /* A page brought to the top clears the phone's bar. */
+  .lib-pdf-page { scroll-margin-top: calc(var(--fx-topbar-h) + var(--fx-space-2)); }
+}
+
+@media (max-width: 639px) {
+  /* Edge to edge, as a phone's own viewer draws them: the gutter a column keeps is the page's margin already. */
+  .lib-pdf, .lib-preview { margin-inline: calc(-1 * var(--fx-page-px)); }
+  .lib-pdf-pages { gap: var(--fx-space-2); }
+  .lib-pdf > p { padding-inline: var(--fx-page-px); }
+  .lib-preview-image, .lib-preview-video { border-radius: 0; }
+  /* A video is the screen's width before it has said its own size (or when the browser cannot play it). */
+  .lib-preview-video { width: 100%; }
+  .lib-view-frame, .lib-view-code { border-radius: 0; border-inline: 0; }
+
+  /* A file's bar is one line: which version and its size, then Download and a new copy as icons. */
+  .lib-filebar, .lib-filebar-actions { flex-wrap: nowrap; }
+  .lib-filebar-actions > .fx-btn:has(> .lib-wide-label) { width: 44px; padding: 0; }
+
+  /* The actions start at the left edge, under the title, where a thumb finds them. */
+  .lib-page-actions { justify-content: flex-start; margin-top: 0; }
+}

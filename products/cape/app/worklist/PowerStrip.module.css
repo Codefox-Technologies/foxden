@@ -1,0 +1,23 @@
+/* Plan 07 P4: the power strip above the Preview card (direction A): the campaign and its run on one line, keys at the
+   right; between calls a big mono count with the next lead's name; the reason a run paused in words, never colour alone. */
+.strip { display: grid; gap: 10px; margin: 16px 24px; padding: 12px 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface); }
+/* Running is a state, not the accent (canon 6): a firmer edge, and the words say it. */
+.strip[data-power="running"] { border-color: var(--fx-line-strong); }
+.row, .next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.lead { display: flex; align-items: flex-start; gap: 8px; margin: 0; min-width: 0; font-size: 15px; line-height: var(--fx-leading-body); color: var(--fx-ink); }
+.lead svg { flex: none; margin-top: 3px; color: var(--fx-muted); }
+.lead b { margin-right: 8px; }
+.meta { font: 13px/1.5 var(--brand-font-mono), monospace; color: var(--fx-muted); }
+.keys { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pick select { height: 40px; }
+.next { padding-top: 10px; border-top: 1px solid var(--fx-line-soft); }
+.count { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; }
+.seconds { min-width: 2ch; font: 400 34px/1 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; color: var(--fx-ink); }
+.why { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.said { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-danger); }
+@media (max-width: 699px) {
+  .strip { margin: 14px 16px; }
+  .keys { width: 100%; }
+  .keys > * { flex: 1 1 auto; }
+}

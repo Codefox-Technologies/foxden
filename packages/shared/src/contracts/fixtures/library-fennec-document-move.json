@@ -1,0 +1,79 @@
+{
+  "$comment": "Cross-product contract (Fennec to Library): one document with three versions, oldest first, each a FileRef on Fennec's origin. Fennec's move builder and Library's receiver both parse it with fennecToLibrarySchema; the answer is libraryMoveAnswerSchema (answer below). Change only when both sides ship together.",
+  "event": {
+    "v": 1,
+    "source": "fennec",
+    "orgId": "org_example.com",
+    "id": "fev_document_move_0001",
+    "emittedAt": "2026-11-01T09:10:00.000Z",
+    "type": "fennec.document.move",
+    "company": { "id": "cmp_acme0001", "name": "Acme Analytics" },
+    "document": {
+      "id": "dcm_proposal0001",
+      "title": "Proposal",
+      "kind": "proposal",
+      "audience": "client",
+      "confidential": false,
+      "visibleTo": "everyone",
+      "dealId": "del_acme0001",
+      "createdAt": "2026-10-01T08:00:00.000Z"
+    },
+    "versions": [
+      {
+        "version": 1,
+        "createdAt": "2026-10-01T08:00:00.000Z",
+        "author": { "email": "rep@example.com", "name": "Rep One" },
+        "note": null,
+        "file": {
+          "orgId": "org_example.com",
+          "app": "fennec",
+          "objectId": "dcv_proposal0001v1",
+          "filename": "proposal-v1.pdf",
+          "contentType": "application/pdf",
+          "bytes": 1024,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "href": "https://crm.example.com/api/files/dcv_proposal0001v1"
+        }
+      },
+      {
+        "version": 2,
+        "createdAt": "2026-10-08T08:00:00.000Z",
+        "author": { "email": "someone@elsewhere.example", "name": "Former Colleague" },
+        "note": "After the call",
+        "file": {
+          "orgId": "org_example.com",
+          "app": "fennec",
+          "objectId": "dcv_proposal0001v2",
+          "filename": "proposal-v2.pdf",
+          "contentType": "application/pdf",
+          "bytes": 2048,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "href": "https://crm.example.com/api/files/dcv_proposal0001v2"
+        }
+      },
+      {
+        "version": 3,
+        "createdAt": "2026-10-15T08:00:00.000Z",
+        "author": null,
+        "note": null,
+        "file": {
+          "orgId": "org_example.com",
+          "app": "fennec",
+          "objectId": "dcv_proposal0001v3",
+          "filename": "Proposal v3.md",
+          "contentType": "text/markdown",
+          "bytes": 12,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "href": "https://crm.example.com/api/files/dcv_proposal0001v3"
+        }
+      }
+    ],
+    "movedBy": { "email": "admin@example.com", "name": "An Admin" }
+  },
+  "answer": {
+    "status": "moved",
+    "pageId": "pag_proposal0001",
+    "url": "https://library.example.com/p/pag_proposal0001",
+    "versions": 3
+  }
+}

@@ -1,0 +1,65 @@
+/* Plan 03 P6: the Preview card (direction A) — the worklist's panel and keys, one lead at a time: who they are over their
+   own clock in mono, each number as a choosable row that says in words whether calling it is permitted now (a check, or
+   the rule that blocks it — never colour alone), the calls already made to them, and Skip / Call as keys. */
+.panel { overflow-wrap: anywhere; }
+.start { padding-bottom: 20px; }
+.startActions { display: flex; gap: 10px; padding: 0 24px; }
+.card { display: grid; gap: 16px; padding: 18px 24px 22px; }
+.head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.who { min-width: 0; }
+.name { margin: 4px 0 2px; font: 600 24px/1.2 var(--brand-font-display), sans-serif; letter-spacing: var(--fx-track-title); }
+.about { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 15px; color: var(--fx-ink); }
+.ref { font: 13px/1.5 var(--brand-font-mono), monospace; color: var(--fx-muted); }
+/* Their time: a big mono clock, the zone said under it, and the two keys under that — on screen at 1366×768. */
+.side { display: grid; justify-items: end; gap: 10px; }
+.clock { display: grid; justify-items: end; gap: 2px; text-align: right; }
+.clock b { font: 400 34px/1 var(--brand-font-mono), monospace; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.clock small { font-size: 12.5px; color: var(--fx-muted); }
+
+.numbers { margin: 0; padding: 0; border: 0; min-width: 0; }
+.numberList { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px; }
+.number { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 14px; border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg); background: var(--fx-surface); cursor: pointer; }
+.number[data-chosen] { border-color: var(--fx-accent); box-shadow: inset 3px 0 0 var(--fx-accent); background: color-mix(in srgb, var(--fx-accent-soft) 45%, var(--fx-surface)); }
+.number:not([data-active]) { cursor: not-allowed; background: var(--fx-surface-2); }
+.number:not([data-active]) .digits { color: var(--fx-muted); text-decoration: line-through; text-decoration-color: var(--fx-line-strong); }
+.number input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--fx-accent-fill); }
+.number:focus-within { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.number input:focus-visible { outline: none; }
+.numberText { display: grid; gap: 3px; min-width: 0; }
+.digits { font: 600 17px/1.3 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.kind { font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.verdict { display: flex; align-items: flex-start; gap: 6px; font-size: 14px; line-height: var(--fx-leading-body); color: var(--fx-ink); }
+.verdict svg { flex: none; margin-top: 3px; }
+.verdict[data-tone="ok"] { font-weight: 600; }
+.verdict[data-tone="ok"] svg { color: var(--fx-success); }
+.verdict[data-tone="refused"] svg { color: var(--fx-danger); }
+.verdict[data-tone="off"] { color: var(--fx-muted); }
+.verdict small { font-size: 13px; color: var(--fx-muted); }
+
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 20px; margin: 0; }
+.fields div { min-width: 0; }
+.fields dt { font: 400 11px/1.3 var(--brand-font-mono), monospace; letter-spacing: var(--fx-track-caps); text-transform: uppercase; color: var(--fx-muted); }
+.fields dd { margin: 3px 0 0; font-size: 15px; }
+
+.attempts h4 { margin: 0 0 6px; font: 400 11px/1.3 var(--brand-font-mono), monospace; letter-spacing: var(--fx-track-caps); text-transform: uppercase; color: var(--fx-muted); }
+.attempts ol { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.attempts li { display: grid; grid-template-columns: 130px minmax(0, auto) minmax(0, 1fr) auto; gap: 4px 14px; padding: 7px 0; border-top: 1px solid var(--fx-line-soft); }
+.attempts li:first-child { border-top: 0; }
+.attempts .digits { font-size: 14px; font-weight: 400; }
+.when { font: 13px/1.5 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; color: var(--fx-ink); }
+.byWho { color: var(--fx-muted); }
+.none { margin: 0; font-size: 14px; color: var(--fx-muted); }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.line { font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.flush { margin: 0; }
+.line b { color: var(--fx-ink); font-weight: 600; }
+
+@media (max-width: 699px) {
+  .card { padding: 16px; }
+  .startActions { padding: 0 16px; }
+  .side, .clock { justify-items: start; text-align: left; }
+  .actions { justify-content: flex-start; }
+  .attempts li { grid-template-columns: minmax(0, 1fr) auto; }
+}

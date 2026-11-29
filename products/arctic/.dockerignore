@@ -1,0 +1,14 @@
+# App image build context — keep it small and never bake secrets or the bot-service.
+node_modules
+.next
+.git
+.github
+bot-service
+docs
+*.md
+.env
+.env.*
+!.env.prod.example
+npm-debug.log*
+.DS_Store
+scratchpad

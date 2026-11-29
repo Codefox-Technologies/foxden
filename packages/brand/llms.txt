@@ -1,0 +1,483 @@
+# The den library
+
+> The component library every den product (Fennec, Corsac, Pampas, Arctic, Culpeo, Cape, Vulpes and the Admin console) builds its screens from: React modules in `packages/brand/react` written against `fx-*` classes, the kit stylesheets in `packages/brand/css/kit/` (opted into with `css/kit.css` and `data-den="v9"` on the root element), and headless `*-state.ts` modules that hold the behaviour. Generated from the showroom (`tools/den-showroom`) by `npm run props`; do not edit by hand.
+
+Rules before components: a screen is built from the library, and a piece the library lacks is built into the library, never as one-off product UI. Each React file imports no React default and carries its own JSX dialect; a product reaches it through its committed `packages/brand` symlink (`@/packages/brand/react/*` in the products, `@brand/react/*` in the showroom).
+
+## Read first
+
+- [Full reference](llms-full.txt): every component's props, keyboard and a typed example.
+- The showroom: `cd tools/den-showroom && npm run dev`, then `http://localhost:3031/?product=<id>#<route>`; each component's API is at the route and section given below.
+
+## Form controls (`/forms`)
+
+The form foundations: labelled inputs, choices, layouts and utilities in every state, with a working workspace settings form.
+
+- `ActionForm` from `@brand/react/ActionForm`: Binds a form to a server action with pending protection, focused errors and submit-chord support. Showroom: `#/forms?section=api-actionform-actionform`.
+- `SubmitButton` from `@brand/react/ActionForm`: Reads pending via context, not `useFormStatus`: Corsac ships no react-dom types. Showroom: `#/forms?section=api-actionform-submitbutton`.
+- `Checkbox` from `@brand/react/Choice`: Renders a native checkbox with field context, optional description and mixed state. Showroom: `#/forms?section=api-choice-checkbox`.
+- `Radio` from `@brand/react/Choice`: Renders a native radio choice, optionally controlled by a RadioGroup. Showroom: `#/forms?section=api-choice-radio`.
+- `Switch` from `@brand/react/Choice`: Renders a native checkbox with switch semantics and an optional label on either side. Showroom: `#/forms?section=api-choice-switch`.
+- `CheckboxGroup` from `@brand/react/Choice`: Groups multiple native choices with a shared value array and form-reset behaviour. Showroom: `#/forms?section=api-choice-checkboxgroup`.
+- `RadioGroup` from `@brand/react/Choice`: Groups native radio choices around one selected value with form-reset behaviour. Showroom: `#/forms?section=api-choice-radiogroup`.
+- `RadioCards` from `@brand/react/Choice`: Presents a RadioGroup as choice cards with optional icons and descriptions. Showroom: `#/forms?section=api-choice-radiocards`.
+- `Field` from `@brand/react/Form`: The id belongs to the control. Direct native children also receive the field's attributes. Showroom: `#/forms?section=api-form-field`.
+- `Fieldset` from `@brand/react/Form`: Import layouts from this module directly when no client boundary is needed. Showroom: `#/forms?section=api-form-fieldset`.
+- `FormSection` from `@brand/react/Form`: Groups related fields beneath a named section heading and optional explanation. Showroom: `#/forms?section=api-form-formsection`.
+- `FormActions` from `@brand/react/Form`: Put the primary action last in DOM order, after secondary actions. Showroom: `#/forms?section=api-form-formactions`.
+- `FormGrid` from `@brand/react/Form`: Aligns labels, hints, controls and errors across a row of fields. Showroom: `#/forms?section=api-form-formgrid`.
+- `Fieldset` from `@brand/react/FormLayout`: Import layouts from this module directly when no client boundary is needed. Showroom: `#/forms?section=api-formlayout-fieldset`.
+- `FormSection` from `@brand/react/FormLayout`: Groups related fields beneath a named section heading and optional explanation. Showroom: `#/forms?section=api-formlayout-formsection`.
+- `FormActions` from `@brand/react/FormLayout`: Put the primary action last in DOM order, after secondary actions. Showroom: `#/forms?section=api-formlayout-formactions`.
+- `FormGrid` from `@brand/react/FormLayout`: Aligns labels, hints, controls and errors across a row of fields. Showroom: `#/forms?section=api-formlayout-formgrid`.
+- `Kbd` from `@brand/react/Kbd`: The server and first hydration render both use Control; the mounted label follows the device. Showroom: `#/forms?section=api-kbd-kbd`.
+- `Link` from `@brand/react/Link`: Inline text by default; standalone and external links carry a direction mark. asChild accepts a router link and preserves its handlers, classes and ref. Showroom: `#/forms?section=api-link-link`.
+- `SearchSelect` from `@brand/react/SearchSelect`: A native select enhanced with a searchable popover on devices with a fine pointer. Showroom: `#/forms?section=api-searchselect-searchselect`.
+- `VisuallyHidden` from `@brand/react/Spinner`: Keeps span content available to assistive technology while hiding it visually. Showroom: `#/forms?section=api-spinner-visuallyhidden`.
+- `Spinner` from `@brand/react/Spinner`: An animated loading indicator with a status label available to assistive technology. Showroom: `#/forms?section=api-spinner-spinner`.
+- `Label` from `@brand/react/controls`: A native label wearing the suite's shared label class. Showroom: `#/forms?section=api-controls-label`.
+- `FieldError` from `@brand/react/controls`: Announces a field error when content is present. Showroom: `#/forms?section=api-controls-fielderror`.
+- `Input` from `@brand/react/inputs`: A text input with field context, optional adornments and a clear action. Showroom: `#/forms?section=api-inputs-input`.
+- `SearchInput` from `@brand/react/inputs`: A search field with a clear button and the suite's slash-to-search marker. Showroom: `#/forms?section=api-inputs-searchinput`.
+- `PasswordInput` from `@brand/react/inputs`: A password field with an accessible reveal toggle that preserves input focus. Showroom: `#/forms?section=api-inputs-passwordinput`.
+- `NumberInput` from `@brand/react/inputs`: Native decimal pattern works before hydration. Bounds and stepping require script. Showroom: `#/forms?section=api-inputs-numberinput`.
+- `Textarea` from `@brand/react/inputs`: A field-aware textarea with optional content growth, character count and a soft length limit. Showroom: `#/forms?section=api-inputs-textarea`.
+
+## Icons (`/icons`)
+
+Search the suite's icon catalogue by name, browse eight categories, compare 16, 14 and 12px sizes, and copy the JSX.
+
+- `Icon` from `@brand/react/icons`: Renders a decorative suite icon using the shared 24-unit SVG geometry. Showroom: `#/icons?section=api-icons-icon`.
+- `GoogleMark` from `@brand/react/icons`: Sign-in provider marks. These are other companies' logos, not interface glyphs: they keep the provider's own colours (their brand rules forbid a recolour), so they sit outside ICONS and its `currentColor` stroke. Drawn at the size of a button's text and decorative, because the button's words ("Continue with Google") are its name. Pulse's sign-in uses GoogleMark; the same pair serves every product that draws a Google or Microsoft door. Showroom: `#/icons?section=api-icons-googlemark`.
+- `MicrosoftMark` from `@brand/react/icons`: Microsoft's four squares, on the same terms as GoogleMark. Showroom: `#/icons?section=api-icons-microsoftmark`.
+
+## Page frame (`/frame-kit`)
+
+Page bars, breadcrumbs, sync states, head bands, scope, key facts and settings rows, with a document awaiting signatures.
+
+- `TopBar` from `@brand/react/Frame`: Responsive page bar with breadcrumbs, a mobile back link and trailing status and actions. Showroom: `#/frame-kit?section=api-frame-topbar`.
+- `SyncState` from `@brand/react/Frame`: Announces saving, saved, live or failed state with a matching mark and optional recovery action. Showroom: `#/frame-kit?section=api-frame-syncstate`.
+- `HeadBand` from `@brand/react/Frame`: Wraps a page heading in the species wash for its page composition. Showroom: `#/frame-kit?section=api-frame-headband`.
+- `ScopeLine` from `@brand/react/Frame`: Shows the scope in bold with optional context and a decorative leading icon. Showroom: `#/frame-kit?section=api-frame-scopeline`.
+- `SectionHead` from `@brand/react/Frame`: A section heading with a count, supporting text and trailing actions. Showroom: `#/frame-kit?section=api-frame-sectionhead`.
+- `KeyFacts` from `@brand/react/Frame`: A band of labelled values with optional links, severity marks and supporting text. Showroom: `#/frame-kit?section=api-frame-keyfacts`.
+- `Facts` from `@brand/react/Frame`: A definition list of labelled values in one or two columns. Showroom: `#/frame-kit?section=api-frame-facts`.
+- `SettingsGroup` from `@brand/react/Frame`: Groups settings beneath an optional heading and explanation. Showroom: `#/frame-kit?section=api-frame-settingsgroup`.
+- `SuiteManagedRow` from `@brand/react/Frame`: A setting whose value the whole suite shares, shown read-only with where to change it. A product draws this instead of a second editable copy when the suite's value is present, and keeps its own control when the product runs alone. `href` is the page in Admin (built on the server from the suite origin helper; no href, no link). Showroom: `#/frame-kit?section=api-frame-suitemanagedrow`.
+- `SettingsRow` from `@brand/react/Frame`: id belongs to the control. Link rows contain no control; children may supply a value. Showroom: `#/frame-kit?section=api-frame-settingsrow`.
+- `CopyRow` from `@brand/react/Frame`: A labelled read-only value with a copy control and optional hint. Showroom: `#/frame-kit?section=api-frame-copyrow`.
+- `Breadcrumbs` from `@brand/react/Frame`: Responsive ancestor trail with a keyboard-accessible overflow menu for hidden ancestors. Showroom: `#/frame-kit?section=api-frame-breadcrumbs`.
+- `Breadcrumbs` from `@brand/react/FrameBreadcrumbs`: Responsive ancestor trail with a keyboard-accessible overflow menu for hidden ancestors. Showroom: `#/frame-kit?section=api-framebreadcrumbs-breadcrumbs`.
+- `SyncIcon` from `@brand/react/SyncIcon`: SyncState's mark, as a client island so Frame.tsx stays server-renderable. It remembers the tone it last drew and marks the one change worth acknowledging, saving to saved, so the check draws then and never on load. The first render is the plain mark, so the server markup is unchanged. Showroom: `#/frame-kit?section=api-syncicon-syncicon`.
+- `UpdateMark` from `@brand/react/Updates`: The product's own logo mark (`product-marks.ts`), or the suite fox for a product that has none. Never a monogram. Showroom: `#/frame-kit?section=api-updates-updatemark`.
+- `UpdateBanner` from `@brand/react/Updates`: "Updated to version 0.2.0.139, released today at 11:45 AM": shown once per new build per person, whether an admin pressed Update now or automatic updates did it overnight. What changed is the git SHA the health body reports, remembered per browser under `safeLocal`; the first visit only records it, because "updated" would be a false claim to someone who has never seen this install. Dismissal is the same record, so it stays dismissed for that build. Showroom: `#/frame-kit?section=api-updates-updatebanner`.
+- `UpdatesPanel` from `@brand/react/Updates`: Settings > Updates: the version this install runs, whether a newer one is out, and the automatic-updates switch. Two independent halves, same as the route they read: the check (is a newer build published) and the sidecar journal (is an update running, how did the last one go). Either may be missing without taking the other down. A product with no sidecar still shows its version and says the server has no updater yet; one with a sidecar shows the switch read-only (the sidecar's `.env` owns it) unless the product keeps the switch itself, as Arctic does. A status that would not load says why, with Try again; a refresh that fails keeps the last answer and says it stopped. Showroom: `#/frame-kit?section=api-updates-updatespanel`.
+- `PageHeader` from `@brand/react/feedback`: Renders the page heading with optional navigation, state, metadata and actions. Showroom: `#/frame-kit?section=api-feedback-pageheader`.
+
+## Marks and menus (`/marks-kit`)
+
+Category tags, urgency and age, identity tiles and people, with radio and checkbox menus in every state.
+
+- `Avatar` from `@brand/react/Avatar`: Displays a person or agent face with an image fallback, optional status and accessible label. Showroom: `#/marks-kit?section=api-avatar-avatar`.
+- `Person` from `@brand/react/Avatar`: Avatar + name + optional secondary line, the unit every "owner", "assignee", "invited by" and member row draws. Use it wherever a person is named in a list or a detail header; a bare name is for running prose. Showroom: `#/marks-kit?section=api-avatar-person`.
+- `HeadToy` from `@brand/react/HeadToy`: An app's head as a toy, for a page that presents the apps and wants them to feel alive (the Foxden playground's front door). It leans toward the pointer while it is on screen, hops when it is poked (a click, a tap, Enter or Space: it is a real button), turns a full circle every fifth poke, and can say one of its `lines` in a small bubble, which a screen reader hears too. Cheap and polite: one pointer listener per head, coalesced to one write a frame, attached only while the head is on screen, writing two custom properties that drive a transform. Under reduced motion it never leans, hops or turns; the bubble still answers. It carries `data-onscreen` while it can be seen, so a page can run idle motion of its own only then. Over `css/kit/marks.css`. Showroom: `#/marks-kit?section=api-headtoy-headtoy`.
+- `ProductMark` from `@brand/react/Lockup`: The product's square mark (the species head, or the machine glyph). Showroom: `#/marks-kit?section=api-lockup-productmark`.
+- `ProductLockup` from `@brand/react/Lockup`: The product's word-pair lockup (e.g. FENNEC · CRM), the shipped asset, never re-set text. Showroom: `#/marks-kit?section=api-lockup-productlockup`.
+- `CodefoxByline` from `@brand/react/Lockup`: The den attribution device, "by Codefox": the shipped asset, whatever the species. Showroom: `#/marks-kit?section=api-lockup-codefoxbyline`.
+- `CodefoxWordmark` from `@brand/react/Lockup`: The CODEFOX anchor wordmark (fox aside): exactly once per property, in place of the byline. Showroom: `#/marks-kit?section=api-lockup-codefoxwordmark`.
+- `Dot` from `@brand/react/Marks`: A category or status marker, decorative beside children and named by aria-label when standalone. Showroom: `#/marks-kit?section=api-marks-dot`.
+- `Tag` from `@brand/react/Marks`: A category label led by a square hue marker, or by the category's own glyph in that hue. Showroom: `#/marks-kit?section=api-marks-tag`.
+- `Urgency` from `@brand/react/Marks`: Omit threshold/value only when the caller has already decided this is due. Showroom: `#/marks-kit?section=api-marks-urgency`.
+- `Age` from `@brand/react/Marks`: Elapsed time from a supplied clock with inclusive attention and urgency thresholds. Showroom: `#/marks-kit?section=api-marks-age`.
+- `Threshold` from `@brand/react/Marks`: Inline threshold text in the shared threshold register. Showroom: `#/marks-kit?section=api-marks-threshold`.
+- `LogoTile` from `@brand/react/Marks`: A company uses person hues; a form uses category hues. Store a hue to keep it through a rename. Showroom: `#/marks-kit?section=api-marks-logotile`.
+- `MenuTrigger` from `@brand/react/Popover`: Menu trigger supporting click and arrow-key opening with the appropriate focus landing. Showroom: `#/marks-kit?section=api-popover-menutrigger`.
+- `MenuContent` from `@brand/react/Popover`: Positioned menu with arrow navigation, typeahead, dismissal and focus return. Showroom: `#/marks-kit?section=api-popover-menucontent`.
+- `MenuSub` from `@brand/react/Popover`: A menu inside a menu: a MenuSubTrigger row and its MenuSubContent. ArrowRight, Enter or Space on the row opens it on its first item; ArrowLeft or Escape closes it back to the row; Tab or choosing an item closes the whole menu. The pointer opens it after resting on the row, and may cross to it on a diagonal over other rows (the safe triangle, `pointer-grace.ts`); resting on another row of the menu, or the keyboard moving there, closes it. Showroom: `#/marks-kit?section=api-popover-menusub`.
+- `MenuSubTrigger` from `@brand/react/Popover`: The row that opens a submenu: a menu item that says it has one, with a trailing chevron. Showroom: `#/marks-kit?section=api-popover-menusubtrigger`.
+- `MenuSubContent` from `@brand/react/Popover`: The submenu's panel, beside its row and flipped to the other side when the viewport is short of room. Showroom: `#/marks-kit?section=api-popover-menusubcontent`.
+- `MenuItem` from `@brand/react/Popover`: Menu action or slotted link with disabled and destructive states. Showroom: `#/marks-kit?section=api-popover-menuitem`.
+- `MenuRadioGroup` from `@brand/react/Popover`: Single-choice menu group with controlled or persistent uncontrolled selection and optional form posting. Showroom: `#/marks-kit?section=api-popover-menuradiogroup`.
+- `MenuRadioItem` from `@brand/react/Popover`: One exclusive choice within a MenuRadioGroup. Showroom: `#/marks-kit?section=api-popover-menuradioitem`.
+- `MenuCheckboxItem` from `@brand/react/Popover`: Independent menu choice with controlled or persistent uncontrolled state and optional form posting. Showroom: `#/marks-kit?section=api-popover-menucheckboxitem`.
+- `MenuSeparator` from `@brand/react/Popover`: Semantic divider between groups of menu actions. Showroom: `#/marks-kit?section=api-popover-menuseparator`.
+- `MenuLabel` from `@brand/react/Popover`: Non-interactive heading for a section of menu items. Showroom: `#/marks-kit?section=api-popover-menulabel`.
+- `MenuButton` from `@brand/react/Popover`: The menu trigger names both the operation and its current setting. Showroom: `#/marks-kit?section=api-popover-menubutton`.
+- `Menu` from `@brand/react/Popover`: Shared state root for a menu, retaining uncontrolled choices between openings. Showroom: `#/marks-kit?section=api-popover-menu`.
+- `SuiteHead` from `@brand/react/SuiteHead`: An app's head alone, at any size: the app switcher's own art (`suite-heads.data.ts`), with no tile and no ring, for a page that presents the apps themselves (the playground's front door shows them like product shots). A server component; the caller sizes it with `className`. Draws nothing for an app with no head. Showroom: `#/marks-kit?section=api-suitehead-suitehead`.
+- `Chip` from `@brand/react/controls`: A status word, never a control. Showroom: `#/marks-kit?section=api-controls-chip`.
+
+## Feedback (`/feedback-kit`)
+
+Notices, machine conclusions, progress, counts and measured quantities, with route recovery screens and a working meeting summary.
+
+- `AutoRefresh` from `@brand/react/AutoRefresh`: Redraws the server page every `everyMs` while `active` and the tab is on screen, so a page that shows what is happening now (a run, a reading) stays true without a reload. A hidden tab is left alone: nobody is reading it. Showroom: `#/feedback-kit?section=api-autorefresh-autorefresh`.
+- `WaitingFox` from `@brand/react/Fox`: Loading's fox for a long wait: nothing at first, then, once the wait has run past LONG_WAIT_MS (fox-eggs.ts), a 40px `waiting` fox, listening for what is on its way. It stands in the skeleton's bottom right-hand corner from a row of no height, so nothing on the page moves and it covers only placeholders; it goes when the content arrives and Loading unmounts, and one Loading shows it once. Showroom: `#/feedback-kit?section=api-fox-waitingfox`.
+- `LevelMeter` from `@brand/react/LevelMeter`: A live sound level: a segmented track and a canvas over it, drawn by `paintMeter` (level-meter.ts) off the main thread, ten times a second if need be, with no render per sample. The host span is the ref a sampler holds; its first child is the canvas. Hidden from assistive technology: the words beside it ("talking", "muted") carry the state, because a reading that changes ten times a second is not something to announce. Showroom: `#/feedback-kit?section=api-levelmeter-levelmeter`.
+- `Alert` from `@brand/react/Notice`: Inline feedback, including a form result ActionForm can focus. Showroom: `#/feedback-kit?section=api-notice-alert`.
+- `Banner` from `@brand/react/Notice`: An instance-wide notice. Dismissal and any persistence belong to the caller. Showroom: `#/feedback-kit?section=api-notice-banner`.
+- `Insight` from `@brand/react/Notice`: A machine conclusion has no special colour. Its source is always visible. Showroom: `#/feedback-kit?section=api-notice-insight`.
+- `Progress` from `@brand/react/Notice`: A task's progress. Unknown work has no aria-valuenow and no pretend percent. Showroom: `#/feedback-kit?section=api-notice-progress`.
+- `ProgressRing` from `@brand/react/Notice`: The small ring leaves its value to the accessible name; larger rings print it. Showroom: `#/feedback-kit?section=api-notice-progressring`.
+- `Count` from `@brand/react/Notice`: One count treatment for feedback, toolbar bands and tabs. Showroom: `#/feedback-kit?section=api-notice-count`.
+- `Badge` from `@brand/react/Notice`: The marker is named separately, leaving the wrapped button's name intact. Showroom: `#/feedback-kit?section=api-notice-badge`.
+- `Meter` from `@brand/react/Notice`: A quantity against a scale, with an optional middle range and target tick. Showroom: `#/feedback-kit?section=api-notice-meter`.
+- `RouteError` from `@brand/react/Notice`: Promoted from Fennec: preserve the page header and show only the safe digest. Error exits are document links so a same-path URL also clears the boundary. Logging and stale-build recovery remain the product's responsibility. Showroom: `#/feedback-kit?section=api-notice-routeerror`.
+- `NotFound` from `@brand/react/Notice`: Missing-page state with the fox, an explanation and at least one usable exit. Showroom: `#/feedback-kit?section=api-notice-notfound`.
+- `NoAccess` from `@brand/react/Notice`: A page that exists but is not this viewer's to open: a lock, not the fox, since nothing is missing or broken (fox-moments.ts). Says who it is for, who can help, and gives a way back. The product decides who is refused. Showroom: `#/feedback-kit?section=api-notice-noaccess`.
+- `ReadOnlyNote` from `@brand/react/Notice`: A surface the viewer can see and not change (H9): a lock, "Read only" unless titled otherwise, then one line on why and who can change it, with a link in `action` when the viewer can go there. A standing note, never announced. Showroom: `#/feedback-kit?section=api-notice-readonlynote`.
+- `NavProgress` from `@brand/react/Notice`: Indeterminate route-loading band displayed only while the router reports active work. Showroom: `#/feedback-kit?section=api-notice-navprogress`.
+- `NotificationBadge` from `@brand/react/Notifications`: The count on the bell. Sits in a `position: relative` trigger. Showroom: `#/feedback-kit?section=api-notifications-notificationbadge`.
+- `NotificationPanel` from `@brand/react/Notifications`: Notification feed with day groups, unread tabs, optional read and clear actions, and keyboard row navigation. Showroom: `#/feedback-kit?section=api-notifications-notificationpanel`.
+- `NotificationBell` from `@brand/react/Notifications`: The suite's one bell, for every product: the trigger (named with its unread count, the badge on it), the popover, the panel with every control on, and the settings modal beside it. The product says where its feed is (or hands over a feed it already holds), how a row reads (`toItem`) and where an opened row goes (`onOpen`, called after the row is marked read and the popover closes); the bell does the rest. It sits in the sidebar and nowhere else: `ProductRail`'s `bell` (or `Rail`'s `headExtra` and `topbarExtra`), drawn once in the rail head and once in the phone bar. Each mounted bell registers with the command palette (`notification-commands.ts`), so Cmd+K offers Notifications, Notification settings and Mark all notifications as read in every app; the command goes to whichever of the two is on screen. Showroom: `#/feedback-kit?section=api-notifications-notificationbell`.
+- `NotificationSettingsDialog` from `@brand/react/Notifications`: The suite's notification settings, in a modal over the page the person is on: what reaches them for each topic (the in-app feed, where the product lets them turn it off, and email at once, in the digest or not at all), how often the digest goes, a summary of what is mailed and Pause all email. Every change is drawn at once and saved in the background: the summary says Saving, then Saved, and a refused change puts the last answer back. Showroom: `#/feedback-kit?section=api-notifications-notificationsettingsdialog`.
+- `BellIcon` from `@brand/react/Notifications`: The bell, for products whose trigger has no icon set of its own. Showroom: `#/feedback-kit?section=api-notifications-bellicon`.
+- `PlaygroundNote` from `@brand/react/PlaygroundNote`: A calm standing note that says "you are in the playground". The children are its one friendly line. Showroom: `#/feedback-kit?section=api-playgroundnote-playgroundnote`.
+- `RouteProgress` from `@brand/react/RouteProgress`: The thin bar across the top of the window while a link's page is on its way, and when it runs. Mount it once in a shell. It starts on the click of any in-app link that goes somewhere new and stops when the address changes, so a server that takes half a second to answer reads as "working", not as a click that missed. It waits `delayMs` before it draws, so a page that opens at once shows no flash of a bar, and gives up after `giveUpMs`, in case a navigation is abandoned. It listens in the capture phase. Next's `<Link>` calls `preventDefault()` in React's own click handler, which runs on the document before a bubble listener added later, so in the bubble phase every client navigation looked like a cancelled click and the bar never showed. A handler that cancels a click in the capture phase still runs first and is still respected. Promoted from Fennec's `components/nav-progress.tsx` when Admin needed the same bar (12 Nov 2026): the bar itself was already the library's (`NavProgress`), and this is the half that knows the router. While it runs, `<html data-navigating>` is set, for a product that dims or freezes something of its own. Showroom: `#/feedback-kit?section=api-routeprogress-routeprogress`.
+- `Skeleton` from `@brand/react/Skeleton`: An assistive-technology-hidden placeholder bar with optional dimensions and pill ends. Showroom: `#/feedback-kit?section=api-skeleton-skeleton`.
+- `Loading` from `@brand/react/Skeleton`: Announces the wait once, then draws whatever shape was passed; a long wait brings a listening fox. Showroom: `#/feedback-kit?section=api-skeleton-loading`.
+- `SkeletonText` from `@brand/react/Skeleton`: Draws a stack of text placeholders with a shortened final line. Showroom: `#/feedback-kit?section=api-skeleton-skeletontext`.
+- `SkeletonHeader` from `@brand/react/Skeleton`: Draws title and description placeholders with optional action buttons. Showroom: `#/feedback-kit?section=api-skeleton-skeletonheader`.
+- `SkeletonFilterBar` from `@brand/react/Skeleton`: Draws a search placeholder, filter fields and a trailing action. Showroom: `#/feedback-kit?section=api-skeleton-skeletonfilterbar`.
+- `SkeletonTable` from `@brand/react/Skeleton`: Draws a placeholder table with a header and varied cell widths. Showroom: `#/feedback-kit?section=api-skeleton-skeletontable`.
+- `SkeletonTiles` from `@brand/react/Skeleton`: Draws a row of statistic-card placeholders. Showroom: `#/feedback-kit?section=api-skeleton-skeletontiles`.
+- `SkeletonCard` from `@brand/react/Skeleton`: Draws a card heading followed by placeholder text lines. Showroom: `#/feedback-kit?section=api-skeleton-skeletoncard`.
+- `SkeletonBoard` from `@brand/react/Skeleton`: Draws board columns with a heading and card placeholders. Showroom: `#/feedback-kit?section=api-skeleton-skeletonboard`.
+- `SkeletonListPage` from `@brand/react/Skeleton`: Combines a loading announcement, page header, filters and table placeholders. Showroom: `#/feedback-kit?section=api-skeleton-skeletonlistpage`.
+- `SkeletonDetailPage` from `@brand/react/Skeleton`: Draws a loading announcement and a two-column detail-page placeholder. Showroom: `#/feedback-kit?section=api-skeleton-skeletondetailpage`.
+- `Toaster` from `@brand/react/Toaster`: One stack, in the same place in every product: top centre, below the phone bar where there is one, clear of a composer, a softphone or a signing dock at the bottom edge. While a modal dialog or the palette is open the stack is drawn above it, still pressable (`modal-layer.ts`). Showroom: `#/feedback-kit?section=api-toaster-toaster`.
+
+## Navigation (`/navigation`)
+
+Tabs, keyset pagination, steps, native accordions and a long document’s contents.
+
+- `AppSwitcher` from `@brand/react/AppSwitcher`: The suite switcher, the one every product mounts in its Rail's `switcher` slot as `variant="chevron"`: a chevron beside the logo, which costs the rail no row of its own (`packages/brand/css/shell.css`, `fx-suite-*`). The default `stack` variant is the older button: The button is the other products' heads, overlapped, with no label of its own (the accessible name is "Switch app"); collapsed, it is a single fox. The panel is the shared Popover menu: arrows, Home/End, Enter, Escape, focus back to the button. `links` is computed on the server from `suiteLinks` (packages/shared `apps/registry.ts`, which reads `originFor`) and handed down, so origin variables stay out of client JS and a product this box does not run is absent rather than a dead row. With nowhere else to go it renders nothing: a menu whose only row is the current app is a control that does nothing (a standalone or white-labelled box). The art is `suite-heads.data.ts`, generated from `assets/den` and `assets/machine`, so no product keeps a copy of any head. Showroom: `#/navigation?section=api-appswitcher-appswitcher`.
+- `LetterMark` from `@brand/react/AppSwitcher`: The two letters of a link with no head (an app outside the registry), on the colour it names. Half the registry's colours hold white and half hold den ink, none both, so the letters take whichever reads better (tests/suite-marks.test.mjs). The token's literal rides as its fallback, as in bug-report.css: Pulse imports the chassis but not dist/core.css. Showroom: `#/navigation?section=api-appswitcher-lettermark`.
+- `CommandPalette` from `@brand/react/CommandPalette`: The palette's body; `SuiteKeys` puts it in a `DialogContent`, so it mounts fresh on every open. A source that fails is said in the list, in its `failed` words, never as "Nothing matches". Showroom: `#/navigation?section=api-commandpalette-commandpalette`.
+- `ShortcutSheet` from `@brand/react/CommandPalette`: Displays the suite keyboard grammar alongside product-specific shortcut sections. Showroom: `#/navigation?section=api-commandpalette-shortcutsheet`.
+- `SuiteKeys` from `@brand/react/CommandPalette`: The suite's global keys and the two dialogs they open. Mount it once per shell. `destinations` are the rail's; `shortcuts` are the product's own sheet sections, listed between "Everywhere" and "In the palette". While a `NotificationBell` is mounted (it registers in `notification-commands.ts`), General also offers Notifications, Notification settings and, with anything unread, Mark all notifications as read: the product passes nothing for them. Showroom: `#/navigation?section=api-commandpalette-suitekeys`.
+- `PaletteTrigger` from `@brand/react/CommandPalette`: The visible way in, for everybody who has never pressed ⌘K. `compact` is the icon alone (a collapsed rail). Showroom: `#/navigation?section=api-commandpalette-palettetrigger`.
+- `Dock` from `@brand/react/Dock`: The suite's dock: the seven foxes as a row of icons that swell toward the pointer like macOS's, each a link to its product. Navigation only: a tile is never a grant, and a product this box does not run is absent, not dead. Magnification is written straight to each item's `--s` from the pointer's distance (no state, so no re-render per move) and only for a fine pointer; touch and reduced-motion get the resting size, and focus swells the focused icon alone. Rows come from `/api/suite-links` unless `links` is passed. Showroom: `#/navigation?section=api-dock-dock`.
+- `Highlight` from `@brand/react/Highlight`: Bolds the letters the fuzzy matcher walked. Nothing is marked unless the text itself matches, so a row that matched on another field gets no stray bold. Showroom: `#/navigation?section=api-highlight-highlight`.
+- `Pagination` from `@brand/react/Navigation`: Previous and next cursor links with a visible record range. Showroom: `#/navigation?section=api-navigation-pagination`.
+- `Steps` from `@brand/react/Navigation`: Ordered workflow progress with links for completed steps and one current-step marker. Showroom: `#/navigation?section=api-navigation-steps`.
+- `Accordion` from `@brand/react/Navigation`: Native disclosure, promoted from Admin's Disclosure. Single groups use details.name before hydration; the client island supports older browsers. Showroom: `#/navigation?section=api-navigation-accordion`.
+- `AnchorNav` from `@brand/react/Navigation`: In-page contents list that tracks the visible section and optionally updates the URL fragment. Showroom: `#/navigation?section=api-navigation-anchornav`.
+- `ProductRail` from `@brand/react/ProductRail`: A den product's navigation, arranged the same in every product; the product brings its pages, bell and Help. Showroom: `#/navigation?section=api-productrail-productrail`.
+- `Rail` from `@brand/react/Rail`: Persistent operator navigation with collapse, resize, groups, pins, account controls and a mobile drawer. Showroom: `#/navigation?section=api-rail-rail`.
+- `Tabs` from `@brand/react/Tabs`: Renders keyboard-accessible in-place tabs or a linked navigation strip with overflow scrolling. Showroom: `#/navigation?section=api-tabs-tabs`.
+- `TabPanel` from `@brand/react/Tabs`: Keeps a tab's content mounted and hides it while another tab is selected. Showroom: `#/navigation?section=api-tabs-tabpanel`.
+- `AccordionBehaviour` from `@brand/react/Tabs`: Client islands for Navigation.tsx. Markup stays on the server, including native details behaviour without JavaScript. Kept here to share the group's single client boundary without making Pagination and Steps client modules. Showroom: `#/navigation?section=api-tabs-accordionbehaviour`.
+- `AnchorBehaviour` from `@brand/react/Tabs`: Tracks the visible heading and enhances contents links with focus and optional history updates. Showroom: `#/navigation?section=api-tabs-anchorbehaviour`.
+- `ThemeMenu` from `@brand/react/ThemeMenu`: The rail's appearance control: one icon button showing the current choice, and System, Light and Dark in a menu. It fits the rail's 72px icon column as it fits the expanded rail, so a product's footer needs no second form of it (a labelled select there wrapped to a letter a line when the rail collapsed). The product keeps the preference; this only shows and changes it. Showroom: `#/navigation?section=api-thememenu-thememenu`.
+- `Card` from `@brand/react/controls`: A shared card surface with optional heading, actions and footer content. Showroom: `#/navigation?section=api-controls-card`.
+
+## Tables and selection (`/table-kit`)
+
+Native tables, identity cells, sticky columns, bulk selection and server filter figures.
+
+- `Figure` from `@brand/react/Figures`: Displays a named amount as a plain, linked or filterable figure with semantic state treatment. Showroom: `#/table-kit?section=api-figures-figure`.
+- `RowActions` from `@brand/react/RowActions`: A table row's actions, behind one ⋯ button at the row's end. Archive, Delete and the rest used to be words written into the row itself ; a column of red "Delete"s down a list the reader is scanning, each one a live control a slip away from the name beside it. Here the row carries one quiet button; its menu names every action, the destructive ones last and in red, and each of those asks before it acts. Needs `<ConfirmProvider>` above it (every den layout mounts one) and a `<Toaster />` for the error an action returns. Showroom: `#/table-kit?section=api-rowactions-rowactions`.
+- `BulkSelectionProvider` from `@brand/react/Selection`: Shares one bulk selection with descendant row and select-all checkboxes. Showroom: `#/table-kit?section=api-selection-bulkselectionprovider`.
+- `PickAll` from `@brand/react/Selection`: Selects or clears all eligible rows and shows partial selection as indeterminate. Showroom: `#/table-kit?section=api-selection-pickall`.
+- `PickBox` from `@brand/react/Selection`: A row selection checkbox that supports Shift ranges and overlays a leading tile. Showroom: `#/table-kit?section=api-selection-pickbox`.
+- `BulkBar` from `@brand/react/Selection`: Shows selected-row actions, prevents concurrent runs and announces failures. Keep it mounted and let a zero count hide it: its status is mounted before the first pick, so "1 selected" is announced, which a region created with its words is not. When the bar leaves with the focus inside it (Clear selection, or an action that removed the picked rows), the focus goes to the select-all box, else to the table's scroll region. Showroom: `#/table-kit?section=api-selection-bulkbar`.
+- `TableScroller` from `@brand/react/Selection`: Keep the seam at the measured edge, even after fonts or column widths change. Showroom: `#/table-kit?section=api-selection-tablescroller`.
+- `OpenRow` from `@brand/react/Selection`: Extends a row's link or open action to non-interactive cells without adding a tab stop. Showroom: `#/table-kit?section=api-selection-openrow`.
+- `Table` from `@brand/react/Table`: A semantic table with scrolling, optional pinned columns and labelled narrow-screen rows. Showroom: `#/table-kit?section=api-table-table`.
+- `THead` from `@brand/react/Table`: Renders a native table header group with rowgroup semantics. Showroom: `#/table-kit?section=api-table-thead`.
+- `TBody` from `@brand/react/Table`: Renders a native table body group with rowgroup semantics. Showroom: `#/table-kit?section=api-table-tbody`.
+- `Tr` from `@brand/react/Table`: A semantic table row with optional current, picked and row-opening states. Showroom: `#/table-kit?section=api-table-tr`.
+- `Th` from `@brand/react/Table`: Renders a table heading with column scope by default and optional numeric alignment. Showroom: `#/table-kit?section=api-table-th`.
+- `Td` from `@brand/react/Table`: Renders a table data cell with optional numeric alignment and stacked-layout label. Showroom: `#/table-kit?section=api-table-td`.
+- `IdentCell` from `@brand/react/Table`: Lays out a record's leading identity, name, secondary detail and optional flags. Showroom: `#/table-kit?section=api-table-identcell`.
+- `TableSkeleton` from `@brand/react/Table`: Place inside TBody; the table's busy state and this status announce once. Showroom: `#/table-kit?section=api-table-tableskeleton`.
+- `TableEmpty` from `@brand/react/Table`: Places an EmptyState in one table row spanning the supplied column count. Showroom: `#/table-kit?section=api-table-tableempty`.
+- `ToolbarBand` from `@brand/react/ToolbarBand`: The toolbar band (den canon v9, 7.4): the strip above a list's table, on the product's panel, a whisper of the species. Text on it is muted, never faint; a segment, a field and a count keep a white ground so they still read as controls. Put it first inside `.fx-table-wrap`, above the table whose header row wears the same panel. A grow slot (`.fx-toolbar-grow`) takes the search box. Over `css/kit/instruments.css`. Showroom: `#/table-kit?section=api-toolbarband-toolbarband`.
+- `Count` from `@brand/react/ToolbarBand`: A count on the band or in a segment: tabular, on white. Showroom: `#/table-kit?section=api-toolbarband-count`.
+
+## Lists and cards (`/lists-kit`)
+
+Record lists, card parts, nested pages, reordering, person previews and local times, with a working inbox.
+
+- `CardHeader` from `@brand/react/Card`: Groups a card title, metadata and actions, with an optional dividing rule. Showroom: `#/lists-kit?section=api-card-cardheader`.
+- `CardBody` from `@brand/react/Card`: Adds card body spacing and an optional constrained reading column. Showroom: `#/lists-kit?section=api-card-cardbody`.
+- `CardFooter` from `@brand/react/Card`: Places supporting content and trailing actions at the foot of a card. Showroom: `#/lists-kit?section=api-card-cardfooter`.
+- `CardSep` from `@brand/react/Card`: Draws a separator between sections of a card. Showroom: `#/lists-kit?section=api-card-cardsep`.
+- `SubHead` from `@brand/react/Card`: Labels a subsection within a card using the shared heading treatment. Showroom: `#/lists-kit?section=api-card-subhead`.
+- `HoverCard` from `@brand/react/HoverCard`: A hover and focus preview that preserves the trigger's navigation and keeps pointer opening from moving focus. Showroom: `#/lists-kit?section=api-hovercard-hovercard`.
+- `List` from `@brand/react/List`: Record list with optional named roving keyboard navigation across its links and buttons. Showroom: `#/lists-kit?section=api-list-list`.
+- `ListGroup` from `@brand/react/List`: A labelled group of list rows with an optional count and supporting content. Showroom: `#/lists-kit?section=api-list-listgroup`.
+- `ListItem` from `@brand/react/List`: A record row rendered as a link, action button or static content with separate leading and trailing slots. Showroom: `#/lists-kit?section=api-list-listitem`.
+- `LocalTime` from `@brand/react/LocalTime`: Hydration-safe time display with an exact-time tooltip and minute-by-minute relative updates. Showroom: `#/lists-kit?section=api-localtime-localtime`.
+- `SkeletonRows` from `@brand/react/Skeleton`: Draws list rows with a face, two text lines and a trailing chip placeholder. Showroom: `#/lists-kit?section=api-skeleton-skeletonrows`.
+- `SortableList` from `@brand/react/SortableList`: Reorders records by pointer, Alt with arrow keys or nudge buttons, with spoken feedback. Showroom: `#/lists-kit?section=api-sortablelist-sortablelist`.
+- `Tree` from `@brand/react/Tree`: A keyboard-accessible navigation tree with separate focus, selection and expansion state. Showroom: `#/lists-kit?section=api-tree-tree`.
+
+## Choosing (`/choosing-kit`)
+
+Record and people pickers, tags, mentions, toggles, sliders, context menus, colour data and linked view segments.
+
+- `ColourPicker` from `@brand/react/ColourPicker`: A colour is data. Only valid drafts publish a value; an invalid draft stays visible and blocks form submission without overwriting the last valid colour. Showroom: `#/choosing-kit?section=api-colourpicker-colourpicker`.
+- `ChoosingList` from `@brand/react/Combobox`: The same top-layer option surface for one value, tokens and mentions. It never takes focus from its field. Retry remains a real keyboard target. Showroom: `#/choosing-kit?section=api-combobox-choosinglist`.
+- `Combobox` from `@brand/react/Combobox`: Selects a stable value through a searchable field with local or abortable async choices. Nothing is highlighted until the user moves through the list or types, so a bare Enter never picks a value nobody chose: it is left for the form. Escape closes the list or reverts typed text, and otherwise belongs to whatever holds the field (a dialog). The list's count, loading and failure are said by one status that is always mounted. Showroom: `#/choosing-kit?section=api-combobox-combobox`.
+- `ContextMenu` from `@brand/react/ContextMenu`: Pointer and keyboard entry to the existing Menu. Pass Menu choice children as items when the menu needs radio or checkbox values, sections or links. Showroom: `#/choosing-kit?section=api-contextmenu-contextmenu`.
+- `FilterPicker` from `@brand/react/Filter`: Selects one filter through a searchable popover and optional hidden form field. Showroom: `#/choosing-kit?section=api-filter-filterpicker`.
+- `Segmented` from `@brand/react/Filter`: Two to five mutually exclusive choices that are all worth seeing at once ; a status (Open / Won / Lost), a period, a view. Where a select hides the other options behind a press, this shows them, and the thumb slides to the choice so the change is seen rather than inferred. A radiogroup with roving focus (arrows move and choose, as native radios do). `name` renders a hidden input for a GET form; `submitOnChange` submits it. Showroom: `#/choosing-kit?section=api-filter-segmented`.
+- `MentionsTextarea` from `@brand/react/Mentions`: Culpeo's caret query and plain-text insertion, with Vulpes' focused-field listbox. A mention names a person; notifying them is the product's decision. Showroom: `#/choosing-kit?section=api-mentions-mentionstextarea`.
+- `Picker` from `@brand/react/Picker`: A list picker in a popover, with what a native select cannot do: rows that draw a mark, a hint and a reason for being disabled, an optional fuzzy search, and a trigger that is the value itself. `SearchSelect` stays the choice where a native `<select>` must keep posting with a form. Showroom: `#/choosing-kit?section=api-picker-picker`.
+- `SegmentedLinks` from `@brand/react/SegmentedLinks`: `Segmented` as a row of links whose destination is a function of the value, for a server page: the choice is state that belongs in the URL, so it survives a refresh, a paste and Back, and the page stays a server component. Segmented itself is a client component and cannot be handed a function from the server; this one has no "use client", so the function runs where the page does and only strings cross. `variant="underline"` is the flat tab row (a page's tabs), `tray` the inset track. `current` defaults to "true", the marker a filter or view switch wears; a nav whose options are separate pages passes "page". Showroom: `#/choosing-kit?section=api-segmentedlinks-segmentedlinks`.
+- `Slider` from `@brand/react/Slider`: Native range inputs retain platform arrow keys, touch and form semantics. RangeSlider posts two controls under name, lower then upper. Handles cannot cross. Showroom: `#/choosing-kit?section=api-slider-slider`.
+- `RangeSlider` from `@brand/react/Slider`: Chooses a bounded interval with two native handles, posting lower then upper under one name. Showroom: `#/choosing-kit?section=api-slider-rangeslider`.
+- `TagInput` from `@brand/react/TagInput`: Chooses multiple tokens with searchable options and free entry enabled by default. Showroom: `#/choosing-kit?section=api-taginput-taginput`.
+- `MultiSelect` from `@brand/react/TagInput`: A token selector with free entry disabled by default, posting one field per selected value. Showroom: `#/choosing-kit?section=api-taginput-multiselect`.
+- `ToggleButton` from `@brand/react/Toggle`: A pressed-state command that posts its value only while pressed. Showroom: `#/choosing-kit?section=api-toggle-togglebutton`.
+- `ToggleGroup` from `@brand/react/Toggle`: Groups single or multiple pressed commands with arrow-key navigation and form values. Showroom: `#/choosing-kit?section=api-toggle-togglegroup`.
+
+## Charts (`/charts-kit`)
+
+Trends, comparisons and parts of a whole, with keyboard readouts, data tables and a survey summary.
+
+- `ChartFrame` from `@brand/react/ChartFrame`: Measures a chart container and supplies usable CSS pixel width to its render function. Showroom: `#/charts-kit?section=api-chartframe-chartframe`.
+- `HeatSurface` from `@brand/react/ChartFrame`: Canonical ramps share a tested server fallback (three light, two dark). Recheck computed fills for today's chassis and local theme overrides. Observe ancestors only, so our own text attributes cannot cause a loop. Showroom: `#/charts-kit?section=api-chartframe-heatsurface`.
+- `ChartTip` from `@brand/react/ChartTip`: Adds keyboard and pointer inspection to chart readings without hiding the data-table fallback. Showroom: `#/charts-kit?section=api-charttip-charttip`.
+- `Legend` from `@brand/react/Charts`: Displays chart series keys with optional formatted values and percentage shares. Showroom: `#/charts-kit?section=api-charts-legend`.
+- `Sparkline` from `@brand/react/Charts`: Shows an inline sequence of count bars with a highlighted final or chosen reading. Showroom: `#/charts-kit?section=api-charts-sparkline`.
+- `HBars` from `@brand/react/Charts`: Compares labelled counts as horizontal bars with optional previous-value tracks. Showroom: `#/charts-kit?section=api-charts-hbars`.
+- `Funnel` from `@brand/react/Charts`: Shows ordered stage counts and the percentage retained from each preceding stage. Showroom: `#/charts-kit?section=api-charts-funnel`.
+- `PartsBar` from `@brand/react/Charts`: Shows parts of a whole in one segmented bar with an optional legend. Showroom: `#/charts-kit?section=api-charts-partsbar`.
+- `DivergingBars` from `@brand/react/Charts`: Stacked answer shares centred on neutral (a satisfaction matrix), on the diverging pair, never the status tones. Showroom: `#/charts-kit?section=api-charts-divergingbars`.
+- `RankedBars` from `@brand/react/Charts`: Rankings as numbered rows of stacked rank shares on the sequential ramp, each with its mean rank. Showroom: `#/charts-kit?section=api-charts-rankedbars`.
+- `BarChart` from `@brand/react/Charts`: Plots grouped or stacked count series with an optional moving average of totals. Showroom: `#/charts-kit?section=api-charts-barchart`.
+- `LineChart` from `@brand/react/Charts`: Plots count series as lines with optional present-time annotation and data-table fallback. Showroom: `#/charts-kit?section=api-charts-linechart`.
+- `AreaChart` from `@brand/react/Charts`: Plots count series as filled areas with optional present-time annotation and data-table fallback. Showroom: `#/charts-kit?section=api-charts-areachart`.
+- `Donut` from `@brand/react/Charts`: Shows parts of a whole around a labelled total with a shared legend and data table. Showroom: `#/charts-kit?section=api-charts-donut`.
+- `Gauge` from `@brand/react/Charts`: Displays one amount against a limit as a capped arc, retaining the actual numeric reading. Showroom: `#/charts-kit?section=api-charts-gauge`.
+- `HeatGrid` from `@brand/react/Charts`: Displays a matrix of counts using a sequential intensity scale and accessible table. Showroom: `#/charts-kit?section=api-charts-heatgrid`.
+- `ChartSkeleton` from `@brand/react/Charts`: Only the first load uses a skeleton. Pass loading to retain existing data on refetch. Showroom: `#/charts-kit?section=api-charts-chartskeleton`.
+- `FiguresBand` from `@brand/react/Figures`: A collection's strip: at most four cells, the working surface owns the fold. Native props pass through to the group, as the library's contract asks: a host needs `data-*` on the band itself (a stale-data mark, a test hook), and these two silently swallowed them ; TypeScript does not flag a hyphenated prop, so the attribute simply never reached the DOM and the host had to smuggle its state in through `className`. Showroom: `#/charts-kit?section=api-figures-figuresband`.
+- `FluidSpark` from `@brand/react/FluidCharts`: A trend line small enough to sit inside a tile. Showroom: `#/charts-kit?section=api-fluidcharts-fluidspark`.
+- `FluidDelta` from `@brand/react/FluidCharts`: "+12%" or "−3" beside a number, coloured by whether it is good news. Showroom: `#/charts-kit?section=api-fluidcharts-fluiddelta`.
+- `FluidStageBars` from `@brand/react/FluidCharts`: Open value by stage: one row per stage, the full bar its open value and the solid part what it is worth after its own probability. Two lengths on one row rather than two rows, because the question is "how much of that do we believe" and the answer is the ratio between them. Showroom: `#/charts-kit?section=api-fluidcharts-fluidstagebars`.
+- `FluidBarList` from `@brand/react/FluidCharts`: Ranked horizontal bars: by source, by outcome, by owner, by reason. One hue, not a palette. The category is named on its own row, so colour is free to carry magnitude instead of identity, which is also why this survives a breakdown with eleven sources where a categorical ramp would run out at five. Bars are measured against the largest row, not the total (a dozen rows would all be slivers); `share` adds the percentage of the total where that is the question. Showroom: `#/charts-kit?section=api-fluidcharts-fluidbarlist`.
+- `FluidStackBar` from `@brand/react/FluidCharts`: One bar cut into parts: won / lost / open, sent / opened / bounced. A proportion is the one thing a row of three numbers cannot show. The legend is always there rather than only on hover, because identity must never be carried by colour alone, and each part is named with its own figure so the exact numbers survive. Segments are separated by a hairline of the card's own ground rather than a gap, so the bar still reads as one whole. Showroom: `#/charts-kit?section=api-fluidcharts-fluidstackbar`.
+- `FluidColumns` from `@brand/react/FluidCharts`: Grouped columns: the months of a forecast, the series side by side. Ruled at round numbers, and every column measured against the top gridline rather than the tallest bar, so the tallest stops ON a line instead of running past it. Showroom: `#/charts-kit?section=api-fluidcharts-fluidcolumns`.
+- `FluidTrend` from `@brand/react/FluidCharts`: One series over time, on an axis that starts at zero. It baselines at zero on purpose: a trend scaled to its own smallest reading turns a quiet quarter into a cliff, the most common way a chart lies. Every point carries a hit target wide enough to hover, with the reading in its tooltip (a `title`, not a script). Showroom: `#/charts-kit?section=api-fluidcharts-fluidtrend`.
+- `FluidGauge` from `@brand/react/FluidCharts`: Attainment as a half dial. It is capped at the arc's end but not at the number: a team at 140% reads "140%" under a full dial, because rounding the figure down to what the drawing can hold would lie about the quarter. Showroom: `#/charts-kit?section=api-fluidcharts-fluidgauge`.
+- `FluidChartSkeleton` from `@brand/react/FluidCharts`: A chart's own shape, in skeleton grey. A generic block was the right shape for prose and the wrong one for a chart: the page reserved a block of the correct height and then replaced it with a different silhouette, so every chart visibly re-drew rather than resolved. These hold the geometry the real mark lands on (bars that descend, columns of varying height under an axis, a line with its dots, a funnel that narrows), at the heights the real ones use. Showroom: `#/charts-kit?section=api-fluidcharts-fluidchartskeleton`.
+
+## Layouts (`/layouts-kit`)
+
+Resizable panes, settings sections, record details and builder workspaces, with keyboard field insertion and signer selection.
+
+- `PaletteItem` from `@brand/react/Builder`: Native button activation supplies Enter, Space and click. Dragging is an additional path, never the only one. Products can replace the drag payload. Showroom: `#/layouts-kit?section=api-builder-paletteitem`.
+- `OptionList` from `@brand/react/Builder`: Single-select listbox with manual activation: arrows move focus, Enter or Space chooses. A person keeps their own hue; the selected edge stays ink. The hidden input posts the value and participates in an uncontrolled reset. Showroom: `#/layouts-kit?section=api-builder-optionlist`.
+- `SignerTile` from `@brand/react/Builder`: A signer in a builder: their face and name, their fields as tags in their hue, and an ink edge while fields are being placed for them. Showroom: `#/layouts-kit?section=api-builder-signertile`.
+- `SettingsLayout` from `@brand/react/Layouts`: Settings page frame with persistent desktop navigation and a native mobile section disclosure. Showroom: `#/layouts-kit?section=api-layouts-settingslayout`.
+- `SettingsSection` from `@brand/react/Layouts`: Promotes Fennec's section head: purpose and its own actions, above the rows. Showroom: `#/layouts-kit?section=api-layouts-settingssection`.
+- `DetailLayout` from `@brand/react/Layouts`: Supply Cards as the aside's sections. Each keeps its own header and body. Showroom: `#/layouts-kit?section=api-layouts-detaillayout`.
+- `Workspace` from `@brand/react/Layouts`: startOpen/endOpen are native disclosure props; omit them for open rails. The browser owns toggling without JS. A client can observe onToggle through the callbacks, or control the open props when coordinating a workspace. Showroom: `#/layouts-kit?section=api-layouts-workspace`.
+- `PaneHandle` from `@brand/react/PaneHandle`: A keyboard-and-pointer drag edge for a pane whose width is a CSS variable on the document (the rail, or any list pane). The variable is written live and stored once on release, so a drag re-renders nothing. `collapse` lets a drag past the minimum shut the pane. The arithmetic is `rail-state.ts`'s. Showroom: `#/layouts-kit?section=api-panehandle-panehandle`.
+- `SplitPane` from `@brand/react/SplitPane`: Keeps a resizable list and detail mounted, stacking them with jump links on small screens. Showroom: `#/layouts-kit?section=api-splitpane-splitpane`.
+- `ListPane` from `@brand/react/SplitPane`: Tabs is a slot for the shared Tabs with variant="pills". Showroom: `#/layouts-kit?section=api-splitpane-listpane`.
+
+## Time and records (`/time-kit`)
+
+Event feeds, transcripts, recording intervals and collision-free time axes.
+
+- `TimeAxis` from `@brand/react/Now`: The time axis. Server-rendered; with `settle` its labels are measured in the browser (TimeAxisSettled.tsx). Showroom: `#/time-kit?section=api-now-timeaxis`.
+- `AxisView` from `@brand/react/Now`: The axis drawn from its props and, when settling, the measured label places. No hooks, so it renders anywhere. Showroom: `#/time-kit?section=api-now-axisview`.
+- `SpanLanes` from `@brand/react/SpanLanes`: Draws recording intervals and hold textures on named lanes with an optional playhead. Showroom: `#/time-kit?section=api-spanlanes-spanlanes`.
+- `SettledTimeAxis` from `@brand/react/TimeAxisSettled`: The time axis with measured, collision-free labels (`TimeAxis settle`). The only part of the axis that needs the browser: it measures each lane's labels after layout (and again once fonts load and on resize), settles them beside their marks, clear of the now line and of each other (`settleLabels`), and draws the same AxisView with those places. Showroom: `#/time-kit?section=api-timeaxissettled-settledtimeaxis`.
+- `TimelineEvent` from `@brand/react/Timeline`: Draws an event with time, provenance, optional outcome and expandable details. Showroom: `#/time-kit?section=api-timeline-timelineevent`.
+- `Timeline` from `@brand/react/Timeline`: Pass TimelineEvent children in chronological order, or order="descending" for a newest-first audit feed. Filters are a slot above the list. Showroom: `#/time-kit?section=api-timeline-timeline`.
+- `Utterance` from `@brand/react/Transcript`: Displays a speaker's words and recording timecode with optional search highlighting and seeking. Showroom: `#/time-kit?section=api-transcript-utterance`.
+- `TranscriptNote` from `@brand/react/Transcript`: A stretch with no speech placed among the utterances where it happened: a hold, a paused recording, someone joining. It is never the current utterance and breaks a speaker's run. Not drawn in a windowed (`virtual`) transcript. Showroom: `#/time-kit?section=api-transcript-transcriptnote`.
+- `Transcript` from `@brand/react/Transcript`: Groups consecutive speakers and tracks the current utterance on a recording's clock. Showroom: `#/time-kit?section=api-transcript-transcript`.
+
+## Files and media (`/files-kit`)
+
+Drop, paste or pick files, image previews, attachments, copyable code, recording playback and editable lists.
+
+- `Attachment` from `@brand/react/Attachment`: Displays an attached file as a download target with an optional separate Remove action. Showroom: `#/files-kit?section=api-attachment-attachment`.
+- `Waveform` from `@brand/react/AudioPlayer`: Draws media peaks with the current position and optional pointer and keyboard seeking. Showroom: `#/files-kit?section=api-audioplayer-waveform`.
+- `AudioPlayer` from `@brand/react/AudioPlayer`: A changed source is a new media session, clearing stale duration and errors. Showroom: `#/files-kit?section=api-audioplayer-audioplayer`.
+- `CodeBlock` from `@brand/react/CodeBlock`: Displays exact source text in a scrollable code region with an optional copy action. Showroom: `#/files-kit?section=api-codeblock-codeblock`.
+- `CodeText` from `@brand/react/CodeBlock`: Draws a sentence whose backticked parts are commands, keys or ids in the mono register (.fx-code), inline in the prose around it. Showroom: `#/files-kit?section=api-codeblock-codetext`.
+- `FileDrop` from `@brand/react/FileDrop`: Accepts files by picker, drop or paste, validates locally and delegates uploading to the caller. Showroom: `#/files-kit?section=api-filedrop-filedrop`.
+- `FileList` from `@brand/react/FileDrop`: Displays attachment metadata, upload progress and optional retry or remove actions. Showroom: `#/files-kit?section=api-filedrop-filelist`.
+- `ImageUpload` from `@brand/react/FileDrop`: Combines a single-image picker and preview with controlled or uncontrolled file state. Showroom: `#/files-kit?section=api-filedrop-imageupload`.
+- `ListEditor` from `@brand/react/ListEditor`: Edits a string list one row at a time with live validation and native form submission. Showroom: `#/files-kit?section=api-listeditor-listeditor`.
+
+## Dates and times (`/dates-kit`)
+
+Calendar days, date and time fields, inclusive ranges and URL-held reporting periods, with a meeting form.
+
+- `Calendar` from `@brand/react/Calendar`: Selects an ISO calendar day or inclusive range using a keyboard-accessible month grid. Showroom: `#/dates-kit?section=api-calendar-calendar`.
+- `DateInput` from `@brand/react/DateField`: Accepts a calendar date and posts an ISO day, with native controls on coarse pointers. Showroom: `#/dates-kit?section=api-datefield-dateinput`.
+- `DatePicker` from `@brand/react/DateField`: Adds a keyboard-accessible calendar popover to the typed date field. Showroom: `#/dates-kit?section=api-datefield-datepicker`.
+- `TimeInput` from `@brand/react/DateField`: Accepts a 24-hour HH:MM value with configurable minute stepping. Showroom: `#/dates-kit?section=api-datefield-timeinput`.
+- `DateRangePicker` from `@brand/react/DateField`: Combines presets, typed endpoints and a calendar to select an inclusive date range. Showroom: `#/dates-kit?section=api-datefield-daterangepicker`.
+- `DateTimeField` from `@brand/react/DateField`: Combines date and time fields into one submitted business wall-time value. Showroom: `#/dates-kit?section=api-datefield-datetimefield`.
+- `PeriodPicker` from `@brand/react/DateField`: URL-first preset links. Pass onNavigate to use a router; otherwise replaceState updates the URL and onValueChange is the data owner's refresh hook. Memory restores only when the URL has no period, so a shared URL always wins. Showroom: `#/dates-kit?section=api-datefield-periodpicker`.
+- `LocaleProvider` from `@brand/react/locale`: Sets the locale, time zone, direction and words for every den component inside it. Nested providers inherit what they do not name. Showroom: `#/dates-kit?section=api-locale-localeprovider`.
+
+## More controls (`/controls-kit`)
+
+Attached actions, edits in place, one-time codes and remembered views, with an opportunity in progress.
+
+- `ButtonGroup` from `@brand/react/ButtonGroup`: Attaches related buttons with shared edges and keeps them together when a row wraps. Showroom: `#/controls-kit?section=api-buttongroup-buttongroup`.
+- `SplitButton` from `@brand/react/ButtonGroup`: Pairs a main action with an alternatives menu; native props, `leading` (a glyph before the label) and ref target the main button. Showroom: `#/controls-kit?section=api-buttongroup-splitbutton`.
+- `InlineEdit` from `@brand/react/InlineEdit`: Edits a saved value in place with explicit save, draft-preserving refusals and Escape to cancel. Showroom: `#/controls-kit?section=api-inlineedit-inlineedit`.
+- `Keypad` from `@brand/react/Keypad`: A twelve-key phone keypad of the suite's buttons: tones on a call, a dial-in code, a number typed by touch. Showroom: `#/controls-kit?section=api-keypad-keypad`.
+- `PinInput` from `@brand/react/PinInput`: Collects a code in labelled digit boxes with paste, SMS autofill and a single submitted value. Showroom: `#/controls-kit?section=api-pininput-pininput`.
+- `ViewSwitcher` from `@brand/react/ViewSwitcher`: Switches between views as links or radio choices, with responsive labels and optional persistence. Showroom: `#/controls-kit?section=api-viewswitcher-viewswitcher`.
+
+## Conversation (`/conversation-kit`)
+
+Conversation threads, grouped messages, agent replies and a composer with mentions, attachments and saved drafts.
+
+- `Composer` from `@brand/react/Composer`: Composes replies or private notes with mentions, validated files, separate session drafts and native chord submission. Showroom: `#/conversation-kit?section=api-composer-composer`.
+- `ThreadViewport` from `@brand/react/Composer`: Owns thread scrolling and announces completed messages once while keeping streaming history quiet. Showroom: `#/conversation-kit?section=api-composer-threadviewport`.
+- `Thread` from `@brand/react/Conversation`: Groups conversation history by day and author while preserving scroll position and announcing completed replies. Showroom: `#/conversation-kit?section=api-conversation-thread`.
+- `MessageGroup` from `@brand/react/Conversation`: Groups direct Message children under one author, repeating only changed minutes and final delivery metadata. Showroom: `#/conversation-kit?section=api-conversation-messagegroup`.
+- `Message` from `@brand/react/Conversation`: Displays a message with compact identity, own-message delivery, private notes, attachments and agent provenance. Showroom: `#/conversation-kit?section=api-conversation-message`.
+- `ThreadDivider` from `@brand/react/Conversation`: Separates calendar days or the first unread message with a labelled hairline. Showroom: `#/conversation-kit?section=api-conversation-threaddivider`.
+- `ThreadEvent` from `@brand/react/Conversation`: Displays a centred system event with an optional compact timestamp. Showroom: `#/conversation-kit?section=api-conversation-threadevent`.
+- `TypingIndicator` from `@brand/react/Conversation`: Announces who is typing and displays quiet dots that stop under reduced motion. Showroom: `#/conversation-kit?section=api-conversation-typingindicator`.
+- `SubmitChordHint` from `@brand/react/submit-chord`: The chord, rendered on the control that fires it ; which is the only place anybody looks for a shortcut. `aria-hidden`, always. It is a picture of the shortcut, not a second name for the button: a screen reader announcing "Send Command Return" is reading the label wrong. Put `aria-keyshortcuts="Meta+Enter Control+Enter"` on the button instead, which is the attribute that exists for this. Renders nothing until the platform is known, so the button must not depend on the badge for its size ; this sits BESIDE a label, never instead of one. Showroom: `#/conversation-kit?section=api-submit-chord-submitchordhint`.
+
+## Boards and calendars (`/views-kit`)
+
+Movable pipeline cards, stage totals and limits, and month, week, day and agenda calendars with event details.
+
+- `Board` from `@brand/react/Board`: A pipeline with draggable cards, keyboard moves and an accessible Move menu. Showroom: `#/views-kit?section=api-board-board`.
+- `BoardColumn` from `@brand/react/Board`: A stage heading with totals, an advisory limit and a collapsible record list. Showroom: `#/views-kit?section=api-board-boardcolumn`.
+- `BoardCard` from `@brand/react/Board`: A record button or link with identity, amount and footer slots; move controls remain siblings. Showroom: `#/views-kit?section=api-board-boardcard`.
+- `CalendarEventBlock` from `@brand/react/CalendarViews`: One meeting block for compact previews, with local or controlled selection. Showroom: `#/views-kit?section=api-calendarviews-calendareventblock`.
+- `WeekView` from `@brand/react/CalendarViews`: A week of local-time lanes with side-by-side overlaps and an all-day row. Showroom: `#/views-kit?section=api-calendarviews-weekview`.
+- `DayView` from `@brand/react/CalendarViews`: A single local day with hourly lanes and an all-day row. Showroom: `#/views-kit?section=api-calendarviews-dayview`.
+- `MonthView` from `@brand/react/CalendarViews`: A month grid that fills its frame, with compact event chips and an overflow details list. Under a 640px frame it is the month's agenda instead. Showroom: `#/views-kit?section=api-calendarviews-monthview`.
+- `AgendaView` from `@brand/react/CalendarViews`: The agenda range includes both ends. Empty dates are omitted. Showroom: `#/views-kit?section=api-calendarviews-agendaview`.
+
+## Actions and overlays (`/actions-kit`)
+
+Buttons in every variant, size and state, icon buttons, the button look on a link, dialogs, drawers, confirmations, popovers and tooltips, with a document ready to send.
+
+- `BugReportButton` from `@brand/react/BugReportDialog`: Opens the product bug-report dialog from a full or collapsed rail row. Showroom: `#/actions-kit?section=api-bugreportdialog-bugreportbutton`.
+- `BugReportDialog` from `@brand/react/BugReportDialog`: Collects a bug report or feature request and sends it through the current product relay. Showroom: `#/actions-kit?section=api-bugreportdialog-bugreportdialog`.
+- `Dialog` from `@brand/react/Dialog`: Provides controlled or uncontrolled open state for the shared dialog parts. Showroom: `#/actions-kit?section=api-dialog-dialog`.
+- `DialogTrigger` from `@brand/react/Dialog`: Opens the enclosing Dialog from a button or slotted child. Showroom: `#/actions-kit?section=api-dialog-dialogtrigger`.
+- `DialogClose` from `@brand/react/Dialog`: Closes the enclosing Dialog from a button or slotted child. Showroom: `#/actions-kit?section=api-dialog-dialogclose`.
+- `DialogContent` from `@brand/react/Dialog`: Renders a native modal dialog or drawer with focus and dismissal handling. Showroom: `#/actions-kit?section=api-dialog-dialogcontent`.
+- `DialogTitle` from `@brand/react/Dialog`: Provides the heading used to label the enclosing dialog. Showroom: `#/actions-kit?section=api-dialog-dialogtitle`.
+- `DialogDescription` from `@brand/react/Dialog`: Associates explanatory text with the enclosing dialog. Showroom: `#/actions-kit?section=api-dialog-dialogdescription`.
+- `DialogFooter` from `@brand/react/Dialog`: Groups the dialog actions in the shared footer layout. Showroom: `#/actions-kit?section=api-dialog-dialogfooter`.
+- `DrawerHeader` from `@brand/react/Dialog`: A drawer's sticky head: its title, a line under it, whatever controls go on the right (prev/next), and the close button. Admin's record drawers, generalised. Showroom: `#/actions-kit?section=api-dialog-drawerheader`.
+- `Drawer` from `@brand/react/Dialog`: A full-height panel from the edge, over the table it was opened from. Showroom: `#/actions-kit?section=api-dialog-drawer`.
+- `ConfirmDialog` from `@brand/react/Dialog`: The step in front of something that cannot be undone. Cancel holds the focus when the action is destructive, so Enter on a dialog somebody has not read yet does nothing; a `primary` confirmation focuses its own button. The caller closes it (`open={false}`) from `onConfirm` ; or keeps it open with `busy` while the work runs. Showroom: `#/actions-kit?section=api-dialog-confirmdialog`.
+- `ConfirmProvider` from `@brand/react/Dialog`: Mount once, near the root, and `useConfirm()` anywhere below replaces `window.confirm` one for one. The native prompt is an operating-system modal: unstyleable, suppressible by the browser after a few in a row (so a delete can go through with no question asked), and inside one of these dialogs it is a second blocking layer whose dismissal leaves focus wherever the browser likes. Showroom: `#/actions-kit?section=api-dialog-confirmprovider`.
+- `PopoverTrigger` from `@brand/react/Popover`: Button or slotted child that toggles its enclosing popover. Showroom: `#/actions-kit?section=api-popover-popovertrigger`.
+- `PopoverContent` from `@brand/react/Popover`: Positioned non-modal panel with outside-press dismissal and focus handling. Showroom: `#/actions-kit?section=api-popover-popovercontent`.
+- `Tooltip` from `@brand/react/Popover`: Short hover and focus hint with delayed opening and rapid handoff between nearby controls. Showroom: `#/actions-kit?section=api-popover-tooltip`.
+- `Popover` from `@brand/react/Popover`: Shared state root for a trigger and its non-modal floating content. Showroom: `#/actions-kit?section=api-popover-popover`.
+- `Button` from `@brand/react/controls`: A shared native button with variant sizing, optional icon slots and a disabled loading state. Showroom: `#/actions-kit?section=api-controls-button`.
+- `IconButton` from `@brand/react/controls`: `aria-label` is required by the type: an icon is not a name. Showroom: `#/actions-kit?section=api-controls-iconbutton`.
+
+## Instruments (`/instruments-kit`)
+
+Overview tiles, stat tiles, the machine line, the now rule, wait gauges, page help and empty states, with a support inbox at a glance.
+
+- `Tiles` from `@brand/react/Figures`: An overview's summary: one `lead` figure and up to three tiles. Showroom: `#/instruments-kit?section=api-figures-tiles`.
+- `Fox` from `@brand/react/Fox`: A decorative, interactive fox whose gesture follows the screen moment and respects reduced motion. Showroom: `#/instruments-kit?section=api-fox-fox`.
+- `FoxRun` from `@brand/react/FoxRun`: Mount once per shell to open the hidden fox runner when its keyboard code is entered. Showroom: `#/instruments-kit?section=api-foxrun-foxrun`.
+- `Help` from `@brand/react/Help`: Page help with shortcut sections and the instance's documentation link or an honest missing-site message. Showroom: `#/instruments-kit?section=api-help-help`.
+- `MachineLine` from `@brand/react/MachineLine`: Machine attribution with optional source content and a semantic timestamp, in the shared mono register. Showroom: `#/instruments-kit?section=api-machineline-machineline`.
+- `MachineIcon` from `@brand/react/MachineLine`: A small robot: the default mark for "a machine wrote this". Showroom: `#/instruments-kit?section=api-machineline-machineicon`.
+- `NowRule` from `@brand/react/Now`: Across a list: the tag, an optional line of context, then the hairline to the end. Showroom: `#/instruments-kit?section=api-now-nowrule`.
+- `WaitGauge` from `@brand/react/Now`: A wait read against two thresholds (the reply line and the breach): a 28px gauge whose fill ends in the ink "now" tick, neutral, then amber past the line, then ruby past the breach, with its words beside it. Showroom: `#/instruments-kit?section=api-now-waitgauge`.
+- `EmptyState` from `@brand/react/feedback`: Explains an empty surface with its fox moment, optional guidance and next action. Showroom: `#/instruments-kit?section=api-feedback-emptystate`.
+- `StatTile` from `@brand/react/feedback`: Displays a named figure with optional status, supporting detail and a destination link. Showroom: `#/instruments-kit?section=api-feedback-stattile`.
+
+## Long lists (`/long-kit`)
+
+Ten thousand rows drawn a window at a time: an inbox, an hour-long transcript and a long thread that keep their keyboard, focus and spoken positions.
+
+- `VirtualTBody` from `@brand/react/VirtualTable`: A tbody that draws only the rows near the viewport once there are more than 200, keeping the table's row count spoken. Showroom: `#/long-kit?section=api-virtualtable-virtualtbody`.
+
+## Writing and versions (`/writing-kit`)
+
+A rich-text editor's toolbar, selection bubble and slash or mention list over a stand-in engine, and word-level comparisons of two versions, inline and side by side.
+
+- `EditorFrame` from `@brand/react/Editor`: The field around a rich-text editor: its toolbar, the product's editable text (class EDITOR_CONTENT_CLASS) and an optional footer. Alt+F10 moves from the text to the toolbar. Showroom: `#/writing-kit?section=api-editor-editorframe`.
+- `EditorToolbar` from `@brand/react/Editor`: The formatting toolbar: one tab stop, arrows between tools, pressed states read from the engine, Escape back to the text. Re-render it on every selection change. Showroom: `#/writing-kit?section=api-editor-editortoolbar`.
+- `EditorBubble` from `@brand/react/Editor`: The marks beside a selection, for pointer users: it never takes focus, keeps the selection when pressed, and is a toolbar Alt+F10 reaches when no fixed toolbar is drawn. Showroom: `#/writing-kit?section=api-editor-editorbubble`.
+- `EditorSuggestions` from `@brand/react/Editor`: A slash-command or mention list at the caret, on the suite's ChoosingList. The editor keeps focus and drives it with suggestionKey from its own keydown. Showroom: `#/writing-kit?section=api-editor-editorsuggestions`.
+- `VersionDiff` from `@brand/react/VersionDiff`: Shows what changed between two versions, inline or side by side, with unchanged stretches folded. Server-renderable. Showroom: `#/writing-kit?section=api-versiondiff-versiondiff`.
+
+## Groups of things (`/things-kit`)
+
+A rail group of an organisation's companies, people or spaces: faces, capped to pinned and recent rows with the current one always shown, and the collection page its All row opens.
+
+- `Face` from `@brand/react/Marks`: A party's face (den canon v9, 4.2, "A group of things"): a company's logo on a white plate where it has one, else its initials white on its stored hue's mark, square; a person round, as `Avatar` draws them. One face for the rail row and the collection table, so a company looks the same on both and in every product. Colour repeats identity; the letters or the logo carry it. Showroom: `#/things-kit?section=api-marks-face`.
+
+## Background work (`/work-kit`)
+
+Imports, syncs and renders in one quiet place in the top bar, each piece in its panel with its progress, and each end in the bell.
+
+- `BackgroundStatus` from `@brand/react/BackgroundWork`: The top bar's one place for background work (G2): an import, a sync, a render, an agent's session. Quiet by design: it draws nothing while nothing runs, then one line in the sync state's register (a spinner and what is running, with its progress), and a failure until it is cleared. Pressing it opens the panel of every piece with its state, progress and next step. Put it in `TopBar`'s `sync` slot; the bell hears each end through `workNotifications`. Showroom: `#/work-kit?section=api-backgroundwork-backgroundstatus`.
+
+## Page furniture (`/pages-kit`)
+
+Record facts, readable prose, rail search, PDF pages and MCP connections, with a Library document.
+
+- `FactsStrip` from `@brand/react/FactsStrip`: A full-width, wrapping facts band that borrows its host’s ground and keeps row starts free of dividers. Showroom: `#/pages-kit?section=api-factsstrip-factsstrip`.
+- `PdfPages` from `@brand/react/PdfPages`: A fit-width PDF viewer with lazy painting, zoom, paging and optional thumbnails, measured before paint. Showroom: `#/pages-kit?section=api-pdfpages-pdfpages`.
+- `PdfCrop` from `@brand/react/PdfPages`: One region of one page as a picture: the signature block beside a record, the page's edge implied by the crop's own. Until it paints, and if a paint fails, the region is blank paper in its own shape: a picture has no retry, and the whole document is a viewer's job. Showroom: `#/pages-kit?section=api-pdfpages-pdfcrop`.
+- `PdfThumbnails` from `@brand/react/PdfPages`: A document's page strip on its own, beside a canvas the product draws (Corsac's builder): the current page marked, a line of the product's words under each, and the arrows of PdfPages' own strip. Showroom: `#/pages-kit?section=api-pdfpages-pdfthumbnails`.
+- `PhoneSign` from `@brand/react/PhoneSign`: Draw, then hand the image back. That is the entire capability. This screen never learns what is being signed, and the mark it uploads is a PROPOSAL ; the signer at the desktop looks at it and decides. Saying so here matters: someone drawing on a phone should not believe they have just signed something. Showroom: `#/pages-kit?section=api-phonesign-phonesign`.
+- `RailSearch` from `@brand/react/RailSearch`: A rail search field with platform key hints and a collapsed icon button; native input props pass through. Showroom: `#/pages-kit?section=api-railsearch-railsearch`.
+- `Prose` from `@brand/react/Reading`: Styles semantic HTML and markdown output for reading, preserving nested kit components. Showroom: `#/pages-kit?section=api-reading-prose`.
+- `ReadingColumn` from `@brand/react/Reading`: Constrains reading to 68ch with an optional responsive contents and aside column. Showroom: `#/pages-kit?section=api-reading-readingcolumn`.
+- `ScreenField` from `@brand/react/ScreenField`: A labelled sign-in field that says what is wrong under itself. Showroom: `#/pages-kit?section=api-screenfield-screenfield`.
+- `ScreenCheck` from `@brand/react/ScreenField`: A box the card's form needs ticked ("I agree to the terms"), refusing the way a `ScreenField` does: the browser's `required` still holds the form before hydration, and once hydrated its bubble becomes `missing`, a sentence under the box in the field-error pattern, which ticking the box clears. `error` draws that sentence from the server, for a form that came back refused. Showroom: `#/pages-kit?section=api-screenfield-screencheck`.
+- `ScreenSubmit` from `@brand/react/ScreenField`: The card's submit button for a form that posts natively (`<form method="post">`): once the browser lets the form go, the button says so (`pendingLabel`) and a second press does nothing until the page answers. A form bound to a server action has `ActionForm`'s `SubmitButton` instead. Showroom: `#/pages-kit?section=api-screenfield-screensubmit`.
+- `SignInScreen` from `@brand/react/SignInScreen`: Renders the shared sign-in card with optional SSO links and a password form. Showroom: `#/pages-kit?section=api-signinscreen-signinscreen`.
+
+## Now and time axis (`/now`)
+
+The now rule, an example instrument built on the time axis (Fennec's close-date runway) and the wait gauges.
+
+- `NowTag` from `@brand/react/Now`: "Now" and the time axis (den canon v9, 7.7): the primitives every product instrument is built on (Fennec's close-date runway, Corsac's audit column, Culpeo's reply clock and wait gauges, Arctic's commitments runway, Cape's call lanes). Ink, and only ink, means now: a 1px hairline with an ink tag at its head, across a list as a rule (`NowRule`), down a plot as a line (`NowLine`), or as the tick at a gauge's fill (`WaitGauge`). It never moves. On a `TimeAxis` the past is the panel, "soon" a topaz band along the axis, a plain marker the accent's square (its area may carry a value), an open square "before" a date. Nothing here reads the clock: a product passes `now`, so a server render and its hydration agree, and a test can pin it. The geometry is `time-axis.ts`. Measurement runs only for the optional settled layout. Showroom: `#/now?section=api-now-nowtag`.
+- `NowLine` from `@brand/react/Now`: Down a plot: the hairline at `left` (a CSS length), its tag at the head. Showroom: `#/now?section=api-now-nowline`.
+
+## Person colours (`/people`)
+
+Six people on one surface resolving five hues by prominence, and the five hues themselves.
+
+- `AvatarStack` from `@brand/react/Avatar`: Who is on something, in the space of one name: overlapping faces, each named on hover, then `+N` for the rest. The whole list is also the stack's accessible name, so nothing is only visible to a pointer. Showroom: `#/people?section=api-avatar-avatarstack`.
+- `PersonHueSurface` from `@brand/react/PersonHueSurface`: One surface for person colours (den canon v9, 7.9): on it no two people share a hue. Every `Avatar` or `Person` drawn inside it with a `person` id joins it, wherever on the page it is drawn and whichever component drew it, server or client. In the order they are drawn, each keeps their stored hue unless someone earlier holds it or its near twin, then takes the first free one; the same person drawn twice wears one hue. It resolves before paint and again whenever the faces inside it change (a list filtered, a page of rows loaded). A product wraps the page's main area in one, so a page is a surface. It draws no box of its own (`display: contents`). Without it each face wears its own stored hue, exactly as before. Showroom: `#/people?section=api-personhuesurface-personhuesurface`.
+
+## The rest of the kit (`/kit`)
+
+Buttons, fields, segments, filters, cards, menus, popovers, tooltips, the confirm dialog, toasts and the empty state, each in every state.
+
+- `FilterMenu` from `@brand/react/Filter`: The suite's filter bar: one Filter button in place of a row of dropdowns. A row of five pills each hiding a list of words asked for five presses to learn what a list could be narrowed by. The button opens one panel with every facet laid out as chips ; every option in sight, the chosen one filled ; and a press toggles it without closing, so narrowing by owner and then stage is two presses, not four. What narrows the list stays in view outside the panel as tokens (`Owner Dana Reyes ×`), so a short list still explains itself, and the × clears one facet without opening anything. A facet past twelve options (spaces, people) is a wall as chips, so it draws as a list of compact rows instead (`layout` forces either). The panel has one search, fuzzy like the palette's, with a toggle per area it reaches. Same two idioms as `FilterPicker`: `fields`/`submitOnChange` for a GET form (a hidden input per facet, `""` when cleared, so `name=` still submits), or `value` + `onValueChange` for a client list. In a form it follows the page's `defaultValue` as it changes rather than asking to be re-keyed, so the panel stays open while the list re-renders under it. Showroom: `#/kit?section=api-filter-filtermenu`.
+- `Input` from `@brand/react/controls`: A native input wearing the suite's shared field class; `className` lands on the input. Deprecated: Use `Input` from inputs.tsx, which reads its Field's label, hint and error and puts `className` on its frame (`inputClassName` reaches the input). Showroom: `#/kit?section=api-controls-input`.
+- `Textarea` from `@brand/react/controls`: Three rows unless told otherwise: the UA default of two reads as a single-line field. Deprecated: Use `Textarea` from inputs.tsx, which reads its Field's label, hint and error and puts `className` on its frame (`textareaClassName` reaches the textarea). Showroom: `#/kit?section=api-controls-textarea`.
+- `Select` from `@brand/react/controls`: A native select underneath, so it posts with a plain form and renders with no script; hydrated on a pointer device it opens a fuzzy-searchable list (`SearchSelect.tsx`). `search={false}` keeps the list without the box. Showroom: `#/kit?section=api-controls-select`.
+- `Field` from `@brand/react/controls`: A single element child is cloned with the id and `aria-describedby` points at hint and error, so they are read as description, not folded into the name. Any other child falls back to a wrapping `<label>`: weaker, never unlabelled. Deprecated: Use `Field` from Form.tsx, whose context every library control reads (Input, Combobox, TagInput, Mentions, the choices and dates). Showroom: `#/kit?section=api-controls-field`.
+- `CardHeader` from `@brand/react/controls`: Groups a card title, metadata and actions, with an optional dividing rule. Showroom: `#/kit?section=api-controls-cardheader`.
+- `CardBody` from `@brand/react/controls`: Adds card body spacing and an optional constrained reading column. Showroom: `#/kit?section=api-controls-cardbody`.
+- `CardFooter` from `@brand/react/controls`: Places supporting content and trailing actions at the foot of a card. Showroom: `#/kit?section=api-controls-cardfooter`.
+- `CardSep` from `@brand/react/controls`: Draws a separator between sections of a card. Showroom: `#/kit?section=api-controls-cardsep`.
+- `SubHead` from `@brand/react/controls`: Labels a subsection within a card using the shared heading treatment. Showroom: `#/kit?section=api-controls-subhead`.
+- `CopyButton` from `@brand/react/copy`: Copies a string to the clipboard and announces the result in its label. Showroom: `#/kit?section=api-copy-copybutton`.
+- `CopyField` from `@brand/react/copy`: Selects itself on focus, so copying by hand works where the button cannot. Showroom: `#/kit?section=api-copy-copyfield`.
+- `SecretReveal` from `@brand/react/copy`: A secret the server will never hand over again (an API key at creation). Showroom: `#/kit?section=api-copy-secretreveal`.
+
+## Not yet documented in the showroom
+
+Exported components without a showroom example yet.
+
+- `SessionWatch` from `@brand/react/SessionWatch`: Sign-out reaches a tab that was in the background (suite sign-out, 26 Nov 2026): when the tab becomes visible or the window takes focus, ask the product's `/api/auth/session` (`sessionStateResponse`); a 401 sends the tab to the signed-out page it names. No timer: one request per return to the tab, at most one every few seconds, and any other answer (a network error, a 5xx, a product without the route) leaves the page alone.

@@ -1,0 +1,12 @@
+-- 0022_api_key_revoked_at: revoking a key used to DELETE its row. The key
+-- stopped working, but every trace of it went too: the label an admin chose,
+-- who minted it, when it was last used — exactly what someone investigating a
+-- leaked key needs after the fact.
+--
+--   revoked_at  timestamptz NULL  — NULL is a live key (every existing row); a
+--                                   value is the instant it was revoked.
+--
+-- `verifyBearer` refuses a revoked key with the same "unknown" wording a
+-- deleted key got, and Settings → API keys lists live keys only, so nothing a
+-- client or an admin sees changes. Keys already deleted stay deleted.
+ALTER TABLE api_keys ADD COLUMN revoked_at timestamptz;

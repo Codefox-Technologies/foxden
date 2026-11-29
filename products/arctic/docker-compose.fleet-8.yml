@@ -1,0 +1,119 @@
+# Eight-bot overlay: four more meetings at once, on a box sized for them.
+#
+# `docker-compose.yml` runs four bot-service instances, and one instance runs
+# one meeting (maxConcurrent is 1), so the base stack carries four concurrent
+# meetings. This file adds bot-service-5 to -8 and points the app at all
+# eight. It is the third size the stack comes in, beside the base file (four)
+# and docker-compose.single-bot.yml (one).
+#
+# The box it needs: 12 vCPU / 12 GB / 80 GB, the manifest's `fleet-8` tier
+# (tools/foxden/manifests/recall.yaml). By BOT_COST (lib/bot/capacity.ts),
+# eight bots with STT on the box need about 10.3 cores and 10.8 GB, and a box
+# that just passes that tier's floor fits nine. `foxden init` selects this
+# overlay by itself on a box that meets the tier; `foxden cloud --tier fleet-8`
+# rents one. By hand, put it in .env so every compose call and the updater
+# sidecar use it:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.fleet-8.yml
+#
+# STT stays at the base file's 2 threads x 2 parallel: at the 0.25-core
+# estimate, eight meetings average about 2 of its 4 cores
+#
+# YAML anchors do not cross files, so the replica template is restated here.
+# Keep it identical to the base file's: the same image line, the same keys
+# and values, the same per-replica volumes.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-bot-replica: &bot-replica
+  image: ${RECALL_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-recall-bot:${TAG:-latest}
+  pull_policy: always
+  restart: unless-stopped
+  logging: *default-logging
+  shm_size: "1gb"
+
+x-bot-replica-env: &bot-replica-env
+  BOT_SERVICE_SECRET: ${BOT_SERVICE_SECRET}
+  APP_URL: ${BOT_APP_URL:-http://app:3000}
+  BRAND_NAME: ${BRAND_NAME:-}
+  BRAND_HANDLE: ${BRAND_HANDLE:-}
+  BOT_NAME: ${BOT_NAME:-}
+  BOT_ACCOUNT_NAME: ${BOT_ACCOUNT_NAME:-}
+  BRAND_BYLINE: ${BRAND_BYLINE:-}
+  BOT_GOOGLE_PASSWORD: ${BOT_GOOGLE_PASSWORD:-}
+  BOT_ZOOM_EMAIL: ${BOT_ZOOM_EMAIL:-}
+  BOT_ZOOM_PASSWORD: ${BOT_ZOOM_PASSWORD:-}
+  BOT_BRAND_IMAGE: ${BOT_BRAND_IMAGE:-/app/assets/fox.png}
+  BOT_BRAND_TILE_DIR: ${BOT_BRAND_TILE_DIR:-/app/assets/tile}
+
+# Each replica publishes its API on loopback, continuing the base file's
+# 8787-8790, so deploy/monitor.sh (EXPECTED_BOT_INSTANCES=8) and the
+# health loop reach all eight. No noVNC port: Connect signs in on the first
+# instance only (lib/bot/fleet.ts primaryBotServiceUrl), and every replica
+# pulls the result from bot-profile-master.
+services:
+  bot-service-5:
+    <<: *bot-replica
+    environment: *bot-replica-env
+    volumes:
+      - bot-profile-5:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (see bot-service)
+      - ./bot-debug-5:/app/debug
+      - bot-recordings-5:/app/recordings # meeting MP4s when recording is on (Settings)
+      - ./data/bot-service:/app/state # last-auth marker for doctor (see bot-service)
+    ports:
+      - "127.0.0.1:8791:8787"
+
+  bot-service-6:
+    <<: *bot-replica
+    environment: *bot-replica-env
+    volumes:
+      - bot-profile-6:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (see bot-service)
+      - ./bot-debug-6:/app/debug
+      - bot-recordings-6:/app/recordings # meeting MP4s when recording is on (Settings)
+      - ./data/bot-service:/app/state # last-auth marker for doctor (see bot-service)
+    ports:
+      - "127.0.0.1:8792:8787"
+
+  bot-service-7:
+    <<: *bot-replica
+    environment: *bot-replica-env
+    volumes:
+      - bot-profile-7:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (see bot-service)
+      - ./bot-debug-7:/app/debug
+      - bot-recordings-7:/app/recordings # meeting MP4s when recording is on (Settings)
+      - ./data/bot-service:/app/state # last-auth marker for doctor (see bot-service)
+    ports:
+      - "127.0.0.1:8793:8787"
+
+  bot-service-8:
+    <<: *bot-replica
+    environment: *bot-replica-env
+    volumes:
+      - bot-profile-8:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (see bot-service)
+      - ./bot-debug-8:/app/debug
+      - bot-recordings-8:/app/recordings # meeting MP4s when recording is on (Settings)
+      - ./data/bot-service:/app/state # last-auth marker for doctor (see bot-service)
+    ports:
+      - "127.0.0.1:8794:8787"
+
+  app:
+    environment:
+      # Same interpolation as the base file, eight instances as the fallback.
+      # A box that sets BOT_SERVICE_URLS in .env still wins.
+      BOT_SERVICE_URLS: ${BOT_SERVICE_URLS:-http://bot-service:8787,http://bot-service-2:8787,http://bot-service-3:8787,http://bot-service-4:8787,http://bot-service-5:8787,http://bot-service-6:8787,http://bot-service-7:8787,http://bot-service-8:8787}
+
+volumes:
+  bot-profile-5:
+  bot-profile-6:
+  bot-profile-7:
+  bot-profile-8:
+  bot-recordings-5: # meeting MP4s (each replica serves its own via botOrigin)
+  bot-recordings-6:
+  bot-recordings-7:
+  bot-recordings-8:

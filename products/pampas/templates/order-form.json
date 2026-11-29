@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    { "id": "order", "title": "Your order" },
+    { "id": "delivery", "title": "Delivery details" }
+  ],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Your name", "pageId": "order", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Order email", "pageId": "order", "required": true, "autocomplete": "email" },
+    { "id": "product", "key": "product", "type": "select", "label": "Choose a product", "pageId": "order", "required": true, "options": [
+      { "id": "desk_lamp", "label": "Desk lamp: £79" },
+      { "id": "task_chair", "label": "Task chair: £249" },
+      { "id": "standing_desk", "label": "Standing desk: £499" }
+    ] },
+    { "id": "quantity", "key": "quantity", "type": "number", "label": "Quantity", "pageId": "order", "required": true, "validation": { "min": 1, "max": 20 } },
+    { "id": "delivery_speed", "key": "delivery_speed", "type": "select", "label": "Delivery", "pageId": "delivery", "required": true, "options": [
+      { "id": "standard", "label": "Standard: 3–5 working days" },
+      { "id": "scheduled", "label": "Choose a weekday" }
+    ] },
+    { "id": "delivery_day", "key": "delivery_day", "type": "select", "label": "Which weekday suits you?", "pageId": "delivery", "hiddenByDefault": true, "options": [
+      { "id": "monday", "label": "Monday" },
+      { "id": "tuesday", "label": "Tuesday" },
+      { "id": "wednesday", "label": "Wednesday" },
+      { "id": "thursday", "label": "Thursday" },
+      { "id": "friday", "label": "Friday" }
+    ] },
+    { "id": "delivery_address", "key": "delivery_address", "type": "address", "label": "Delivery address", "pageId": "delivery", "required": true },
+    { "id": "notes", "key": "notes", "type": "long_text", "label": "Delivery notes", "hint": "Access instructions or a safe place. Do not include payment details.", "pageId": "delivery", "validation": { "maxLength": 1000 } }
+  ],
+  "logic": [
+    { "id": "scheduled-day", "when": { "all": [{ "source": "field:delivery_speed", "operator": "is", "value": "scheduled" }] }, "then": [{ "action": "show", "fieldId": "delivery_day" }, { "action": "require", "fieldId": "delivery_day" }] },
+    { "id": "desk-lamp-price", "when": { "all": [{ "source": "field:product", "operator": "is", "value": "desk_lamp" }] }, "then": [{ "action": "calculate", "variable": "unit_price", "op": "set", "operand": { "literal": 79 } }] },
+    { "id": "task-chair-price", "when": { "all": [{ "source": "field:product", "operator": "is", "value": "task_chair" }] }, "then": [{ "action": "calculate", "variable": "unit_price", "op": "set", "operand": { "literal": 249 } }] },
+    { "id": "standing-desk-price", "when": { "all": [{ "source": "field:product", "operator": "is", "value": "standing_desk" }] }, "then": [{ "action": "calculate", "variable": "unit_price", "op": "set", "operand": { "literal": 499 } }] },
+    { "id": "order-total", "when": { "all": [{ "source": "field:quantity", "operator": "is_not_empty" }] }, "then": [
+      { "action": "calculate", "variable": "total", "op": "set", "operand": { "field": "quantity" } },
+      { "action": "calculate", "variable": "total", "op": "multiply", "operand": { "variable": "unit_price" } }
+    ] }
+  ],
+  "variables": [
+    { "name": "unit_price", "type": "number", "initial": 0 },
+    { "name": "total", "type": "number", "initial": 0 }
+  ],
+  "hiddenFields": ["campaign"],
+  "screens": {
+    "welcome": { "title": "Place an order", "message": "Choose an item and quantity, then tell us where it should go. Payment is arranged after confirmation." },
+    "thankYou": { "title": "Order request received.", "message": "Your request for @{field.quantity|0} × @{field.product|item} totals £@{var.total|0} before delivery." }
+  },
+  "layout": "classic",
+  "theme": { "presetId": "den", "density": "regular" },
+  "settings": { "privacy": {}, "captureUtm": true, "locale": "en" }
+}

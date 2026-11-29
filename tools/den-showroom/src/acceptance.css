@@ -1,0 +1,82 @@
+/* Acceptance composition placement only. Every visible treatment belongs to the kit. */
+.acceptance-fennec-overview,
+.acceptance-pampas-forms,
+.acceptance-pampas-results,
+.acceptance-corsac-documents,
+.acceptance-corsac-builder,
+.acceptance-library-documents,
+.acceptance-cape-calls,
+.acceptance-culpeo-people,
+.acceptance-arctic-meeting-summary,
+.acceptance-arctic-meeting-transcript {
+  display: grid;
+  gap: 20px;
+  padding: 20px 32px;
+  min-width: 0;
+  align-content: start;
+}
+.acceptance-arctic-meeting-summary { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+.acceptance-arctic-meeting-summary > * { grid-column: 1 / -1; }
+.acceptance-arctic-meeting-summary > [data-acceptance-half] { grid-column: auto; }
+.acceptance-culpeo-people { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.acceptance-culpeo-people > * { grid-column: 1 / -1; }
+.acceptance-culpeo-people > [data-acceptance-team] {
+  grid-column: auto;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+}
+@media (max-width: 1100px) {
+  .acceptance-culpeo-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  .acceptance-fennec-overview,
+  .acceptance-pampas-forms,
+  .acceptance-pampas-results,
+  .acceptance-corsac-documents,
+  .acceptance-corsac-builder,
+  .acceptance-library-documents,
+  .acceptance-cape-calls,
+  .acceptance-culpeo-people,
+  .acceptance-arctic-meeting-summary,
+  .acceptance-arctic-meeting-transcript { padding: 16px; }
+  .acceptance-arctic-meeting-summary,
+  .acceptance-culpeo-people { grid-template-columns: minmax(0, 1fr); }
+  .acceptance-culpeo-people > [data-acceptance-team] { grid-row: auto; grid-template-rows: none; }
+}
+
+/* The builder's page strip sits beside Corsac's own paper, as the lab's .canvas places .thumbs. */
+.acceptance-builder-canvas { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+/* The lab's signer tiles stand 8px apart in the Signers column. */
+.acceptance-signer-tiles { display: grid; gap: 8px; min-width: 0; }
+
+/* Part two: page placement only. Parts retain their own size and treatment. */
+.acceptance-culpeo-conversation,
+.acceptance-fennec-opportunities,
+.acceptance-arctic-calendar,
+.acceptance-library-document,
+.acceptance-cape-call,
+.acceptance-corsac-document-pending {
+  display: grid;
+  gap: 20px;
+  padding: 20px 32px;
+  min-width: 0;
+  align-content: start;
+}
+/* DetailLayout's main column is one block: a column of parts stacks with the page's own gap. */
+.acceptance-stack { display: grid; gap: 20px; min-width: 0; align-content: start; }
+.acceptance-opportunity-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr)); gap: 12px; }
+.acceptance-signature-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 639px) {
+  .acceptance-culpeo-conversation,
+  .acceptance-fennec-opportunities,
+  .acceptance-arctic-calendar,
+  .acceptance-library-document,
+  .acceptance-cape-call,
+  .acceptance-corsac-document-pending { padding: 16px; }
+  .acceptance-signature-pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The meeting head's tabs sit on the content's inset, not at the pane's edge. */
+.acceptance-tabs-row { padding: 4px 32px 0; min-width: 0; }
+@media (max-width: 899px) { .acceptance-tabs-row { padding-inline: 16px; } }

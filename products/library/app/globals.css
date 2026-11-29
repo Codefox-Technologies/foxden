@@ -1,0 +1,132 @@
+/* The suite chassis (packages/brand, through the committed symlink). Every page wears den canon v9: the v9 files
+   below read only under <html data-den="v9">, which the root layout sets on every page, a visitor's under /r/
+   included (a room takes only its accent and logo from its own look). */
+@import "../packages/brand/dist/core.css";
+@import "../packages/brand/dist/product-library.css";
+@import "../packages/brand/css/den.css";
+@import "../packages/brand/css/ui.css";
+@import "../packages/brand/css/shell.css";
+@import "../packages/brand/css/palette.css";
+@import "../packages/brand/css/bug-report.css";
+@import "../packages/brand/css/updates.css";
+@import "../packages/brand/dist/v9/core.css";
+@import "../packages/brand/dist/v9/product-library.css";
+@import "../packages/brand/css/den-v9.css";
+/* The den library's kit, after the v9 chassis it wears; it holds the v9
+   instruments den-v9-components.css used to. It reads the chassis' roles only. */
+@import "../packages/brand/css/kit.css";
+@import "./styles/space.css";
+@import "./styles/page.css";
+@import "./styles/folders.css";
+@import "./styles/artifacts.css";
+@import "./styles/graph.css";
+@import "../components/graph/graph-labels.css";
+@import "../components/graph/graph-stage.css";
+@import "./styles/shares.css";
+@import "./styles/reading.css";
+@import "./styles/phone.css";
+@import "./styles/render.css";
+@import "./styles/comments.css";
+@import "./styles/settings.css";
+@import "./styles/preview.css";
+@import "./styles/den-v9.css";
+@import "./styles/space-types.css";
+
+/* core.css names the families; the faces themselves are the ones app/layout.tsx loads. */
+:root { --brand-font-display: var(--font-sora); --brand-font-body: var(--font-source-sans); --brand-font-mono: var(--font-fragment-mono); }
+/* The chassis' mono for a value (ui.css .fx-copy-value: an MCP key, a URL) reads --fx-font-mono first. */
+:root { --fx-font-mono: var(--font-fragment-mono), ui-monospace, monospace; }
+
+/* The dotted paper (den.css --fx-texture) under every page: the shell paints it for a member's pages, and this is
+   the ground of the ones outside it (sign-in, setup, an error). */
+body { margin: 0; background: var(--fx-texture, none), var(--fx-ground); color: var(--fx-ink); font-family: var(--brand-font-body), sans-serif; }
+button, input, select, textarea { font: inherit; }
+
+/* ---------- the reading column ---------- */
+.lib-page { box-sizing: border-box; width: 100%; max-width: 960px; padding: var(--fx-page-py) var(--fx-page-px); }
+.lib-section { margin-top: var(--fx-space-8); }
+.lib-section > h2 { margin: 0 0 var(--fx-space-3); font-size: var(--fx-text-ui); font-weight: var(--fx-weight-label); color: var(--fx-muted); letter-spacing: var(--fx-track-caps); text-transform: uppercase; }
+.lib-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fx-line-soft); }
+.lib-list > li { display: flex; align-items: center; gap: var(--fx-space-3); min-height: var(--fx-row-h); padding: var(--fx-space-2) 0; border-bottom: 1px solid var(--fx-line-soft); }
+.lib-list a { color: var(--fx-ink); text-decoration: none; font-weight: var(--fx-weight-label); }
+.lib-list a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-list .lib-meta { margin-left: auto; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-sublist { list-style: none; margin: 0; padding-left: var(--fx-space-5); }
+.lib-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.lib-stack { display: grid; gap: var(--fx-space-3); max-width: 480px; }
+.lib-crumbs { display: flex; flex-wrap: wrap; gap: var(--fx-space-1); margin: 0 0 var(--fx-space-2); padding: 0; list-style: none; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.lib-crumbs li + li::before { content: "/"; margin-right: var(--fx-space-1); color: var(--fx-muted-soft); }
+.lib-crumbs a { color: var(--fx-muted); }
+.lib-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); margin-bottom: var(--fx-space-5); padding: var(--fx-space-3) var(--fx-space-4); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+/* The byline under the name, starting where the name starts. */
+.lib-lockup { display: inline-grid; gap: 2px; }
+.lib-byline { display: block; width: 66px; height: auto; margin-left: calc(22px + var(--fx-space-2)); }
+/* The shipped lockup on paper (packages/brand/react/Lockup.tsx): 26px, as on the rail, the byline 13px beneath from its left edge. */
+.lib-lockup-shipped { justify-items: start; gap: 6px; }
+.lib-lockup-shipped .lib-byline { width: auto; height: 13px; margin-left: 0; }
+
+/* ---------- the read-only page body, until the editor mounts in its slot ---------- */
+.lib-doc { line-height: var(--fx-leading-body); max-width: 72ch; }
+.lib-doc:empty::before { content: attr(data-empty); color: var(--fx-muted); }
+.lib-doc pre { overflow-x: auto; padding: var(--fx-space-3); border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+.lib-doc blockquote { margin-left: 0; padding-left: var(--fx-space-4); border-left: 3px solid var(--fx-line-strong); color: var(--fx-muted); }
+
+/* ---------- search, backlinks and unresolved links ---------- */
+.lib-search-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.lib-search-form .fx-input { flex: 1 1 280px; }
+.lib-results, .lib-backlinks { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--fx-line-soft); }
+.lib-results > li, .lib-backlinks > li { padding: var(--fx-space-3) 0; border-bottom: 1px solid var(--fx-line-soft); }
+.lib-results a, .lib-backlinks a { color: var(--fx-ink); font-weight: var(--fx-weight-label); text-decoration: none; }
+.lib-results a:hover, .lib-backlinks a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-results .lib-meta, .lib-backlinks .lib-meta { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-snippet, .lib-context { margin: var(--fx-space-1) 0 0; color: var(--fx-muted); font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); }
+.lib-snippet mark { background: transparent; color: var(--fx-accent-ink); font-weight: 700; }
+.lib-meaning-chip { margin-inline-start: var(--fx-space-2); vertical-align: middle; }
+.lib-note { margin: 0 0 var(--fx-space-3); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-unresolved { color: var(--fx-ink); font-weight: var(--fx-weight-label); }
+
+/* ---------- the page tree in the rail ---------- */
+.lib-tree-head { display: flex; align-items: center; justify-content: space-between; padding: var(--fx-space-3) 12px var(--fx-space-1); }
+.lib-tree-label { font-size: var(--fx-text-xs); font-weight: var(--fx-weight-label); letter-spacing: var(--fx-track-caps); text-transform: uppercase; color: var(--fx-muted); }
+/* Each section's heading stays in sight as the spaces scroll, just under the rail's pinned fixed rows (how far down
+   they reach, `--lib-rail-pin`, is LibraryShell's StuckEdges'), and the last waits at the rail's foot while its
+   section is below, so an open space's tree never hides it (LibraryShell's SectionHead). */
+.fx-rail-nav .lib-tree-head { position: sticky; top: var(--lib-rail-pin, 0px); z-index: 1; background: var(--fx-surface); }
+/* Its bottom offset takes back the list's own padding (space.css), so nothing shows under it. */
+.fx-rail-nav .lib-tree-head-last { bottom: calc(-1 * var(--fx-space-3)); border-top: 1px solid var(--fx-line-soft); }
+/* Pinned, a heading's edge is soft: the rows meeting it fade into its ground rather than show sliced. */
+.fx-rail-nav .lib-tree-head[data-stuck]::after { content: ""; position: absolute; left: 0; right: 0; height: var(--fx-space-3); pointer-events: none; }
+.fx-rail-nav .lib-tree-head[data-stuck="top"]::after { top: 100%; background: linear-gradient(var(--fx-surface), color-mix(in srgb, var(--fx-surface) 0%, transparent)); }
+.fx-rail-nav .lib-tree-head[data-stuck="bottom"]::after { bottom: calc(100% + 1px); background: linear-gradient(color-mix(in srgb, var(--fx-surface) 0%, transparent), var(--fx-surface)); }
+/* The drawer is glass, and its scroll area is solid like the rail's, so a heading over its tree reads clean. */
+.fx-drawer .fx-rail-nav { background: var(--fx-surface); }
+button.lib-tree-label { margin: 0 0 0 -4px; padding: 2px 4px; border: 0; border-radius: var(--fx-radius); background: none; cursor: pointer; }
+button.lib-tree-label:hover { color: var(--fx-ink); }
+button.lib-tree-label:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+/* Feedback lands on the press, as on the rail's own links. */
+.lib-tree-item, button.lib-tree-label { transition: color var(--fx-motion) var(--fx-ease), background-color var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease); }
+.lib-tree-item:active, button.lib-tree-label:active { transform: scale(var(--fx-press-scale)); }
+.lib-tree, .lib-tree [role="group"] { list-style: none; margin: 0; padding: 0; }
+.lib-tree { padding: 0 8px var(--fx-space-2); }
+.lib-tree-item { display: flex; align-items: center; gap: 4px; min-height: 30px; padding: 2px 8px 2px calc(4px + var(--lib-depth, 0) * 14px); border-radius: var(--fx-radius); color: var(--fx-muted); font-size: var(--fx-text-ui); text-decoration: none; outline: none; }
+.lib-tree-item:hover { background: var(--fx-surface-2); color: var(--fx-ink); }
+.lib-tree-item:focus-visible { box-shadow: 0 0 0 var(--fx-focus-width) var(--fx-focus); }
+.lib-tree-item[aria-current="page"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.lib-tree-item[data-drop="inside"] { box-shadow: inset 0 0 0 2px var(--fx-accent); }
+.lib-tree-item[data-drop="before"] { box-shadow: inset 0 2px 0 var(--fx-accent); }
+.lib-tree-item[data-drop="after"] { box-shadow: inset 0 -2px 0 var(--fx-accent); }
+.lib-tree-twisty { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; color: var(--fx-muted); transition: transform var(--fx-motion) var(--fx-ease); }
+.lib-tree-twisty:hover { background: var(--fx-line-soft); }
+.lib-tree-item[aria-expanded="true"] > .lib-tree-twisty { transform: rotate(90deg); }
+.lib-tree-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-tree-space { font-weight: var(--fx-weight-label); color: var(--fx-ink); }
+
+/* ---------- files: previews and versions (§5.4) ---------- */
+.lib-muted { color: var(--fx-muted); }
+/* The previews themselves (a PDF's pages and its bar, an image, a video) are reading.css'. */
+/* The Spaces heading's actions (filter, new space), and the filter they open under it (SpaceFilter.tsx). */
+.lib-tree-actions { display: inline-flex; align-items: center; gap: 2px; }
+.lib-tree-actions .fx-btn[data-active] { color: var(--fx-accent); }
+.lib-space-filter { display: grid; gap: var(--fx-space-1); padding: 0 12px var(--fx-space-2); }
+.lib-space-filter .fx-hint { margin: 0; }
+.lib-ask-access { display: inline-flex; align-items: center; gap: var(--fx-space-2); }

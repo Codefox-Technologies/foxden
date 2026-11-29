@@ -1,0 +1,112 @@
+/* The two record pages, the lead and the opportunity, wear one look: the
+   header card with its band, the stage journey at its foot and the activity
+   feed. */
+
+/* The header: an accent band the face overlaps (a person's photo or initials, or
+   a company's mark), then who or what this is, how to reach them and the stage
+   journey, on one card. */
+.band {
+  /* Lower than it was (5.5rem): the header took a screen's top third before
+     a single fact (Dorian). */
+  height: 3.5rem;
+  background:
+    radial-gradient(90% 160% at 0% 0%, color-mix(in srgb, var(--fx-accent) 22%, transparent), transparent 62%),
+    radial-gradient(70% 140% at 100% 100%, color-mix(in srgb, var(--fx-accent) 12%, transparent), transparent 60%),
+    linear-gradient(110deg, var(--fx-accent-soft), var(--fx-surface-tint) 55%, var(--fx-accent-soft));
+}
+/* A flex box, so a mark that is an image sits on no line of text: the line's
+   descender made a company with a logo 6px taller than one without (Corwin). */
+.face { display: flex; margin-top: -2.25rem; }
+.face :global(.fx-avatar) { width: 4.5rem; height: 4.5rem; font-size: 1.5rem; box-shadow: 0 0 0 4px var(--fx-surface); }
+/* A company's mark at the size a face is drawn. */
+.face [data-company-mark] {
+  width: 4.5rem; height: 4.5rem; border-radius: 1rem; font-size: 1.25rem;
+  box-shadow: 0 0 0 4px var(--fx-surface);
+}
+.face [data-company-mark] img { padding: .5rem; }
+
+/* The ways to reach the person, one chip each. */
+.chip {
+  display: inline-flex; align-items: center; gap: .375rem; max-width: 100%; min-height: 2rem; padding: 0 .375rem 0 .625rem;
+  border: 1px solid var(--fx-line); border-radius: 999px; background: var(--fx-surface); font-size: .8125rem;
+}
+.chip > svg:first-child { flex-shrink: 0; color: var(--fx-accent-ink); }
+.chip > a, .chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip > a:hover { color: var(--fx-accent-ink); }
+.chipLabel { color: var(--fx-muted); font-size: .6875rem; }
+
+/* The stage journey: stages left to right, the line between two solid once the
+   record has been at the second, dashed into a stage it skipped. The last step
+   is where the stages lead: the opportunity for a lead, the outcome for an
+   opportunity. Stacked, with the line running down, on a phone. */
+.steps { display: grid; grid-template-columns: repeat(var(--steps, 6), minmax(0, 1fr)); gap: 0 .5rem; }
+.step { position: relative; min-width: 0; padding: 0 .25rem; }
+/* The segment into a step runs from the previous marker's centre to this one's;
+   the markers sit on top of it. */
+.step::before {
+  content: ""; position: absolute; top: 15px; height: 2px;
+  left: calc(-100% - .25rem + 16px); right: calc(100% - .25rem - 16px); background: var(--fx-line);
+}
+.step:first-child::before { display: none; }
+.step[data-line=solid]::before { background: var(--fx-accent); }
+.step[data-line=skipped]::before { background: repeating-linear-gradient(90deg, var(--fx-accent) 0 6px, transparent 6px 10px); }
+.stepHead { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; }
+.marker {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0;
+  border: 2px solid var(--fx-line); border-radius: 999px; background: var(--fx-surface);
+  color: var(--fx-muted); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.step[data-state=done] .marker { border-color: var(--fx-accent); background: var(--fx-accent); color: var(--fx-accent-fill-ink); }
+.step[data-state=current] .marker { border-color: var(--fx-accent); box-shadow: 0 0 0 4px var(--fx-accent-soft); font-size: 0; }
+.step[data-state=current] .marker::after { content: ""; position: absolute; width: 10px; height: 10px; border-radius: 999px; background: var(--fx-accent); }
+.step[data-state=skipped] .marker { border-style: dashed; border-color: var(--fx-accent); color: var(--fx-accent-ink); }
+/* An opportunity's outcome: green for a win, red for a loss. */
+.step[data-state=won] .marker { border-color: var(--fx-success); background: var(--fx-success); color: var(--fx-surface); }
+.step[data-state=lost] .marker { border-color: var(--fx-danger); background: var(--fx-danger); color: var(--fx-surface); }
+.stepLabel { font-size: .875rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.weight { margin-left: .25rem; color: var(--fx-muted); font-size: .75rem; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.step[data-state=current] .stepLabel { font-weight: 600; }
+.step[data-state=upcoming] .stepLabel, .step[data-state=skipped] .stepLabel { color: var(--fx-muted); }
+.stepMeta { margin-top: .25rem; color: var(--fx-muted); font-size: .75rem; line-height: 1.35; }
+.step[data-state=current] .stepMeta { color: var(--fx-accent-ink); font-weight: 500; }
+.lostHere { color: var(--fx-danger); font-weight: 500; }
+@media (max-width: 767px) {
+  .steps { grid-template-columns: 1fr; gap: 1.25rem; }
+  .step { padding: 0; }
+  /* Down the left instead: the segment out of each step, to the next marker. */
+  .step::before { display: none; }
+  .step::after {
+    content: ""; position: absolute; left: 15px; width: 2px; top: 16px; bottom: -1.25rem; background: var(--fx-line);
+  }
+  .step:last-child::after { display: none; }
+  .step[data-next=solid]::after { background: var(--fx-accent); }
+  .step[data-next=skipped]::after { background: repeating-linear-gradient(180deg, var(--fx-accent) 0 4px, transparent 4px 7px); }
+  .stepHead { flex-direction: row; align-items: center; gap: .75rem; }
+  .stepMeta { padding-left: 2.75rem; margin-top: .125rem; }
+}
+
+/* The activity feed: one icon per entry on a quiet rail, days as headings. */
+.day { margin-top: 1.25rem; }
+.day:first-child { margin-top: 0; }
+.dayLabel {
+  position: sticky; top: 0; z-index: 1; margin-bottom: .5rem; padding: .25rem 0;
+  color: var(--fx-muted); background: var(--fx-surface); font-size: .6875rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+}
+.entries { position: relative; display: flex; flex-direction: column; gap: 1rem; }
+.entries::before { content: ""; position: absolute; top: .5rem; bottom: .5rem; left: 15px; width: 1px; background: var(--fx-line); }
+.entry { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: .75rem; }
+.icon {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px;
+  border: 1px solid var(--fx-line); background: var(--fx-surface); color: var(--fx-muted);
+}
+.icon[data-group=calls], .icon[data-group=emails], .icon[data-group=meetings] {
+  border-color: transparent; background: var(--fx-accent-soft); color: var(--fx-accent-ink);
+}
+.icon[data-group=notes] { color: var(--fx-ink); }
+
+/* Den canon v9: an activity day is a label, Source Sans 3 12px 600 in sentence case. */
+:global(:root[data-den="v9"]) .dayLabel { font-size: 12px; letter-spacing: 0; text-transform: none; }
+
+/* Den canon v9: the band the face overlaps is the panel, the species' whisper on the product's own
+   surfaces (4.3), not an accent gradient: the accent fills a button, never a surface (6). */
+:global(:root[data-den="v9"]) .band { background: var(--fx-panel); }

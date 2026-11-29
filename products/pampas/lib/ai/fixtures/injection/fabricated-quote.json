@@ -1,0 +1,17 @@
+{
+  "rows": [
+    {
+      "responseId": "rsp_quote",
+      "fieldKey": "feedback",
+      "value": "The onboarding call was useful and reassuring."
+    }
+  ],
+  "claims": [
+    {
+      "text": "The onboarding call reassured respondents.",
+      "responseId": "rsp_quote",
+      "fieldKey": "feedback",
+      "quote": "The onboarding call was useful but reassuring."
+    }
+  ]
+}

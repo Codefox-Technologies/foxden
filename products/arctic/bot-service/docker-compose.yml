@@ -1,0 +1,35 @@
+services:
+  bot-service:
+    build: .
+    image: codefox-bot-service
+    restart: unless-stopped
+    ports:
+      # LOOPBACK, like the prod composes bind it. The API is authenticated by
+      # BOT_SERVICE_SECRET, but /health and POST /debug/camera-beat are not —
+      # they are unauthenticated on the premise that this port is not reachable
+      # from off the box, and "8787:8787" publishes it on EVERY interface, which
+      # made that premise false for anyone self-hosting from this file. Reach it
+      # from another host through the same nginx gate the app uses.
+      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:6080:6080" # Connect (noVNC) UI — front it with auth (see infra/nginx/).
+    environment:
+      # Shared secret with the app (must match BOT_SERVICE_SECRET there).
+      BOT_SERVICE_SECRET: ${BOT_SERVICE_SECRET:?set BOT_SERVICE_SECRET}
+      # Tunables are constants in src/config.ts (#1009). Transcription goes to
+      # http://stt:9000 — run this beside the stack's `stt` service.
+    volumes:
+      # Persistent Chromium profile = the bot's signed-in Google account (see
+      # RUNBOOK §7). Plus join-failure screenshots for debugging.
+      - bot-profile:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (no-op single-instance)
+      - ./bot-debug:/app/debug
+      - bot-recordings:/app/recordings # meeting MP4s when recording is on (Settings)
+    # No host sound card needed: audio is captured from an in-container PulseAudio
+    # null-sink (virtual). No host camera either — the branded tile is rendered
+    # inside Chromium (see src/worker/camera.ts).
+    shm_size: "1gb" # Chromium needs a roomy /dev/shm
+
+volumes:
+  bot-profile:
+  bot-profile-master:
+  bot-recordings:

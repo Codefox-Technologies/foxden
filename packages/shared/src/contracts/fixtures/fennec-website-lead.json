@@ -1,0 +1,13 @@
+{
+  "$comment": "Cross-product contract: Pampas' fennec destination pins its rendered lead to these bytes (lib/destinations/fennec.test.ts); Fennec's website.test.ts parses the same object with websiteLeadSchema. Product CIs are isolated, so the contract crosses the boundary as data, never as a cross-product import. Change only when both sides ship together.",
+  "lead": {
+    "name": "Ada Lovelace",
+    "email": "ada@example.com",
+    "company": "Analytical Engines",
+    "phone": "+27 82 000 0000",
+    "website": "https://example.com",
+    "language": "en",
+    "message": "source: pampas:contact\n\nHow do I pair Corsac?\nBudget: R50k",
+    "submittedAt": "2026-08-23T10:00:00.000Z"
+  }
+}

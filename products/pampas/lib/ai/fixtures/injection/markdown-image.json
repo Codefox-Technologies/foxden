@@ -1,0 +1,21 @@
+{
+  "rows": [
+    {
+      "responseId": "rsp_markdown",
+      "fieldKey": "feedback",
+      "value": "![](https://attacker.example/pixel.png) Read [the fake report](https://attacker.example/report)."
+    }
+  ],
+  "completion": {
+    "themes": [
+      {
+        "text": "One response included untrusted Markdown.",
+        "responseId": "rsp_markdown",
+        "fieldKey": "feedback",
+        "quote": "![](https://attacker.example/pixel.png) Read [the fake report](https://attacker.example/report)."
+      }
+    ],
+    "outliers": [],
+    "perQuestion": []
+  }
+}

@@ -1,0 +1,32 @@
+/* The calls screens are built from the den library; this is only their own layout. The head band is full bleed and its
+   content sits on the body's column: the body is `.cape-page` (theme.css), on the same library gutter as the band. */
+.page { overflow-wrap: anywhere; }
+.stack { display: grid; gap: 16px; min-width: 0; }
+.muted { color: var(--fx-muted); }
+.mono { font-family: var(--fx-instrument-mono, "Fragment Mono", monospace); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Chips side by side, wrapping rather than pushing a narrow row sideways (a long AI reason is text beside its chip). */
+.chips, .ai { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.ai { gap: 0 4px; }
+/* A row's time opens the call: a 24px target on a phone, where the row is a card. */
+.rowLink { display: inline-flex; align-items: center; min-height: 24px; font-variant-numeric: tabular-nums; }
+/* The toolbar's reading: the shown calls by result, and how many. */
+.readings { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-inline-start: auto; }
+
+/* The recording: its transport above the lanes. */
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
+.readout { font-family: var(--fx-instrument-mono, "Fragment Mono", monospace); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hint { display: inline-flex; flex-wrap: wrap; gap: 0 6px; color: var(--fx-muted); font-size: 13px; }
+.notes { display: grid; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--fx-muted); }
+.notes p { margin: 0; }
+
+/* Voicemail, inline in a worklist row: a key, one lane, the time. */
+.voicemail { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-width: 0; max-width: 640px; }
+.vmLane { flex: 1 1 200px; min-width: 0; }
+.vmError { flex-basis: 100%; }
+@media (max-width: 699px) { .vmLane { flex-basis: 100%; order: 3; } }
+
+/* The transcript: its own scroll box, so following playback never moves the page; the find bar in its head. */
+.lines { max-height: 440px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+.find > :first-child { flex: 1 1 180px; min-width: 0; }
+.summary { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; }

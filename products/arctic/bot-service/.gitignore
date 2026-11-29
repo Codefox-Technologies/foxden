@@ -1,0 +1,6 @@
+
+# Rig account sign-in traces (contain account emails / Google UI screenshots)
+rig/out-tier2/signin-*.png
+
+# The image build's compiled output (tsconfig.build.json)
+dist/

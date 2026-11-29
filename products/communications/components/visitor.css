@@ -1,0 +1,872 @@
+/* Visitor chat: the page a customer sees, standalone at /chat/<slug> and embedded in a site's widget.
+   The operator's accent arrives as --cw-accent / --cw-ink (inline, from the inbox's widget settings) and carries
+   the brand: the avatar, the visitor's own bubbles and the send action. Everything else stays den paper and ink. */
+
+.visitor-page {
+  --cw-accent: var(--fx-accent);
+  --cw-ink: var(--fx-accent-fill-ink);
+  --cw-radius: 22px;
+  --cw-lift: 0 1px 2px rgb(34 31 26 / 4%), 0 24px 60px -24px rgb(34 31 26 / 28%);
+  min-height: 100dvh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+  background:
+    radial-gradient(900px 480px at 50% -8%, color-mix(in srgb, var(--cw-accent) 9%, transparent), transparent 70%),
+    var(--fx-ground);
+}
+.visitor-frame {
+  width: min(100%, 680px);
+  height: min(100%, 880px);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--fx-surface);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--cw-radius);
+  box-shadow: var(--cw-lift);
+}
+
+/* Header: one calm row, the brand in the avatar rather than a slab of colour. */
+.visitor-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 14px 18px;
+  border-bottom: 1px solid var(--fx-line-soft);
+}
+.visitor-head > div {
+  min-width: 0;
+}
+.visitor-head h1 {
+  font-family: Sora, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.visitor-head p {
+  margin-top: 1px;
+  font-size: 13px;
+  color: var(--fx-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.visitor-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.visitor-icon {
+  display: grid;
+  place-items: center;
+  color: var(--cw-ink);
+  background: var(--cw-accent);
+}
+.visitor-icon svg {
+  width: 19px;
+  height: 19px;
+}
+/* The company's logo whole, at the header's height: a square mark stays 40px, a wordmark widens up to the cap
+   instead of being cropped into a circle. The cap is a share of the row so title and buttons keep room on a phone. */
+.visitor-mark {
+  height: 40px;
+  width: auto;
+  min-width: 40px;
+  max-width: min(160px, 40%);
+  flex-shrink: 0;
+  object-fit: contain;
+  border-radius: 8px;
+}
+/* Restart and close are icon ghost buttons: the first present takes the header's auto margin, close hugs restart. */
+.visitor-restart,
+.visitor-close {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--fx-muted);
+}
+.visitor-restart,
+.visitor-close {
+  margin-left: auto;
+}
+.visitor-restart + .visitor-close {
+  margin-left: 0;
+}
+
+/* Intro: a short form, generous fields, one full-width action. */
+.visitor-intro {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  overflow-y: auto;
+  padding: 36px 32px 56px;
+}
+.visitor-intro > * {
+  width: min(100%, 420px);
+}
+.visitor-intro h2 {
+  font-family: Sora, sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.visitor-intro > p {
+  margin: 8px 0 24px;
+  color: var(--fx-muted);
+  max-width: 52ch;
+  line-height: 1.55;
+}
+.visitor-intro .entry-form {
+  display: grid;
+  gap: 14px;
+  max-width: 420px;
+}
+.visitor-intro .entry-form label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.visitor-intro .entry-form label .muted {
+  font-weight: 400;
+}
+.visitor-intro .entry-form .fx-input {
+  flex-basis: 100%;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.visitor-intro .entry-form .fx-btn-primary {
+  height: 44px;
+  margin-top: 4px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+.visitor-frame .fx-btn-primary {
+  background: var(--cw-accent);
+  border-color: var(--cw-accent);
+  color: var(--cw-ink);
+}
+.visitor-frame .fx-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cw-accent) 88%, black);
+  border-color: color-mix(in srgb, var(--cw-accent) 88%, black);
+}
+
+/* Conversation */
+.visitor-conversation {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.visitor-status {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px 0;
+  font-size: 12px;
+  color: var(--fx-muted);
+  text-align: center;
+}
+.visitor-resolved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--fx-radius-pill);
+  color: var(--fx-success);
+  background: color-mix(in srgb, var(--fx-success) 9%, var(--fx-surface));
+}
+.visitor-working::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--cw-accent);
+}
+.visitor-conversation .inline-error {
+  margin: 8px 16px 0;
+}
+/* History fades out under the status line instead of being cut by it. */
+.visitor-conversation .message-scroll {
+  mask-image: linear-gradient(to bottom, transparent, var(--fx-ink) 18px);
+}
+.visitor-conversation .message-history {
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+.visitor-conversation .message {
+  max-width: min(80%, 68ch);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.visitor-conversation .message-body {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+/* The team: open prose beside the avatar, the way a person talks rather than a card on a board. */
+.visitor-conversation .message-outgoing {
+  align-self: auto;
+  padding-top: 4px;
+}
+.visitor-conversation .message-outgoing header {
+  margin-bottom: 2px;
+}
+
+/* The visitor: their own words in the brand's colour. */
+.visitor-conversation .message-own {
+  align-self: flex-end;
+  padding: 9px 14px;
+  color: var(--cw-ink);
+  background: var(--cw-accent);
+  border-radius: 20px 20px 6px 20px;
+}
+.visitor-conversation .message-own.message-grouped {
+  border-radius: 20px 6px 6px 20px;
+}
+.visitor-conversation .message-own .message-attachments {
+  margin-top: 8px;
+}
+
+/* Metadata stays out of the way: the author once per turn, the time on hover or keyboard focus. */
+.visitor-conversation .message header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.visitor-conversation .message header strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fx-ink);
+}
+.visitor-conversation .ai-label {
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--fx-line);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+/* 12px is the mono register and canon §9's floor is 11px; 10px was under
+   both. The time only appears on hover, which is no reason to draw it smaller
+   than every other machine string in the panel. */
+.visitor-conversation .message header time {
+  font-family: "Fragment Mono", monospace;
+  font-size: var(--fx-text-xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--fx-motion) var(--fx-ease);
+}
+.visitor-conversation .message:hover header time,
+.visitor-conversation .message:focus-within header time {
+  opacity: 1;
+}
+.visitor-conversation .message-own header,
+.visitor-conversation .message-grouped header {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.visitor-conversation .message-own {
+  position: relative;
+}
+.visitor-conversation .message-grouped,
+.visitor-conversation .message-row-grouped {
+  margin-top: -9px;
+}
+.visitor-conversation .message-row-grouped .message-grouped {
+  margin-top: 0;
+}
+
+.message-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.message-row > .message {
+  min-width: 0;
+}
+.message-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  color: var(--cw-ink);
+  background: var(--cw-accent);
+}
+.message-avatar:empty {
+  background: none;
+}
+.message-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.message-markdown {
+  white-space: normal;
+}
+.message-markdown > * + * {
+  margin-top: 0.65em;
+}
+.message-markdown ul,
+.message-markdown ol {
+  padding-left: 1.25em;
+}
+.message-markdown li + li {
+  margin-top: 0.3em;
+}
+.message-markdown li::marker {
+  color: var(--fx-muted);
+}
+.message-markdown strong {
+  font-weight: 650;
+}
+.message-markdown a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--cw-accent) 55%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.message-markdown a:hover {
+  text-decoration-color: var(--cw-accent);
+}
+/* 12px, not 0.88em: inside the 15px reading size that resolved to 13.2px,
+   which is not a step in the register (canon §9) and not the mono's 12. */
+.message-markdown code {
+  font-size: var(--fx-text-xs);
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: var(--fx-surface-2);
+}
+.message-markdown pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fx-surface-2);
+}
+.message-markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.message-day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+.message-day span {
+  display: inline-block;
+}
+.message-day span::first-letter {
+  text-transform: uppercase;
+}
+.message-day::before,
+.message-day::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--fx-line-soft);
+}
+
+.message-typing .typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-surface-2);
+}
+.typing-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fx-muted);
+  opacity: 0.45;
+}
+
+.jump-latest {
+  position: sticky;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin: -44px auto 10px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-md);
+}
+
+.visitor-empty {
+  margin: auto;
+  padding: 24px 12px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+  color: var(--fx-muted);
+  max-width: 36ch;
+}
+.visitor-empty-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: var(--cw-ink);
+  background: var(--cw-accent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--cw-accent) 12%, transparent);
+}
+.visitor-empty-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.visitor-empty-mark svg {
+  width: 24px;
+  height: 24px;
+}
+.visitor-empty-title {
+  font-family: Sora, sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--fx-ink);
+}
+.visitor-conversation .message-history:has(> .visitor-empty) {
+  min-height: 100%;
+}
+
+/* Composer: one floating field. Text grows upward; attach and send sit inside it. */
+.visitor-conversation > .composer {
+  flex-shrink: 0;
+  margin: 0 16px 6px;
+}
+.composer-visitor {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  overflow: visible;
+  border: 1px solid var(--fx-line-strong);
+  border-radius: 24px;
+  background: var(--fx-surface);
+  box-shadow: 0 1px 2px rgb(34 31 26 / 5%), 0 10px 28px -16px rgb(34 31 26 / 30%);
+  transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease);
+}
+/* Keyboard focus in the text is drawn on the whole field, in the brand accent at full strength: the suite ring on
+   the textarea itself would sit as a second pill inside this one. The indicator moves; it is never removed. */
+.composer-visitor:has(.fx-input:focus-visible) {
+  outline: var(--fx-focus-width, 2px) solid var(--cw-accent);
+  outline-offset: 3px;
+}
+.composer-visitor .fx-input:focus-visible {
+  outline-color: transparent;
+}
+.composer-visitor > .composer-attachments {
+  grid-column: 1 / -1;
+  padding: 10px 14px 0;
+}
+.composer-visitor .fx-input {
+  grid-column: 1;
+  min-height: 48px;
+  max-height: 168px;
+  padding: 13px 4px 13px 18px;
+  border-radius: 20px;
+  font-size: 15px;
+  line-height: 1.45;
+  resize: none;
+}
+.composer-visitor .composer-foot {
+  display: contents;
+}
+.composer-visitor .composer-actions {
+  grid-column: 2;
+  gap: 2px;
+  padding: 6px;
+}
+.composer-visitor .error {
+  grid-column: 1 / -1;
+  padding: 0 18px 10px;
+}
+.composer-visitor .fx-btn-icon {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--fx-muted);
+}
+.composer-send.fx-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+.visitor-frame .composer-send:disabled:not([aria-busy="true"]) {
+  opacity: 1;
+  color: var(--fx-muted);
+  background: var(--fx-surface-2);
+  border-color: var(--fx-surface-2);
+}
+/* While sending, the button keeps its accent fill (not greyed like an empty
+   field) and dims a touch with a progress cursor, so the tap clearly
+   registered — an empty-field disable and an in-flight send no longer look the
+   same. */
+.visitor-frame .composer-send[aria-busy="true"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+/* The audience line reads as a caption under the text, inside the field. */
+.composer-visitor .composer-foot > span {
+  grid-column: 1 / -1;
+  order: 10;
+  max-width: none;
+  padding: 0 18px 10px;
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+
+.visitor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 16px 10px;
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+.visitor-footer > * {
+  opacity: 0.72;
+}
+.visitor-footer .byline {
+  height: 13px;
+}
+
+/* Embedded, and any phone: the frame is the whole document. */
+.visitor-embedded {
+  padding: 0;
+  background: var(--fx-surface);
+}
+.visitor-embedded .visitor-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.visitor-embedded .visitor-head {
+  padding: 12px 10px 12px 14px;
+}
+.visitor-embedded .visitor-intro {
+  padding: 24px 20px;
+}
+.visitor-embedded .visitor-conversation .message-history {
+  padding-inline: 14px;
+}
+.visitor-embedded .visitor-conversation > .composer {
+  margin-inline: 10px;
+}
+@media (max-width: 699px) {
+  .visitor-page {
+    padding: 0;
+    background: var(--fx-surface);
+  }
+  .visitor-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .visitor-intro {
+    padding: 28px 20px;
+  }
+  .visitor-conversation .message-history {
+    padding-inline: 14px;
+  }
+  .visitor-conversation .message {
+    max-width: 86%;
+  }
+  .visitor-conversation > .composer {
+    margin-inline: 10px;
+  }
+  .visitor-footer {
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .visitor-working::after {
+    animation: cw-pulse 900ms ease-in-out infinite alternate;
+  }
+  .typing-dots i {
+    animation: cw-typing 1.2s var(--fx-ease) infinite;
+  }
+  .typing-dots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .typing-dots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  .visitor-conversation .message-outgoing,
+  .visitor-conversation .message-typing {
+    animation: cw-rise var(--fx-motion-slow) var(--fx-ease) both;
+  }
+  .visitor-conversation .message-own {
+    transform-origin: 100% 100%;
+    /* The chassis' spring is for motion that continues a gesture (den.css); a sent message is a press. */
+    animation: cw-pop var(--fx-motion-slow) var(--fx-ease) both;
+  }
+  .composer-send:not(:disabled):active {
+    transform: scale(var(--fx-press-scale, 0.94));
+  }
+  /* The intro form and the live conversation occupy the same slot in turn; a crossfade bridges the swap. */
+  .visitor-intro,
+  .visitor-conversation {
+    transition: opacity var(--fx-motion-slow) var(--fx-ease);
+  }
+  @starting-style {
+    .visitor-intro,
+    .visitor-conversation {
+      opacity: 0;
+    }
+  }
+  .visitor-intro .error,
+  .visitor-conversation .inline-error,
+  .visitor-conversation .composer .error,
+  .visitor-resolved,
+  .jump-latest {
+    transition: opacity var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease);
+  }
+  @starting-style {
+    .visitor-intro .error,
+    .visitor-conversation .inline-error,
+    .visitor-conversation .composer .error,
+    .jump-latest {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    .visitor-resolved {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+  }
+}
+@keyframes cw-pulse {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes cw-typing {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+@keyframes cw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes cw-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Reply emails: one quiet line above the composer. Asking is a small card; once on, it is a single status line. */
+.visitor-intro .entry-form .visitor-email-hint {
+  flex-basis: 100%;
+  font-size: 12px;
+}
+.visitor-email {
+  flex-shrink: 0;
+  margin: 0 16px 8px;
+  font-size: 13px;
+  color: var(--fx-muted);
+  animation: visitor-email-in var(--fx-motion) var(--fx-ease) both;
+}
+.visitor-email-on {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  text-align: center;
+}
+.visitor-email-on strong {
+  color: var(--fx-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.visitor-email-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fx-ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.visitor-email-ask {
+  display: grid;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--fx-line);
+  border-radius: 16px;
+  background: var(--fx-surface);
+}
+.visitor-email-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fx-ink);
+}
+.visitor-email-copy > svg {
+  flex-shrink: 0;
+  color: var(--cw-accent);
+}
+.visitor-email-copy > span {
+  flex: 1;
+}
+.visitor-email-dismiss {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: background-color var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--fx-muted);
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .visitor-email-dismiss:hover {
+    background: var(--fx-line-soft);
+  }
+}
+.visitor-email-dismiss:active {
+  transform: scale(var(--fx-press-scale));
+}
+.visitor-email-row {
+  display: flex;
+  gap: 8px;
+}
+.visitor-email-row .fx-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.visitor-email-row .fx-btn-primary {
+  height: 38px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.visitor-email .error {
+  margin: 0;
+  font-size: 12px;
+}
+@keyframes visitor-email-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes visitor-email-fade {
+  from { opacity: 0; }
+}
+/* Reduced motion keeps the fade and drops the rise. */
+@media (prefers-reduced-motion: reduce) {
+  .visitor-email { animation-name: visitor-email-fade; }
+}
+
+/* A visitor is usually on a phone. Under 16px iOS zooms the page on focus and
+   never zooms back; ui.css floors .fx-input for a finger, but in its layer, so
+   these sizes beat it and each needs the floor again. The icon controls are the
+   same story for the tap size: each is sized under 44px here, unlayered so it
+   wins over the chassis — an fx button held narrow by its explicit width, or a
+   bespoke control like jump and the email dismiss. Give the touch-facing ones
+   the 44px target on a coarse pointer; mouse and desktop keep the tighter
+   sizes untouched. */
+@media (pointer: coarse) {
+  .visitor-intro .entry-form .fx-input,
+  .composer-visitor .fx-input,
+  .visitor-email-row .fx-input {
+    font-size: 16px;
+  }
+  .visitor-restart,
+  .visitor-close,
+  .composer-visitor .fx-btn-icon,
+  .composer-send.fx-btn,
+  .jump-latest,
+  .visitor-email-dismiss {
+    width: 44px;
+    height: 44px;
+  }
+  .visitor-email-row .fx-input,
+  .visitor-email-row .fx-btn-primary {
+    height: 44px;
+  }
+}

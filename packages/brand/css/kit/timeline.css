@@ -1,0 +1,146 @@
+/* Time and records: outcome dots, the current utterance, recording intervals
+   and settled runway labels. Ink belongs only to text and the now line. */
+@layer components {
+  .fx-timeline-frame { container: timeline / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; }
+  .fx-timeline, .fx-transcript { margin: 0; padding: 0; list-style: none; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); }
+  .fx-timeline-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .fx-timeline-zone { margin: 0 0 4px; font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-timeline-event { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; padding: 8px 0; }
+  .fx-timeline-event::before { content: ""; position: absolute; inset-inline-start: 12px; top: 34px; bottom: -8px; border-inline-start: 1px solid var(--fx-line); }
+  .fx-timeline-event:last-child::before { content: none; }
+  .fx-timeline-dot { position: relative; display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--fx-radius-pill); background: var(--fx-grey-soft, var(--fx-surface-2)); color: var(--fx-tag-grey-mark, var(--fx-muted)); }
+  .fx-timeline-dot:empty::after { content: ""; width: 6px; height: 6px; border-radius: var(--fx-radius-pill); background: currentColor; }
+  .fx-timeline-dot > svg { width: 14px; height: 14px; }
+  .fx-timeline-event[data-tone="success"] .fx-timeline-dot { color: var(--fx-success); background: var(--fx-success-soft, var(--fx-surface-2)); }
+  .fx-timeline-event[data-tone="danger"] .fx-timeline-dot { color: var(--fx-danger); background: var(--fx-danger-soft, var(--fx-surface-2)); }
+  .fx-timeline-content { min-width: 0; overflow-wrap: break-word; }
+  .fx-timeline-title { font-size: 14px; font-weight: 600; }
+  .fx-timeline-body { margin-top: 3px; font-size: 14px; font-weight: 400; white-space: pre-wrap; }
+  .fx-timeline-body a { color: var(--fx-accent-ink, var(--fx-accent)); }
+  .fx-timeline-event[data-ahead] .fx-timeline-content { color: var(--fx-muted); }
+  .fx-timeline-when { display: grid; justify-items: end; align-content: start; gap: 2px; max-width: 150px; color: var(--fx-muted); font-size: 13px; font-weight: 400; }
+  .fx-timeline-code { font: 400 12px/1.5 var(--fx-instrument-mono, "Fragment Mono", monospace); color: var(--fx-muted); white-space: nowrap; }
+  /* An offset that seeks is a link-weight control on the recording's clock: the accent's text, a 24px target. */
+  .fx-timeline-seek { display: inline-flex; align-items: center; min-height: 24px; margin: -4px -4px 0 0; padding: 0 4px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: none; color: var(--fx-accent-ink, var(--fx-accent)); cursor: pointer; }
+  .fx-timeline-seek:hover { background: var(--fx-hover, var(--fx-surface-2)); text-decoration: underline; }
+  .fx-timeline-seek:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); }
+  .fx-timeline-day { padding: 16px 0 6px; }
+  .fx-timeline-day h3 { margin: 0; font: 600 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-timeline-now { padding: 8px 0; }
+  .fx-timeline-details { margin-top: 4px; }
+  .fx-timeline-details > summary { display: inline-flex; align-items: center; gap: 6px; list-style: none; --fx-disclosure-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E"); width: fit-content; max-width: 100%; cursor: pointer; border-radius: var(--fx-radius-sm, 4px); color: var(--fx-accent-ink); font-size: 13px; font-weight: 400; }
+  .fx-timeline-details > summary:hover { text-decoration: underline; }
+  .fx-timeline-details > summary:active { color: var(--fx-ink); }
+  .fx-timeline-empty, .fx-transcript-empty, .fx-span-empty { margin: 12px 0; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  @container timeline (max-width: 380px) {
+    .fx-timeline-event { grid-template-columns: 26px minmax(0, 1fr); }
+    .fx-timeline-when { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; max-width: none; }
+  }
+
+  /* Compact audit keeps exact time and hash beside every record, even in a side pane.
+     Older text takes muted, never opacity: it still clears the text contrast floor. */
+  .fx-timeline-event[data-variant="audit"] { grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; padding: 5px 0; align-items: start; }
+  .fx-timeline-event[data-variant="audit"]::before { top: 31px; bottom: -5px; }
+  .fx-timeline-event[data-variant="audit"] .fx-timeline-title { font-size: 13px; font-weight: 400; line-height: 1.35; color: var(--fx-ink-2, var(--fx-ink)); }
+  .fx-timeline-event[data-variant="audit"] .fx-timeline-title strong { font-weight: 600; color: var(--fx-ink); }
+  .fx-timeline-event[data-variant="audit"] .fx-timeline-body { margin-top: 2px; color: var(--fx-muted); font-size: 13px; line-height: 1.35; }
+  .fx-timeline-event[data-variant="audit"] .fx-timeline-content { padding-top: 2px; }
+  .fx-timeline-event[data-variant="audit"] .fx-timeline-when { grid-column: auto; display: grid; gap: 1px; padding-top: 2px; max-width: none; }
+  .fx-timeline-event[data-variant="audit"] .fx-timeline-when time { font: 400 12px/1.35 var(--fx-instrument-mono, "Fragment Mono", monospace); white-space: nowrap; }
+  .fx-timeline-event[data-variant="audit"] .fx-timeline-code { line-height: 1.35; }
+  .fx-timeline-event[data-variant="audit"][data-older] .fx-timeline-title,
+  .fx-timeline-event[data-variant="audit"][data-older] .fx-timeline-title strong { color: var(--fx-muted); }
+
+  .fx-utterance { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; padding: 12px; border-inline-start: 3px solid transparent; }
+  .fx-utterance[aria-current="time"] { border-inline-start-color: var(--fx-accent); background: var(--fx-accent-soft); }
+  .fx-utterance-content { min-width: 0; }
+  .fx-utterance-time { display: inline-flex; align-items: center; justify-content: center; align-self: start; width: fit-content; min-height: 28px; padding: 3px 5px; border: 1px solid transparent; border-radius: var(--fx-radius-sm, 4px); background: transparent; font: 400 12px/1.5 var(--fx-instrument-mono, "Fragment Mono", monospace); color: var(--fx-muted); white-space: nowrap; }
+  button.fx-utterance-time { cursor: pointer; color: var(--fx-accent-ink); }
+  button.fx-utterance-time:not(:disabled):hover { background: var(--fx-hover, var(--fx-surface-2)); border-color: var(--fx-control-line, var(--fx-line-strong)); }
+  button.fx-utterance-time:not(:disabled):active { background: var(--fx-accent-soft); border-color: var(--fx-accent); }
+  button.fx-utterance-time:disabled { cursor: default; color: var(--fx-muted-soft); border-color: var(--fx-line); background: none; box-shadow: none; }
+  .fx-utterance-speaker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .fx-utterance-speaker .fx-person-name { font-size: 14px; font-weight: 600; }
+  .fx-utterance-speaker > span:not(.fx-person) { font-size: 13px; font-weight: 400; color: var(--fx-muted); }
+  /* A name that renames reads as the name at rest; the pointer finds it by the grey step and an underline. The
+     button ends in its own ellipsis, so the name around it stops clipping, and its ring and ground show whole. */
+  .fx-utterance-speaker .fx-person-name:has(> .fx-utterance-rename) { overflow: visible; }
+  .fx-utterance-rename { display: inline-block; max-width: calc(100% + 8px); margin: -1px -4px; padding: 1px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; border: 0; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .fx-utterance-rename:hover { background: var(--fx-hover, var(--fx-surface-2)); text-decoration: underline; text-underline-offset: 3px; }
+  .fx-utterance-rename:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-utterance-aside { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
+  .fx-utterance-text { max-width: 70ch; margin-top: 4px; font-size: 15px; font-weight: 400; line-height: 1.6; overflow-wrap: break-word; white-space: pre-wrap; }
+  .fx-utterance-text mark { background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-weight: 600; }
+  .fx-utterance[data-continued] { padding-top: 4px; }
+  /* A stretch with no speech, where it happened: quiet text on the neutral ground, never a status. */
+  .fx-transcript-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 4px 0; padding: 8px 12px; border-radius: var(--fx-radius-sm, 4px); background: var(--fx-grey-soft, var(--fx-surface-2)); color: var(--fx-muted); font-size: 13px; }
+  .fx-utterance[data-continued] .fx-utterance-text { margin-top: 0; }
+
+  .fx-span-frame { container: span-lanes / inline-size; position: relative; box-sizing: border-box; inline-size: 100%; min-inline-size: 0; min-width: 0; max-width: 100%; overflow-x: auto; padding: 4px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-span-lanes { --fx-span-name-width: 144px; min-width: 520px; position: relative; padding-top: 32px; font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-span-ruler { position: relative; height: 24px; margin-inline-start: var(--fx-span-name-width); border-bottom: 1px solid var(--fx-line-strong); }
+  .fx-span-ruler > span { position: absolute; bottom: 0; height: 24px; border-inline-start: 1px solid var(--fx-line-strong); color: var(--fx-muted); font: 400 11px/1.5 var(--fx-instrument-mono, "Fragment Mono", monospace); transform: translateX(-50%); white-space: nowrap; }
+  .fx-span-ruler > span:first-child { transform: none; }
+  .fx-span-ruler > span:last-of-type { transform: translateX(-100%); }
+  /* An event on the clock: the neutral grey mark (never ink, which is now), a diamond on the ruler's rule,
+     drawn as a border so a forced-colours theme keeps it. */
+  .fx-span-event { position: absolute; bottom: -4px; box-sizing: border-box; width: 7px; height: 7px; border: 3.5px solid var(--fx-tag-grey-mark, var(--fx-muted)); transform: translateX(-50%) rotate(45deg); }
+  .fx-span-rows, .fx-span-track { list-style: none; margin: 0; padding: 0; }
+  .fx-span-row { display: grid; grid-template-columns: var(--fx-span-name-width) minmax(0, 1fr); min-height: 38px; }
+  .fx-span-name { position: sticky; inset-inline-start: 0; z-index: 4; align-content: center; background: var(--fx-surface); padding-inline-end: 12px; font-size: 12px; font-weight: 600; color: var(--fx-muted); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  /* A lane with a detail stacks the name, in ink, over it, each line ending in its own ellipsis. */
+  .fx-span-name[data-detail] { display: grid; color: var(--fx-ink); }
+  .fx-span-name[data-detail] > span { overflow: hidden; text-overflow: ellipsis; }
+  .fx-span-detail { font-weight: 400; color: var(--fx-muted); }
+  .fx-span-track { position: relative; border-bottom: 1px solid var(--fx-line-soft); }
+  .fx-span-mark { position: absolute; top: 14px; height: 10px; min-width: 2px; border-radius: 2px; background: var(--fx-record-hue, var(--fx-tag-grey-mark, var(--fx-muted))); }
+  .fx-span-mark[data-tone="hold"] { background: repeating-linear-gradient(135deg, var(--fx-record-hue, var(--fx-tag-grey-mark, var(--fx-muted))) 0 3px, var(--fx-record-hold, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 70)) 3px 6px); }
+  /* Positioned after the playhead and painted over it at the now line's level, so the playhead stops at the last lane instead of striking through the key. */
+  .fx-span-hold-key { position: relative; z-index: 2; margin: 8px 0 0; color: var(--fx-muted); font-size: 12px; font-weight: 500; background: var(--fx-surface); }
+  /* fit: the whole recording in the frame's width, the name column narrowing with it, so nothing scrolls. */
+  .fx-span-frame[data-fit] .fx-span-lanes { --fx-span-name-width: clamp(64px, 34%, 144px); min-width: 0; }
+  @container span-lanes (width < 420px) { .fx-span-frame[data-fit] .fx-span-ruler > span:nth-child(even) { display: none; } }
+  /* scale="full": the time scale spans the whole frame, names above their lanes, so a full-width Waveform above
+     shares its seconds-to-pixels and one playhead stands at the same x through both. */
+  .fx-span-frame[data-scale="full"] { padding-inline: 0; }
+  .fx-span-frame[data-scale="full"] .fx-span-lanes { --fx-span-name-width: 0px; }
+  .fx-span-frame[data-scale="full"] .fx-span-row { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .fx-span-frame[data-scale="full"] .fx-span-name { position: static; padding: 8px 0 2px; }
+  .fx-span-frame[data-scale="full"] .fx-span-track { min-height: 24px; }
+  .fx-span-frame[data-scale="full"] .fx-span-mark { top: 7px; }
+  .fx-span-playhead { position: absolute; inset-inline-start: var(--fx-span-name-width); inset-inline-end: 0; top: 32px; bottom: 0; pointer-events: none; }
+  .fx-span-mark[data-hold-hue="azure"] { --fx-record-hold: var(--fx-person-azure-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 240)); }
+  .fx-span-mark[data-hold-hue="jade"] { --fx-record-hold: var(--fx-person-jade-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 170)); }
+  .fx-span-mark[data-hold-hue="rose"] { --fx-record-hold: var(--fx-person-rose-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 350)); }
+  .fx-span-mark[data-hold-hue="bronze"] { --fx-record-hold: var(--fx-person-bronze-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 70)); }
+  .fx-span-mark[data-hold-hue="green"] { --fx-record-hold: var(--fx-person-green-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 140)); }
+  :is(.fx-span-row, .fx-span-mark, .fx-axis-lane)[data-hue="azure"] { --fx-record-hue: var(--fx-person-azure-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 240)); }
+  :is(.fx-span-row, .fx-span-mark, .fx-axis-lane)[data-hue="jade"] { --fx-record-hue: var(--fx-person-jade-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 170)); }
+  :is(.fx-span-row, .fx-span-mark, .fx-axis-lane)[data-hue="rose"] { --fx-record-hue: var(--fx-person-rose-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 350)); }
+  :is(.fx-span-row, .fx-span-mark, .fx-axis-lane)[data-hue="bronze"] { --fx-record-hue: var(--fx-person-bronze-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 70)); }
+  :is(.fx-span-row, .fx-span-mark, .fx-axis-lane)[data-hue="green"] { --fx-record-hue: var(--fx-person-green-ink, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 140)); }
+  .fx-axis-lane[data-hue] .fx-axis-mark:not(.fx-axis-mark-urgent, .fx-axis-mark-attention, .fx-axis-mark-done, .fx-axis-mark-open) > i { background: var(--fx-record-hue, var(--fx-accent)); }
+  .fx-axis-lane .fx-axis-mark[data-fill="grey"]:not(.fx-axis-mark-urgent, .fx-axis-mark-attention, .fx-axis-mark-open) > i { background: var(--fx-tag-grey-mark, var(--fx-muted)); }
+  .fx-axis-lane .fx-axis-mark[data-fill="accent"]:not(.fx-axis-mark-urgent, .fx-axis-mark-attention, .fx-axis-mark-open) > i { background: var(--fx-accent); }
+  .fx-axis-lane[data-settled] .fx-axis-mark-open > i { box-shadow: inset 0 0 0 2px var(--fx-accent), 0 0 0 2px var(--fx-surface); }
+  .fx-axis-lane[data-hue] .fx-axis-mark-open > i { box-shadow: inset 0 0 0 2px var(--fx-record-hue, var(--fx-accent)), 0 0 0 2px var(--fx-surface); }
+  .fx-axis-mark-open[data-fill="grey"] > i { box-shadow: inset 0 0 0 2px var(--fx-tag-grey-mark, var(--fx-muted)), 0 0 0 2px var(--fx-surface); }
+  .fx-axis-mark-open[data-fill="accent"] > i { box-shadow: inset 0 0 0 2px var(--fx-accent), 0 0 0 2px var(--fx-surface); }
+  /* Settled labels (TimeAxisSettled.tsx): beside the mark, reading on or back to it. Only the name ever ellipsises;
+     the note is the date and stays whole. A stacked label puts its note under its name. */
+  .fx-axis-lane[data-settled] .fx-axis-label { max-width: 240px; }
+  .fx-axis-lane[data-settled] .fx-axis-label > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fx-axis-lane[data-settled] .fx-axis-label > small { flex: none; }
+  .fx-axis-lane[data-settled] .fx-axis-label[data-align="end"] { justify-content: flex-end; }
+  .fx-axis-lane[data-settled] .fx-axis-label[data-stacked] { flex-direction: column; align-items: flex-start; gap: 0; }
+  .fx-axis-lane[data-settled] .fx-axis-label[data-stacked][data-align="end"] { align-items: flex-end; }
+  .fx-axis-lane[data-settled] .fx-axis-label[data-stacked] > b { max-width: 100%; }
+  :is(.fx-timeline-details > summary, .fx-timeline-seek, .fx-utterance-time, .fx-utterance-rename, .fx-span-frame):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-span-frame:focus-visible { outline-offset: calc(-1 * var(--fx-focus-width)); }
+
+  /* The disclosure wears the kit's chevron (the Accordion's), never the browser's triangle. */
+  .fx-timeline-details > summary::-webkit-details-marker { display: none; }
+  .fx-timeline-details > summary::before { content: ""; flex: none; width: 12px; height: 12px; background: currentColor; -webkit-mask: var(--fx-disclosure-chevron) center / contain no-repeat; mask: var(--fx-disclosure-chevron) center / contain no-repeat; transition: rotate var(--fx-motion, 160ms) var(--fx-ease, ease); }
+  .fx-timeline-details[open] > summary::before { rotate: 90deg; }
+  @media (prefers-reduced-motion: reduce) { .fx-timeline-details > summary::before { transition: none; animation: none; } }
+}

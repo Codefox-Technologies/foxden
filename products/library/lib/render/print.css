@@ -1,0 +1,62 @@
+/* Library's print stylesheet (lib/render/doc-html.ts): a doc as the reading view draws it
+ * (components/editor/PageEditor.module.css's prose), set for paper. It comes after the brand's tokens
+ * and the den chassis (core.css, product-library.css, den.css), which name every colour here, and
+ * after the organisation's accent when it set one: no colour is written in this file. The faces are
+ * installed in the renderer's image; nothing here loads anything. */
+
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; color: var(--fx-ink); background: var(--fx-surface); font-family: var(--brand-font-body), "Source Sans 3", "Liberation Sans", sans-serif; font-size: 11pt; line-height: 1.55; }
+
+.lib-print-head { display: flex; align-items: center; gap: 10pt; padding-bottom: 10pt; margin-bottom: 18pt; border-bottom: 2pt solid var(--fx-accent); }
+.lib-print-logo { max-height: 28pt; max-width: 140pt; object-fit: contain; }
+.lib-print-brand { font-family: var(--brand-font-display), "Sora", sans-serif; font-weight: 600; font-size: 10pt; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fx-ink); }
+.lib-print-title { margin: 0 0 4pt; font-family: var(--brand-font-display), "Sora", sans-serif; font-weight: 600; font-size: 22pt; line-height: 1.2; }
+.lib-print-meta { margin: 0 0 18pt; color: var(--fx-muted); font-size: 9pt; }
+
+.lib-print-body { word-wrap: break-word; }
+.lib-print-body > * + * { margin-top: 0.7em; }
+.lib-print-body h1, .lib-print-body h2, .lib-print-body h3, .lib-print-body h4, .lib-print-body h5, .lib-print-body h6 { margin: 1.2em 0 0.3em; line-height: 1.25; break-after: avoid; }
+/* A doc's heading is drawn one tag under the print's own title (lib/editor/extensions.ts); its markdown level, kept in
+   data-level, sets its size, so a PDF reads as it did. */
+.lib-print-body :is([data-level="1"], [data-level="2"], [data-level="3"]) { font-family: var(--brand-font-display), "Sora", sans-serif; font-weight: 600; }
+.lib-print-body [data-level="1"] { font-size: 1.7em; }
+.lib-print-body [data-level="2"] { font-size: 1.4em; }
+.lib-print-body [data-level="3"] { font-size: 1.2em; }
+.lib-print-body [data-level="4"] { font-size: 1.05em; }
+.lib-print-body :is([data-level="5"], [data-level="6"]) { font-size: 1em; }
+/* A paragraph carries no margin of its own (one in a list item, a quote or a cell sits tight); the body's blocks are spaced by
+   the rule above, which this selector must not outrank. */
+:where(.lib-print-body) p { margin: 0; }
+.lib-print-body p { orphans: 3; widows: 3; }
+.lib-print-body ul, .lib-print-body ol { margin: 0.25em 0; padding-left: 1.5em; }
+.lib-print-body li > p { margin: 0; }
+.lib-print-body li[data-checked] { display: flex; gap: 0.5em; list-style: none; margin-left: -1.5em; }
+.lib-print-body li[data-checked] > label { flex: none; }
+.lib-print-body li[data-checked] > div { flex: 1; min-width: 0; }
+.lib-print-body li[data-checked="true"] > div > p { color: var(--fx-muted); text-decoration: line-through; }
+.lib-print-body blockquote { margin: 0; padding-left: 1em; border-left: 3pt solid var(--fx-line-strong); }
+.lib-print-body aside.lib-callout { margin: 0; padding: 0.6em 0.9em; border: 1px solid var(--fx-line); border-left: 4pt solid var(--fx-accent); border-radius: var(--fx-radius); background: var(--fx-surface-2); break-inside: avoid; }
+.lib-print-body aside.lib-callout[data-callout="warning"], .lib-print-body aside.lib-callout[data-callout="caution"] { border-left-color: var(--fx-danger); }
+.lib-print-body aside.lib-callout[data-callout="tip"] { border-left-color: var(--fx-success); }
+.lib-print-body aside.lib-callout::before { content: attr(aria-label); display: block; margin-bottom: 0.25em; color: var(--fx-muted); font-size: 8pt; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.lib-print-body pre { margin: 0; padding: 0.6em 0.9em; border-radius: var(--fx-radius); background: var(--fx-surface-2); font-family: var(--brand-font-mono), "Fragment Mono", monospace; font-size: 9pt; white-space: pre-wrap; break-inside: avoid; }
+.lib-print-body code { padding: 0.1em 0.3em; border-radius: 3pt; background: var(--fx-surface-2); font-family: var(--brand-font-mono), "Fragment Mono", monospace; font-size: 0.88em; }
+.lib-print-body pre code { padding: 0; background: none; }
+.lib-print-body pre.lib-raw-block { border: 1px dashed var(--fx-line-strong); background: transparent; color: var(--fx-muted); }
+.lib-print-body code.lib-raw { color: var(--fx-muted); }
+.lib-print-body hr { margin: 1em 0; border: 0; border-top: 1px solid var(--fx-line-strong); }
+.lib-print-body a { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-print-body .lib-page-link { color: var(--fx-accent-ink); text-decoration: underline dotted; font-weight: 500; }
+/* An image is a block on paper, as the reading view gives it a line of its own: never mid-line in a paragraph, with air around it. */
+.lib-print-body img { display: block; max-width: 100%; height: auto; margin: 0.6em 0; break-inside: avoid; }
+/* The width its editor chose (lib/editor/image-size.ts), as a share of the printed column. */
+.lib-print-body img[data-size="small"] { width: 33%; }
+.lib-print-body img[data-size="medium"] { width: 60%; }
+.lib-print-body img[data-size="full"] { width: 100%; }
+.lib-print-body table { width: 100%; border-collapse: collapse; font-size: 0.95em; }
+.lib-print-body th, .lib-print-body td { padding: 4pt 6pt; border: 1px solid var(--fx-line); text-align: left; vertical-align: top; height: 1.9em; }
+.lib-print-body th { background: var(--fx-surface-2); font-weight: 600; }
+.lib-print-body tr { break-inside: avoid; }
+
+/* An image that is not in the PDF: another site's (§16.8, never fetched), or one the reader could not open. */
+.lib-print-image { display: inline-block; padding: 2pt 6pt; border: 1px dashed var(--fx-line-strong); border-radius: var(--fx-radius); color: var(--fx-muted); font-size: 9pt; }

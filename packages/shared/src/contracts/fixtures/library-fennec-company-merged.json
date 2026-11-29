@@ -1,0 +1,13 @@
+{
+  "$comment": "Cross-product contract (Fennec to Library): a merge, as Fennec sends it and Library unlinks on it. Parsed by both ends with fennecToLibrarySchema. Change only when both sides ship together.",
+  "event": {
+    "v": 1,
+    "source": "fennec",
+    "orgId": "org_example.com",
+    "id": "fev_company_merged_0001",
+    "emittedAt": "2026-11-01T09:05:00.000Z",
+    "type": "fennec.company.merged",
+    "company": { "id": "cmp_acme0002", "name": "Acme Analytics Ltd" },
+    "into": { "id": "cmp_acme0001", "name": "Acme Analytics" }
+  }
+}

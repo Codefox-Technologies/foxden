@@ -1,0 +1,17 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+coverage
+data
+backups
+docs
+*.log
+__pycache__
+*.pyc
+.DS_Store
+# The suite renderer (packages/renderer, through the `renderer` symlink): its own
+# image, built from its own context. Nothing of it belongs in the app image.
+renderer

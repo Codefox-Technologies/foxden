@@ -1,0 +1,179 @@
+/* Navigation: the accent marker means here; outlines belong to focus alone.
+   Native links and details remain useful before the client has loaded. */
+@layer components {
+  .fx-tabs { min-width: 0; }
+  .fx-tabs-bar { display: flex; align-items: center; gap: 16px; min-width: 0; border-bottom: 1px solid var(--fx-line-soft); }
+  .fx-tab-list {
+    --fx-tab-cut-start: linear-gradient(to right, color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent), transparent);
+    --fx-tab-cut-end: linear-gradient(to left, color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent), transparent);
+    position: relative; display: flex; flex: 1; align-items: stretch; gap: 4px; min-width: 0; overflow-x: auto; overscroll-behavior-inline: contain; padding: 4px; margin: -4px -4px -5px; scrollbar-width: thin;
+  }
+  /* More lies past a cut edge: a shadow there, keyed on Tabs' own measurement so it needs no cover in the
+     host's ground (a panel head is not white). It stops 1px short of the foot, so the bar's rule stays whole. */
+  .fx-tab-list[data-cut-start] { background: var(--fx-tab-cut-start) left top / 12px calc(100% - 1px) no-repeat; }
+  .fx-tab-list[data-cut-end] { background: var(--fx-tab-cut-end) right top / 12px calc(100% - 1px) no-repeat; }
+  .fx-tab-list[data-cut-start][data-cut-end] { background: var(--fx-tab-cut-start) left top / 12px calc(100% - 1px) no-repeat, var(--fx-tab-cut-end) right top / 12px calc(100% - 1px) no-repeat; }
+  .fx-tab-list:dir(rtl)[data-cut-start] { background-position: right top; }
+  .fx-tab-list:dir(rtl)[data-cut-end] { background-position: left top; }
+  .fx-tab-list:dir(rtl)[data-cut-start][data-cut-end] { background-position: right top, left top; }
+  .fx-tab-list:dir(rtl) {
+    direction: rtl;
+    --fx-tab-cut-start: linear-gradient(to left, color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent), transparent);
+    --fx-tab-cut-end: linear-gradient(to right, color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent), transparent);
+  }
+  .fx-tab { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 8px; box-sizing: border-box; min-height: var(--fx-control-h); padding: 8px 12px 10px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: var(--fx-muted); font: 500 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); text-decoration: none; white-space: nowrap; cursor: pointer; transition: color var(--fx-motion) var(--fx-ease), background var(--fx-motion) var(--fx-ease); }
+  /* A line tab's hover and press are a rounded ground floating inside the tab, clear of the rule and the bar
+     below it: filling the whole tab down onto the rule read as a box sitting on the line. */
+  .fx-tab::before { content: ""; position: absolute; inset: 4px 0 6px; z-index: -1; border-radius: 6px; background: transparent; transition: background-color var(--fx-motion) var(--fx-ease); }
+  .fx-tab-icon { display: inline-flex; flex: none; }
+  .fx-tab-icon svg { width: 16px; height: 16px; }
+  .fx-tab-label { white-space: nowrap; }
+  .fx-tab[data-current] { color: var(--fx-ink); font-weight: 600; }
+  .fx-tab[data-current]::after { content: ""; position: absolute; inset-inline: 0; bottom: 0; height: 3px; border-radius: 2px 2px 0 0; background: var(--fx-accent); }
+  /* Once Tabs has measured the selected tab, one bar belongs to the strip and travels to the next tab
+     instead of each tab drawing its own. The per-tab bar above is what a page shows before the client
+     runs. Only a change of tab glides ("glide"); the first placement and a resize are still. The offset is
+     measured from the strip's left edge in either direction, so the bar is placed from the left too. */
+  .fx-tab-list[data-indicator] > .fx-tab[data-current]::after { content: none; }
+  .fx-tab-list[data-indicator]::after { content: ""; position: absolute; left: 0; bottom: 4px; width: var(--fx-tab-w, 0px); height: 3px; border-radius: 2px 2px 0 0; background: var(--fx-accent); translate: var(--fx-tab-x, 0px) 0; pointer-events: none; }
+  .fx-tab-list[data-indicator="glide"]::after { transition: translate var(--fx-motion-slow) var(--fx-ease), width var(--fx-motion-slow) var(--fx-ease); }
+  .fx-tab:hover:not([aria-disabled="true"]) { color: var(--fx-ink); }
+  .fx-tab:hover:not([aria-disabled="true"])::before { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-tab:active:not([aria-disabled="true"])::before { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-tab[aria-disabled="true"] { color: var(--fx-muted-soft, var(--fx-muted)); cursor: not-allowed; }
+  /* The mirror of the aside: a control that belongs before the tabs. */
+  .fx-tabs-lead { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  /* Flush: the first tab's label on the container's own left edge. A tab pads
+     12px so its hover ground clears its label, which leaves the first label
+     12px inside everything else in the column, visible under a head band, and
+     every product was correcting it with this same negative margin. The list
+     already pulls back its own 4px of padding, so the start takes both. */
+  .fx-tabs[data-flush] > .fx-tabs-bar > .fx-tab-list { margin-inline-start: -16px; }
+  .fx-tabs[data-flush] > .fx-tabs-bar > .fx-tabs-lead + .fx-tab-list { margin-inline-start: -4px; }
+  .fx-tabs-aside { flex: 0 1 auto; display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0; font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); overflow-wrap: anywhere; }
+  .fx-tab-panel { padding-block: 20px; min-width: 0; border-radius: var(--fx-radius-sm, 4px); color: var(--fx-ink); font: 400 14px/var(--fx-leading-body) var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-tab-panel[hidden] { display: none; }
+  .fx-tabs[data-variant="pills"] .fx-tabs-bar { border: 0; }
+  .fx-tabs[data-variant="pills"] .fx-tab-list { padding-bottom: 4px; margin-bottom: -4px; }
+  .fx-tabs[data-variant="pills"] .fx-tab { min-height: var(--fx-control-h-sm); padding: 6px 10px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-tabs[data-variant="pills"] .fx-tab[data-current] { background: var(--fx-accent-soft); color: var(--fx-ink); box-shadow: inset 0 0 0 1px var(--fx-accent-line, var(--fx-accent-ink)); }
+  .fx-tabs[data-variant="pills"] .fx-tab[data-current]::after, .fx-tabs[data-variant="pills"] .fx-tab::before, .fx-tabs[data-variant="pills"] .fx-tab-list::after { display: none; }
+  .fx-tabs[data-variant="pills"] .fx-tab:hover:not([aria-disabled="true"]):not([data-current]) { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-tabs[data-variant="pills"] .fx-tab:active:not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-tabs[data-size="touch"] .fx-tab { min-height: 44px; padding-inline: 16px; }
+  .fx-tabs[data-size="sm"] .fx-tab { min-height: var(--fx-control-h-sm); padding-inline: 10px; }
+  .fx-tabs[data-size="xs"] .fx-tab { min-height: 26px; padding: 4px 8px 6px; font-size: 12px; font-weight: 500; }
+  .fx-tabs[data-size="xs"] .fx-tab::before { inset: 2px 0 4px; border-radius: var(--fx-radius-sm, 4px); }
+
+  .fx-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  .fx-pagination-range { color: var(--fx-muted); font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .fx-pagination-actions { display: flex; align-items: center; gap: 8px; }
+  .fx-pagination-actions:dir(rtl) .fx-icon { transform: scaleX(-1); }
+  /* A disabled end stays in place, quiet: no fill, so it never reads as pressed. */
+  .fx-pagination-actions [aria-disabled="true"] { color: var(--fx-muted-soft, var(--fx-muted)); background: var(--fx-surface); border-color: var(--fx-line); box-shadow: none; opacity: 1; cursor: not-allowed; }
+
+  .fx-steps { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); list-style: none; padding: 4px; margin: -4px; overflow-x: auto; min-width: 0; }
+  .fx-step { position: relative; min-width: 0; padding-inline-end: 12px; color: var(--fx-muted); }
+  /* The connector is a grey track with the accent laid along it from the start. When a step joins the next
+     (both done), the accent grows across the track; on load it is simply there. */
+  .fx-step:not(:last-child)::after { content: ""; position: absolute; inset-inline: 32px 8px; top: 11px; height: 1px; background: linear-gradient(var(--fx-accent), var(--fx-accent)) left center / 0% 100% no-repeat, var(--fx-line); transition: background-size var(--fx-motion-slow) var(--fx-ease); }
+  .fx-step:not(:last-child):dir(rtl)::after { background-position: right center, 0 0; }
+  .fx-step[data-joined]::after { background-size: 100% 100%, auto; }
+  .fx-step-body { position: relative; display: flex; align-items: flex-start; gap: 9px; color: inherit; text-decoration: none; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-step-mark { position: relative; z-index: 1; flex: none; display: grid; place-items: center; box-sizing: border-box; width: 22px; height: 22px; border: 1px solid var(--fx-control-line, var(--fx-muted)); border-radius: var(--fx-radius-pill); background: var(--fx-surface); color: var(--fx-muted); font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; }
+  /* A step's own glyph sits in its mark at the small icon size, in the step's colour. */
+  .fx-step-mark[data-icon] > svg { width: 12px; height: 12px; }
+  .fx-step-copy { z-index: 1; min-width: 0; }
+  .fx-step-label { display: inline; padding-inline-end: 8px; background: var(--fx-surface); color: var(--fx-ink); font: 500 14px/22px var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: break-word; }
+  .fx-step-description { display: block; margin-top: 3px; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: anywhere; }
+  .fx-step[data-status="done"] { color: var(--fx-ink); }
+  .fx-step[data-status="done"] .fx-step-mark { background: var(--fx-accent-fill); border-color: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+  /* The current step wears the marker: a leading bar down a vertical list, an underline across a row
+     (a bar wedged between the number and the label read as a stray rule). */
+  .fx-steps[data-orientation="vertical"] .fx-step[aria-current="step"] .fx-step-copy { border-inline-start: 3px solid var(--fx-accent); padding-inline-start: 8px; }
+  .fx-steps:not([data-orientation="vertical"]) .fx-step[aria-current="step"] .fx-step-label { text-decoration: underline 3px var(--fx-accent); text-underline-offset: 8px; text-decoration-skip-ink: none; }
+  .fx-step[aria-current="step"] .fx-step-label { color: var(--fx-ink); font-weight: 600; }
+  .fx-step[data-status="error"], .fx-step[data-status="error"] .fx-step-mark { color: var(--fx-danger); }
+  .fx-step[data-status="error"] .fx-step-mark { border-color: var(--fx-danger); }
+  .fx-step-body:is(a):hover .fx-step-label { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+  .fx-step-body:is(a):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-step-body:is(a):active .fx-step-label { background: var(--fx-pressed-ground, var(--fx-accent-soft)); }
+  .fx-steps[data-orientation="vertical"] { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+  .fx-steps[data-orientation="vertical"] .fx-step { padding: 0 0 24px; }
+  .fx-steps[data-orientation="vertical"] .fx-step:last-child { padding-bottom: 0; }
+  .fx-steps[data-orientation="vertical"] .fx-step::after { inset-inline-start: 11px; inset-inline-end: auto; top: 24px; bottom: 3px; width: 1px; height: auto; background-position: center top, 0 0; background-size: 100% 0%, auto; }
+  .fx-steps[data-orientation="vertical"] .fx-step[data-joined]::after { background-size: 100% 100%, auto; }
+  .fx-steps-frame { container: fx-steps / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  @container fx-steps (max-width: 559px) {
+    .fx-steps[data-orientation="horizontal"] { grid-auto-flow: row; grid-auto-columns: auto; overflow: visible; }
+    .fx-steps[data-orientation="horizontal"] .fx-step { padding: 0 0 24px; }
+    .fx-steps[data-orientation="horizontal"] .fx-step:last-child { padding-bottom: 0; }
+    .fx-steps[data-orientation="horizontal"] .fx-step::after { inset-inline-start: 11px; inset-inline-end: auto; top: 24px; bottom: 3px; width: 1px; height: auto; background-position: center top, 0 0; background-size: 100% 0%, auto; }
+    .fx-steps[data-orientation="horizontal"] .fx-step[data-joined]::after { background-size: 100% 100%, auto; }
+    .fx-steps[data-orientation="horizontal"] .fx-step[aria-current="step"] .fx-step-label { text-decoration: none; }
+    .fx-steps[data-orientation="horizontal"] .fx-step[aria-current="step"] .fx-step-copy { border-inline-start: 3px solid var(--fx-accent); padding-inline-start: 8px; }
+  }
+
+  .fx-accordion-frame { container: fx-accordion / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-accordion { min-width: 0; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+  .fx-accordion[data-flush] { border: 0; border-top: 1px solid var(--fx-line-soft); border-radius: 0; background: transparent; }
+  .fx-accordion-item + .fx-accordion-item { border-top: 1px solid var(--fx-line-soft); }
+  .fx-accordion-summary { display: flex; align-items: center; gap: 10px; padding: 16px; color: var(--fx-ink); font: 500 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); list-style: none; cursor: pointer; border-radius: var(--fx-radius); }
+  .fx-accordion-summary::-webkit-details-marker { display: none; }
+  .fx-accordion-summary:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-accordion-summary:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-accordion-chevron { flex: none; color: var(--fx-muted); transition: transform var(--fx-motion) var(--fx-ease); }
+  .fx-accordion-item[open] > .fx-accordion-summary .fx-accordion-chevron { transform: rotate(90deg); }
+  .fx-accordion-summary:dir(rtl) .fx-accordion-chevron { scale: -1 1; }
+  .fx-accordion-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .fx-accordion-meta { flex: 0 0 auto; max-width: 40%; min-width: 0; overflow-wrap: anywhere; margin-inline-start: auto; text-align: end; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; }
+  .fx-accordion-content { max-width: 70ch; padding: 0 16px 16px; padding-inline-start: 42px; color: var(--fx-ink); font: 400 14px/var(--fx-leading-body) var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: anywhere; }
+  .fx-accordion-content > :first-child { margin-top: 0; }
+  .fx-accordion-content > :last-child { margin-bottom: 0; }
+  /* A section glides open and shut where the browser can size to auto; elsewhere it snaps as before. The
+     content is clipped only while it moves: an open section lets a focus ring or a menu past its edge. */
+  @supports (interpolate-size: allow-keywords) {
+    .fx-accordion-item { interpolate-size: allow-keywords; }
+    .fx-accordion-item::details-content { block-size: 0; overflow: clip; }
+    .fx-accordion-item[open]::details-content { block-size: auto; overflow: visible; }
+    @media (prefers-reduced-motion: no-preference) {
+      .fx-accordion-item::details-content { transition: block-size var(--fx-motion-slow) var(--fx-ease), content-visibility var(--fx-motion-slow) allow-discrete, overflow 0s allow-discrete; }
+      .fx-accordion-item[open]::details-content { transition: block-size var(--fx-motion-slow) var(--fx-ease), content-visibility var(--fx-motion-slow) allow-discrete, overflow 0s var(--fx-motion-slow) allow-discrete; }
+    }
+  }
+
+  @container fx-accordion (max-width: 359px) {
+    .fx-accordion-summary { flex-wrap: wrap; }
+    .fx-accordion-meta { flex-basis: calc(100% - 26px); max-width: none; margin-inline-start: 26px; text-align: start; }
+  }
+
+  .fx-anchor-nav { position: sticky; top: var(--fx-anchor-offset, 80px); align-self: start; min-width: 0; max-height: calc(100dvh - var(--fx-anchor-offset, 80px) - 16px); overflow-y: auto; padding: 4px; }
+  .fx-anchor-title { padding: 0 12px 8px; color: var(--fx-muted); font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-anchor-list { list-style: none; padding: 0; margin: 0; }
+  .fx-anchor-link { display: block; position: relative; padding: 8px 12px; padding-inline-start: calc(12px + var(--fx-anchor-level, 0) * 12px); border-radius: var(--fx-radius-sm, 4px); color: var(--fx-muted); font: 500 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); text-decoration: none; overflow-wrap: anywhere; }
+  .fx-anchor-link[aria-current="location"] { background: var(--fx-accent-soft); color: var(--fx-ink); font-weight: 600; border-start-start-radius: 0; border-end-start-radius: 0; }
+  .fx-anchor-link[aria-current="location"]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--fx-accent); }
+  .fx-anchor-link:hover { color: var(--fx-ink); background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-anchor-link:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  /* The collapsed rail clips at 72px, so its brand link is the 40px target the rail is built around and the
+     one ring fits inside the rail at its usual offset (shell.css is shipped, so the kit carries this). */
+  .fx-rail.fx-rail-collapsed .fx-rail-brand { width: 40px; margin-inline: auto; }
+  .fx-navigation-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+  :is(.fx-tab, .fx-tab-panel, .fx-pagination a, .fx-step-body, .fx-accordion-summary, .fx-anchor-link):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-tab-list:focus-visible, .fx-steps:focus-visible, .fx-anchor-nav:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); border-radius: var(--fx-radius-sm, 4px); }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-tab, .fx-tab::before, .fx-tab-list[data-indicator]::after, .fx-accordion-chevron, .fx-steps .fx-step:not(:last-child)::after { transition: none; animation: none; }
+  }
+  @media (pointer: coarse), (max-width: 639px) {
+    .fx-tabs .fx-tab { min-height: 44px; }
+    .fx-tabs-bar { flex-wrap: wrap; gap: 8px; }
+    .fx-tab-list { flex-basis: 100%; }
+    .fx-tabs-aside { padding-block: 4px; }
+    .fx-anchor-link { min-height: 44px; box-sizing: border-box; }
+  }
+  .fx-pagination .fx-btn:active:not(:disabled):not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+
+  /* A focused rail link scrolled into view keeps room for its whole ring. */
+  .fx-rail-nav { scroll-padding-block: 8px; }
+}

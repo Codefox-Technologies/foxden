@@ -1,0 +1,152 @@
+/* Calendar event views. Kind hues are categories; ink alone marks the clock. */
+@layer components {
+  .fx-calendar-view { container: calendar / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; color: var(--fx-ink); background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); font: 400 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif);  box-sizing: border-box; }
+  .fx-calendar-legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; border-bottom: 1px solid var(--fx-line); }
+  .fx-calendar-legend-count { margin-inline-start: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* An extra key names a glyph the events draw, at the size they draw it, in quiet words beside the kinds. */
+  .fx-calendar-legend-extra { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--fx-muted); font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-calendar-legend-extra svg { flex: none; width: 12px; height: 12px; }
+  .fx-calendar-empty { margin: 0; padding: 16px; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-calendar-scroll { overflow: auto; max-height: 600px; position: relative; border-radius: var(--fx-radius); }
+  .fx-calendar-time-grid { display: grid; align-items: stretch; }
+  .fx-calendar-zone, .fx-calendar-day-head { position: sticky; top: 0; z-index: 5; background: var(--fx-surface); border-bottom: 1px solid var(--fx-line); padding: 8px; font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-calendar-zone { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 500; }
+  .fx-calendar-day-head { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .fx-calendar-day-head time { color: var(--fx-ink); font-size: 14px; font-weight: 600; }
+  .fx-calendar-day-head[data-today] time { text-decoration: underline; text-decoration-color: var(--fx-ink); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+  .fx-calendar-all-day-label, .fx-calendar-all-day { padding: 8px 4px; min-width: 0; border-bottom: 1px solid var(--fx-line); font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-calendar-all-day { display: flex; flex-direction: column; align-items: stretch; gap: 4px; border-inline-start: 1px solid var(--fx-line); }
+  .fx-calendar-all-day .fx-calendar-event { min-height: 28px; }
+  .fx-calendar-hours { position: relative; height: 1440px; display: grid; grid-template-rows: repeat(24, 60px); background: var(--fx-surface); }
+  .fx-calendar-hours > span { padding: 2px 8px 0; text-align: end; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+  /* The now tag owns the gutter at its time, so the hour label it would cover steps aside. */
+  .fx-calendar-hours > span[data-covered] { visibility: hidden; }
+  .fx-calendar-hours > .fx-calendar-now-tag { position: absolute; inset-inline-end: 6px; z-index: 1; padding: 0; transform: translateY(-50%); }
+  .fx-calendar-day-track { height: 1440px; min-width: 0; position: relative; isolation: isolate; border-inline-start: 1px solid var(--fx-line); background: repeating-linear-gradient(to bottom, var(--fx-line) 0 1px, transparent 1px 60px); }
+  .fx-calendar-block { min-width: 0; }
+  .fx-calendar-event-frame { container: calendar-event / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-calendar-event { --fx-event-soft: var(--fx-tag-grey-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-grey-ink, var(--fx-muted)); box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 3px; width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius-sm, 4px); color: var(--fx-event-ink); background: var(--fx-event-soft); text-align: start; text-decoration: none; cursor: pointer; font-family: var(--fx-font-body, "Source Sans 3", sans-serif); overflow: hidden; transition: box-shadow var(--fx-motion) var(--fx-ease), background-color var(--fx-motion) var(--fx-ease); }
+  .fx-calendar-event[data-hue="blue"] { --fx-event-soft: var(--fx-tag-blue-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-blue-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="teal"] { --fx-event-soft: var(--fx-tag-teal-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-teal-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="purple"] { --fx-event-soft: var(--fx-tag-purple-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-purple-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="orange"] { --fx-event-soft: var(--fx-tag-orange-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-orange-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="pink"] { --fx-event-soft: var(--fx-tag-pink-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-pink-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="green"] { --fx-event-soft: var(--fx-tag-green-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-green-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="yellow"] { --fx-event-soft: var(--fx-tag-yellow-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-yellow-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="red"] { --fx-event-soft: var(--fx-tag-red-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-red-ink, var(--fx-muted)); }
+  .fx-calendar-event[data-hue="grey"] { --fx-event-soft: var(--fx-tag-grey-soft, var(--fx-surface-2)); --fx-event-ink: var(--fx-tag-grey-ink, var(--fx-muted)); }
+  /* A linked event: a record on a day, drawn as its name with a face before it; draggable to another day where the view takes moves. */
+  .fx-calendar-event[data-link] { flex-direction: row; align-items: center; gap: 6px; text-decoration: none; color: inherit; }
+  .fx-calendar-event[data-link] .fx-calendar-event-title { flex: 1; font-size: var(--fx-text-xs); }
+  .fx-calendar-event-lead { display: inline-flex; flex: none; }
+  .fx-calendar-event[data-movable] { cursor: grab; }
+  .fx-calendar-event[data-movable]:active { cursor: grabbing; }
+  .fx-calendar-event[data-dragging] { opacity: 0.45; }
+  .fx-month-view td[data-drop] { background: var(--fx-accent-soft); outline: 2px dashed var(--fx-accent); outline-offset: -2px; }
+  .fx-month-view[data-week] td { height: 24rem; vertical-align: top; }
+  .fx-calendar-event-title { display: block; flex-shrink: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.25 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-calendar-event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; flex-shrink: 0; min-width: 0; overflow: hidden; white-space: nowrap; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; }
+  /* Status follows the time: a decorative glyph, then the outcome word in its status ink, never the accent. */
+  .fx-calendar-event-status { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+  .fx-calendar-event-icon { display: inline-flex; flex: none; }
+  .fx-calendar-event-icon > svg, .fx-calendar-event-outcome > svg { flex: none; width: 12px; height: 12px; }
+  .fx-calendar-event-outcome { display: inline-flex; align-items: center; gap: 3px; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-calendar-event-outcome[data-tone="danger"] { color: var(--fx-danger); }
+  .fx-calendar-event-outcome[data-tone="warn"] { color: var(--fx-warn); }
+  .fx-calendar-event-outcome[data-tone="good"] { color: var(--fx-success, var(--fx-ink)); }
+  /* On an event's hued ground the success ink measures 4.08 (teal) and 4.46 (purple): a breath of ink keeps
+     the word green and over AA. */
+  .fx-calendar-event .fx-calendar-event-outcome[data-tone="good"] { color: color-mix(in oklab, var(--fx-success, var(--fx-ink)) 72%, var(--fx-ink)); }
+  .fx-calendar-event-outcome[data-tone="info"] { color: var(--fx-info, var(--fx-muted)); }
+  /* Four and six percent deepen the kind wash while keeping its ink above AA (teal: 4.65 and 4.53). */
+  .fx-calendar-event:hover:not(:disabled) { background: color-mix(in oklab, var(--fx-event-soft) 96%, var(--fx-event-ink)); }
+  .fx-calendar-event:active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-calendar-event[data-past] { color: var(--fx-muted); }
+  .fx-calendar-event[data-cancelled] .fx-calendar-event-title { text-decoration: line-through; }
+  .fx-calendar-event[data-selected] { color: var(--fx-ink); background: var(--fx-accent-soft); border-color: var(--fx-accent); box-shadow: inset 0 0 0 .5px var(--fx-accent); }
+  .fx-calendar-event[data-selected]:hover:not(:disabled) { background: color-mix(in oklab, var(--fx-accent-soft) 94%, var(--fx-accent-ink)); }
+  .fx-calendar-event[data-selected]:active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-calendar-event[data-short] { padding-block: 2px; }
+  .fx-calendar-event-meta .fx-calendar-event-start { display: none; }
+  /* A month chip: the title on up to two lines, then the start time, quieter, with its status. */
+  .fx-calendar-event[data-month] { gap: 1px; padding: 3px 6px 4px; border-color: transparent; }
+  .fx-calendar-event[data-month] .fx-calendar-event-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: break-word; font-size: 12px; line-height: 1.3; }
+  .fx-calendar-event[data-month] .fx-calendar-event-meta .fx-calendar-event-start { display: inline; font-weight: 400; }
+  @container calendar-event (max-width: 119px) {
+    .fx-calendar-event:not([data-agenda]) .fx-calendar-event-range { display: none; }
+    .fx-calendar-event:not([data-agenda]) .fx-calendar-event-meta .fx-calendar-event-start { display: inline; }
+  }
+  @container calendar-event (max-width: 71px) {
+    .fx-calendar-event:not([data-agenda]) .fx-calendar-event-meta { display: none; }
+  }
+  .fx-calendar-day-track .fx-calendar-event { height: 100%; min-height: 24px; box-shadow: 0 0 0 2px var(--fx-surface); }
+  .fx-calendar-day-track .fx-calendar-event[data-selected]:not(:disabled) { box-shadow: 0 0 0 2px var(--fx-surface), inset 0 0 0 .5px var(--fx-accent); }
+  .fx-calendar-day-track .fx-calendar-event-frame:focus-within { z-index: 100 !important; }
+  .fx-calendar-event:disabled { color: var(--fx-faint, var(--fx-muted)); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: default; }
+  div.fx-calendar-event { cursor: default; }
+  /* Today's lane keeps the ink hairline and a head dot; the tag itself is in the gutter. */
+  .fx-calendar-now { position: absolute; z-index: 101; left: 0; right: 0; height: 0; border-top: 1px solid var(--fx-ink); pointer-events: none; }
+  .fx-calendar-now::before { content: ""; position: absolute; inset-inline-start: -4px; top: -4px; width: 7px; height: 7px; border-radius: 50%; background: var(--fx-ink); }
+  .fx-calendar-more { display: inline-flex; width: fit-content; max-width: 100%; padding: 4px; border: 1px solid transparent; border-radius: var(--fx-radius-sm, 4px); color: var(--fx-accent-ink); background: transparent; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); white-space: nowrap; cursor: pointer; }
+  .fx-calendar-more:hover { text-decoration: underline; }
+  .fx-calendar-more:active {  border-color: var(--fx-pressed-edge, var(--fx-accent)); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-calendar-more:disabled { color: var(--fx-faint, var(--fx-muted)); background: transparent; border-color: var(--fx-line); box-shadow: none; cursor: default; }
+  .fx-calendar-details { display: flex; flex-direction: column; align-items: stretch; gap: 12px; width: 320px; max-width: calc(100vw - 24px); max-height: min(480px, 80vh); overflow: auto; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-calendar-details h3 { margin: 0; font: 600 16px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: break-word; }
+  .fx-calendar-details p { margin: 0; font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-calendar-more-list { display: grid; gap: 6px; }
+  /* The month view owns its class: it fills its frame, and under 640px it is the month's agenda (below). */
+  .fx-month-view { width: 100%; table-layout: fixed; border-collapse: collapse; }
+  .fx-month-view th { padding: 10px 8px; text-align: start; border-bottom: 1px solid var(--fx-line); font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-month-view td { padding: 6px; vertical-align: top; height: 130px; border-inline-end: 1px solid var(--fx-line); border-bottom: 1px solid var(--fx-line); }
+  .fx-month-view td:last-child { border-inline-end: 0; }
+  .fx-month-view tr:last-child td { border-bottom: 0; }
+  .fx-month-view td[data-outside], .fx-month-view td[data-weekend] { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-month-view-agenda { display: none; }
+  @container calendar (max-width: 639px) {
+    .fx-month-view { display: none; }
+    .fx-month-view-agenda { display: block; }
+  }
+  .fx-calendar-date { display: inline-block; padding: 2px 4px 5px; margin-bottom: 4px; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); }
+  .fx-calendar-date[aria-current="date"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  .fx-month-view-events { display: grid; gap: 4px; }
+  .fx-calendar-agenda { list-style: none; padding: 0; margin: 0; }
+  .fx-calendar-event[data-month][data-selected]:not(:disabled) { border-color: var(--fx-accent); }
+  .fx-calendar-event[data-month]:disabled { border-color: var(--fx-line); background: transparent; box-shadow: none; }
+  .fx-calendar-event-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--fx-event-ink); }
+  /* A kind's glyph leads a month event's time where the dot would; a title glyph (a private meeting's lock) sits
+     inline before the title, so it wraps and clamps with it. Both draw at the small register's 12px. */
+  .fx-calendar-event-kind { display: inline-flex; flex: none; }
+  .fx-calendar-event-kind > svg, .fx-calendar-event-title-icon > svg { width: 12px; height: 12px; }
+  .fx-calendar-event-title-icon { display: inline-block; margin-inline-end: 3px; vertical-align: -1px; }
+  .fx-calendar-event-title-icon > svg { display: block; }
+  .fx-calendar-event-start { flex: none; white-space: nowrap; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; }
+  .fx-calendar-event[data-cancelled] { color: var(--fx-faint, var(--fx-muted)); }
+  .fx-calendar-event[data-month][data-cancelled] { background: transparent; text-decoration: line-through; }
+  .fx-calendar-agenda .fx-list-group-items > li { min-width: 0; padding: 0; border-bottom: 1px solid var(--fx-line); }
+  .fx-calendar-agenda .fx-list-group-items > li:last-child { border-bottom: 0; }
+  .fx-calendar-event[data-agenda] { position: relative; display: grid; grid-template-columns: 120px minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; padding: 12px 16px; border: 0; border-radius: var(--fx-radius-sm, 4px); color: var(--fx-ink); background: var(--fx-surface); box-shadow: none; }
+  .fx-calendar-event[data-agenda] .fx-calendar-event-meta { grid-column: 1; grid-row: 1; color: var(--fx-muted); }
+  .fx-calendar-event[data-agenda] .fx-calendar-event-title { grid-column: 2; grid-row: 1; }
+  .fx-calendar-event[data-agenda] > .fx-calendar-event-status { grid-column: 2; grid-row: 2; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  .fx-calendar-event[data-agenda]:hover:not(:disabled) { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-calendar-event[data-agenda]:active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-calendar-event[data-agenda][data-selected] { background: var(--fx-accent-soft); }
+  .fx-calendar-event[data-agenda][data-selected]:hover:not(:disabled) { background: color-mix(in oklab, var(--fx-accent-soft) 94%, var(--fx-accent-ink)); }
+  .fx-calendar-event[data-agenda][data-selected]:active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-calendar-event[data-agenda][data-selected]:not(:disabled)::before { content: ""; position: absolute; inset-inline-start: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 3px 3px 0; background: var(--fx-accent); }
+  .fx-calendar-event[data-agenda][data-cancelled], .fx-calendar-event[data-agenda][data-cancelled] .fx-calendar-event-meta { color: var(--fx-faint, var(--fx-muted)); text-decoration: line-through; }
+  .fx-calendar-event[data-agenda]:disabled { color: var(--fx-faint, var(--fx-muted)); background: transparent; box-shadow: none; }
+  @container calendar (max-width: 419px) {
+    .fx-calendar-event[data-agenda] { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+    .fx-calendar-event[data-agenda] .fx-calendar-event-meta { grid-column: 1 / -1; grid-row: 1; }
+    .fx-calendar-event[data-agenda] .fx-calendar-event-title { grid-column: 1 / -1; grid-row: 2; }
+    .fx-calendar-event[data-agenda] > .fx-calendar-event-status { grid-column: 1 / -1; grid-row: 3; }
+  }
+  .fx-calendar-event:focus-visible, .fx-calendar-more:focus-visible, .fx-calendar-scroll:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-calendar-event:focus-visible { outline-offset: calc(var(--fx-focus-width) * -1); }
+  .fx-calendar-scroll:focus-visible { outline-offset: -2px; }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-calendar-event { transition: none; animation: none; }
+  }
+}

@@ -1,0 +1,117 @@
+/* The phone leg. Sized for a thumb, not a cursor: this is the one Corsac
+   surface that is never used on a desktop. */
+
+.shell {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+  background: #faf8f5;
+  color: #221f1a;
+  font-family: var(--font-source-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #574f46;
+}
+
+.error {
+  margin: 0;
+  font-size: 14px;
+  color: #a04138;
+}
+
+/* Tall enough to sign across, and touch-action:none so a stroke never
+   scrolls the page out from under the finger drawing it. */
+.canvas {
+  flex: 1;
+  min-height: 220px;
+  width: 100%;
+  touch-action: none;
+  background: #fff;
+  border: 1px dashed #c9c4bd;
+  border-radius: 12px;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.btn,
+.btnPrimary {
+  box-sizing: border-box;
+  appearance: none;
+  width: 100%;
+  border-radius: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  /* A thumb surface: a long press must not select the label. The tap
+     flash and the double-tap wait are app/globals.css's. */
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    transform var(--fx-motion-press) var(--fx-ease),
+    opacity var(--fx-motion) var(--fx-ease),
+    background-color var(--fx-motion) var(--fx-ease),
+    box-shadow var(--fx-motion) var(--fx-ease);
+}
+
+.btn {
+  /* Secondary: smaller thumb target, quiet styling — this is not the action
+     most signers take. */
+  min-height: 44px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #574f46;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.btnPrimary {
+  /* Primary: the one action this screen exists for. Big thumb target,
+     unmistakable weight. */
+  min-height: 58px;
+  border: none;
+  background: #221f1a;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 4px 14px rgba(34, 31, 26, 0.28);
+}
+
+.btnPrimary:active:not(:disabled) {
+  transform: scale(var(--fx-press-scale));
+  box-shadow: 0 2px 8px rgba(34, 31, 26, 0.24);
+}
+
+.btn:active:not(:disabled) {
+  background: rgba(87, 79, 70, 0.08);
+  transform: scale(var(--fx-press-scale));
+}
+
+.btn:disabled,
+.btnPrimary:disabled {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+.btn:focus-visible,
+.btnPrimary:focus-visible {
+  outline: 2px solid #574f46;
+  outline-offset: 2px;
+}

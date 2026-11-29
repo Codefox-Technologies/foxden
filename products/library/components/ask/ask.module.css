@@ -1,0 +1,57 @@
+/* Ask (design §13.2): the panel, its answers and their citations, and a cited version's highlight. Chassis vars only. */
+
+/* A drawer at a desk, a bottom sheet on a phone: the same body either way. */
+.panel { padding: 0; display: flex; flex-direction: column; }
+.panel[open] { display: flex; }
+/* The conversation scrolls; the question box stays at the panel's foot, its one line about AI under it. */
+.body { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+.talk { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--fx-space-2) 20px var(--fx-space-5); }
+.body > p { margin: 0; padding: 0 20px 20px; }
+.body a { color: var(--fx-accent-ink); }
+.foot { flex: none; display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3) 20px var(--fx-space-4); border-top: 1px solid var(--fx-line); background: var(--fx-surface); }
+.note { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.form { display: flex; gap: var(--fx-space-2); align-items: stretch; }
+.form input { flex: 1; min-width: 0; }
+
+.turns { display: grid; gap: var(--fx-space-5); margin: 0; padding: 0; list-style: none; }
+.turn { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.turn + .turn { padding-top: var(--fx-space-5); border-top: 1px solid var(--fx-line-soft); }
+/* The question, as the person asked it: the heading its answer sits under. */
+.question { margin: 0; font-size: inherit; font-weight: var(--fx-weight-label); line-height: var(--fx-leading-body); overflow-wrap: anywhere; }
+.working { display: flex; align-items: center; gap: var(--fx-space-2); margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+.status { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.reading { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: var(--fx-text-sm); }
+.reading li { color: var(--fx-muted); }
+.reading a, .left a { color: var(--fx-ink); font-weight: var(--fx-weight-label); }
+
+.claims { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--fx-space-4); }
+.claim { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.claim > p { margin: 0; line-height: 1.55; }
+
+.citations { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--fx-space-2); }
+.citation { display: grid; gap: 2px; min-width: 0; padding-left: var(--fx-space-3); box-shadow: inset 2px 0 0 var(--fx-line); }
+.citation a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--fx-space-2); min-height: 32px; color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); text-decoration: none; }
+.citation a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.citation a span { color: var(--fx-muted); font-weight: normal; }
+.citation q { color: var(--fx-muted); font-size: var(--fx-text-sm); overflow-wrap: anywhere; }
+
+.left { margin: 0; padding: var(--fx-space-2) var(--fx-space-3); border-radius: var(--fx-radius); background: var(--fx-surface-2); font-size: var(--fx-text-sm); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); align-items: center; }
+.refused { margin: 0; color: var(--fx-danger); }
+
+/* A cited version, its quote marked. */
+.cited { scroll-margin-top: 30vh; background: var(--fx-accent-soft); color: var(--fx-accent-ink); border-radius: 3px; box-shadow: 0 0 0 2px var(--fx-accent-soft); }
+.banner { margin: 0 0 var(--fx-space-4); }
+
+.read > summary { cursor: pointer; }
+
+/* A phone's 44px floor for every link and toggle the panel draws. */
+@media (max-width: 639px) {
+  .talk { padding-inline: 16px; }
+  .body > p { padding: 0 16px 16px; }
+  .foot { padding-inline: 16px; padding-bottom: max(var(--fx-space-4), env(safe-area-inset-bottom, 0px)); }
+  .citation a { min-height: 44px; }
+  .reading a, .left a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+  .read > summary { display: flex; align-items: center; min-height: 44px; }
+}

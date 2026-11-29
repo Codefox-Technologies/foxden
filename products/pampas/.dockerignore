@@ -1,0 +1,12 @@
+# Host node_modules must never reach the image: the host is glibc, the image
+# is musl — native bindings (@node-rs/argon2) differ. npm ci runs in-image.
+# A bare "node_modules" pattern matches at every depth, so this also covers
+# packages/core/node_modules and packages/react/node_modules.
+node_modules
+.next
+data
+*.tsbuildinfo
+.env
+.env.*
+test-results
+playwright-report

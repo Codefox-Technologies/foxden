@@ -1,0 +1,413 @@
+/*
+ * A room's gate (design §11.4, §11.9): the owner's Gate tab and the visitor's gate pages.
+ * Chassis roles only. The visitor's controls are the touch register; the room's own accent arrives as
+ * --room-accent* on the visitor page's root (visitor.module.css): the client's, or Vulpes' claret.
+ */
+
+/* ── the owner's Gate tab ─────────────────────────────────────────────── */
+
+.position {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+  font-weight: 600;
+  font-size: var(--fx-text-sm);
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+/* A step's warning: a notice in the warning's own soft and a hairline all round, never a side tab. */
+.warning {
+  display: block;
+  padding: var(--fx-space-2) var(--fx-space-3);
+  border: 1px solid color-mix(in srgb, var(--fx-warn) 30%, var(--fx-line));
+  background: var(--fx-warn-soft, var(--fx-surface-2));
+  color: var(--fx-ink);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+  border-radius: var(--fx-radius);
+}
+
+.notice {
+  margin: 0;
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+}
+
+.fact {
+  margin: 0;
+  font-size: var(--fx-text-sm);
+  color: var(--fx-muted);
+  line-height: var(--fx-leading-body);
+}
+
+.opensFor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  min-width: 0;
+}
+
+.choice {
+  display: flex;
+  gap: var(--fx-space-3);
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.choice input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.choiceText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.choiceLabel {
+  font-weight: 600;
+}
+
+.questions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+}
+
+.questionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-2);
+}
+
+.questionNumber {
+  font-weight: 600;
+  font-size: var(--fx-text-sm);
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-1);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--fx-space-3);
+}
+
+@media (min-width: 640px) {
+  .formRow {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.note {
+  font-size: var(--fx-text-sm);
+  color: var(--fx-ink);
+  overflow-wrap: anywhere;
+}
+
+.records {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+}
+
+.record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  padding-top: var(--fx-space-3);
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.recordTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.recordLine {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+  overflow-wrap: anywhere;
+}
+
+.answers {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+}
+
+.answers dt {
+  font-size: var(--fx-text-sm);
+  color: var(--fx-muted);
+}
+
+.answers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ── the visitor's gate (phone first) ─────────────────────────────────── */
+
+.gate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  min-width: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  min-width: 0;
+}
+
+.form > a,
+.form > button {
+  align-self: stretch;
+}
+
+@media (min-width: 640px) {
+  .form > a,
+  .form > button {
+    align-self: flex-start;
+  }
+}
+
+.error {
+  margin: 0;
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border-radius: var(--fx-radius);
+  background: var(--fx-danger-soft);
+  color: var(--fx-danger-ink);
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+}
+
+.error:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+
+.terms {
+  padding: var(--fx-space-4);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* The terms' own first heading starts the box, not a gap. */
+.terms :global(.lib-delivered) > :first-child {
+  margin-top: 0;
+}
+
+.agree {
+  display: flex;
+  gap: var(--fx-space-3);
+  align-items: center;
+  min-height: 44px;
+  padding: var(--fx-space-3);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+  cursor: pointer;
+}
+
+.agree input,
+.option input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--ra, var(--fx-accent));
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.choices legend {
+  margin-bottom: var(--fx-space-2);
+}
+
+.option {
+  display: flex;
+  gap: var(--fx-space-3);
+  align-items: center;
+  min-height: 48px;
+  padding: 0 var(--fx-space-3);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.option:has(input:checked) {
+  border-color: var(--ra, var(--fx-accent));
+}
+
+.small {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+}
+
+/* What a shut gate asks: a notice in the room's whisper with a hairline in its accent all round, never a side tab. */
+.prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-4);
+  border: 1px solid color-mix(in srgb, var(--ra, var(--fx-accent)) 24%, var(--fx-line));
+  border-radius: var(--fx-radius-lg);
+  background: var(--ra-whisper, var(--fx-surface));
+}
+
+@media (min-width: 640px) {
+  .prompt {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  padding-top: var(--fx-space-4);
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.progressTitle {
+  font-family: var(--fx-font-display);
+  margin: 0;
+  font-size: var(--fx-text-sm);
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+}
+
+.step {
+  display: flex;
+  gap: var(--fx-space-3);
+  align-items: center;
+  min-height: 44px;
+}
+
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--fx-radius-pill);
+  border: 1.5px solid var(--fx-line-strong);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  font-weight: 600;
+}
+
+.step[data-state="done"] .mark {
+  border-color: var(--ra-fill, var(--fx-accent-fill));
+  background: var(--ra-fill, var(--fx-accent-fill));
+  color: var(--ra-on-fill, var(--fx-accent-fill-ink));
+}
+
+.step[aria-current="step"] .mark {
+  border-color: var(--ra, var(--fx-accent));
+  color: var(--ra-ink, var(--fx-accent-ink));
+}
+
+.stepText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stepTitle {
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.stepState {
+  font-size: var(--fx-text-sm);
+  color: var(--fx-muted);
+}
+
+/* The sheet over a shut item (0044, UnlockSheet): the drawer's body scrolls between its head and the edge. */
+.sheetBody {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--fx-space-5, 20px);
+  text-align: start;
+}
+
+/* A shut item's own line: when it opens, and the button that takes the step in the sheet. */
+.shut {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fx-space-3);
+}

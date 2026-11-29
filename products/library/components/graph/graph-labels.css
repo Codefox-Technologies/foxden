@@ -1,0 +1,37 @@
+/*
+ * Typographic roles for the map's HTML names, set by canvas.ts on each
+ * `.lib-graph-label` as data-role: a space in small caps, a region (branch) in italic. Pages' names are
+ * drawn on the canvas by canvas.ts itself (hub 600, page 400, focused 700 with a shadow of the stage's rim).
+ *
+ * The stage is dark: names take the suite's dark ink, counts and quiet words its muted cut, and each carries a 2px
+ * shadow of the rim at 80% so it reads over threads (the variables are graph-stage.css's).
+ *
+ * Import AFTER app/styles/graph.css: these rules are scoped to `.lib-graph-labels` so they outrank its
+ * tier rules, and only the inks and the fade differ.
+ */
+.lib-graph-labels .lib-graph-label { text-shadow: var(--lib-graph-stage-shadow); }
+.lib-graph-labels .lib-graph-label[data-role="space"] {
+  font-family: var(--brand-font-body), 'Source Sans 3', system-ui, sans-serif;
+  font-size: 13px; font-weight: 600; font-variant-caps: all-small-caps; letter-spacing: 0.08em;
+  color: var(--lib-graph-stage-ink);
+}
+.lib-graph-labels .lib-graph-label[data-role="region"] {
+  font-size: 14px; font-style: italic; font-weight: 500;
+  color: var(--lib-graph-stage-ink);
+}
+/* The count beside a name stays upright and quiet. */
+.lib-graph-labels .lib-graph-label[data-role] span { font-style: normal; font-variant-caps: normal; letter-spacing: 0; color: var(--lib-graph-stage-muted); }
+/* A space's kind, as a glyph before its name (people: a team, a briefcase: a client matter, a branch: from git), the
+   icons of components/icons.tsx drawn as a mask in the name's own ink. Its territory's outline says the same. */
+.lib-graph-labels .lib-graph-kind {
+  display: inline-block; width: 12px; height: 12px; margin-right: 5px; vertical-align: -1px;
+  background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat;
+}
+.lib-graph-labels .lib-graph-label[data-kind="team"] .lib-graph-kind { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2%22/%3E%3Ccircle cx=%229%22 cy=%227%22 r=%224%22/%3E%3Cpath d=%22M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8%22/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2%22/%3E%3Ccircle cx=%229%22 cy=%227%22 r=%224%22/%3E%3Cpath d=%22M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8%22/%3E%3C/svg%3E"); }
+.lib-graph-labels .lib-graph-label[data-kind="client"] .lib-graph-kind { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16%22/%3E%3Crect x=%222%22 y=%226%22 width=%2220%22 height=%2214%22 rx=%222%22/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16%22/%3E%3Crect x=%222%22 y=%226%22 width=%2220%22 height=%2214%22 rx=%222%22/%3E%3C/svg%3E"); }
+.lib-graph-labels .lib-graph-label[data-kind="mirrored"] .lib-graph-kind { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 3v12%22/%3E%3Ccircle cx=%2218%22 cy=%226%22 r=%223%22/%3E%3Ccircle cx=%226%22 cy=%2218%22 r=%223%22/%3E%3Cpath d=%22M18 9a9 9 0 0 1-9 9%22/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22black%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 3v12%22/%3E%3Ccircle cx=%2218%22 cy=%226%22 r=%223%22/%3E%3Ccircle cx=%226%22 cy=%2218%22 r=%223%22/%3E%3Cpath d=%22M18 9a9 9 0 0 1-9 9%22/%3E%3C/svg%3E"); }
+/* Labels fade in and out (120 ms, LABEL_FADE_MS in canvas.ts); they never pop, slide or rotate. */
+.lib-graph-labels .lib-graph-label { transition: opacity 120ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .lib-graph-labels .lib-graph-label { transition: none; }
+}

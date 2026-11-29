@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "pages": [{ "id": "score_page", "title": "Your experience" }],
+  "fields": [
+    { "id": "score", "key": "score", "type": "opinion_scale", "label": "How likely are you to recommend us to a colleague?", "pageId": "score_page", "required": true, "scale": { "min": 0, "max": 10, "minLabel": "Not at all likely", "maxLabel": "Extremely likely" } },
+    { "id": "reason", "key": "reason", "type": "long_text", "label": "What led you to give us @{field.score|that score} out of 10?", "pageId": "score_page", "required": true, "validation": { "minLength": 10, "maxLength": 2500 } },
+    { "id": "follow_up", "key": "follow_up", "type": "yes_no", "label": "May we contact you about this feedback?", "pageId": "score_page", "required": true },
+    { "id": "follow_up_email", "key": "follow_up_email", "type": "email", "label": "Which email should we use?", "pageId": "score_page", "hiddenByDefault": true, "autocomplete": "email" }
+  ],
+  "logic": [
+    { "id": "follow-up-email", "when": { "all": [{ "source": "field:follow_up", "operator": "is", "value": true }] }, "then": [{ "action": "show", "fieldId": "follow_up_email" }, { "action": "require", "fieldId": "follow_up_email" }] }
+  ],
+  "variables": [],
+  "hiddenFields": ["survey_wave"],
+  "screens": {
+    "welcome": { "title": "One quick question", "message": "Your answer helps us decide what to improve next." },
+    "thankYou": { "title": "Thank you for the feedback.", "message": "We’ve recorded your score of @{field.score|your choice} out of 10 and the reason behind it." }
+  },
+  "layout": "focus",
+  "theme": { "presetId": "minimal", "density": "compact" },
+  "settings": { "privacy": {}, "captureUtm": false, "locale": "en" }
+}

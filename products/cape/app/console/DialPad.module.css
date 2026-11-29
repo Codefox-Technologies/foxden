@@ -1,0 +1,63 @@
+/* Plan 03 P1: the bare dial pad — chassis roles only (`--fx-*`). The call's states are the call screen's (plan 03 P2). */
+.pad { margin-top: 16px; display: grid; gap: 10px; justify-items: start; }
+.form { display: grid; gap: 6px; width: min(100%, 420px); }
+.row { display: flex; gap: 8px; }
+.number { flex: 1; min-width: 0; }
+.number input { font-family: var(--brand-font-mono), monospace; }
+.hint { margin: 0; font-size: 12px; color: var(--fx-muted); }
+/* 0081: an admin's "to change this" line under a refusal — quieter than the refusal itself. */
+.fix { margin: 0; font-size: 12px; color: var(--fx-muted); }
+.fix b { color: var(--fx-ink); font-weight: 600; }
+.fix a { color: var(--fx-ink); text-underline-offset: 2px; overflow-wrap: anywhere; }
+/* Under the result card's line, an admin's fix takes the whole row. */
+.resultBody > .fix { flex-basis: 100%; order: 1; }
+
+/* Plan 03 P2: the result card of a call that never connected — in the filed row's place (Softphone.module.css .filedRow),
+   in its grammar: a card that says what happened, then the line and the two keys. */
+.resultCard { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--fx-surface-2); min-width: 0; }
+.resultCard svg { flex: none; width: 20px; height: 20px; color: var(--fx-ink); }
+.resultCard[data-result="not-placed"] svg { color: var(--fx-danger); }
+.resultCard b { display: block; font-family: var(--brand-font-display), sans-serif; font-size: 20px; font-weight: 640; letter-spacing: -0.01em; line-height: 1.2; }
+.resultCard span { display: block; font: 13px/1.35 var(--brand-font-mono), monospace; color: var(--fx-muted); overflow-wrap: anywhere; }
+.resultBody { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; min-width: 0; }
+.resultWhy { margin: 0; font-size: 14px; color: var(--fx-ink); max-width: 46ch; }
+.resultKeys { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Plan 03 P3: what kind of call — the library's radios, then what the chosen kind means. */
+.purposes { margin: 4px 0 0; display: grid; gap: 6px; min-width: 0; }
+.purposes :global(.fx-choice) { min-height: 24px; align-items: center; } /* each label is the 24 px target (WCAG 2.5.8) */
+
+/* Plan 03 P3: the consent keys on a connected call — one quiet row under the call keys. */
+.consent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; min-width: 0; }
+.consentLabel { font-size: 13px; font-weight: 600; color: var(--fx-ink); }
+.consentKeys { display: inline-flex; gap: 8px; }
+.consentNote { font-size: 12px; color: var(--fx-muted); min-width: 0; }
+/* Stage 3c review M7: on a wide screen the keys take the column beside the meters and their slot (both stop at 780 px),
+   so the call adds no height at 1366×768. The call body is their positioned ancestor; the transfer sheet lies over them. */
+@media (min-width: 1320px) {
+  .consent { position: absolute; top: 16px; right: 0; width: min(300px, calc(100% - 808px)); margin: 0; display: grid; align-content: start; gap: 6px; }
+  .consentNote { line-height: 1.35; }
+}
+/* Plan 06 P4: a number handed over by Fennec's "Call with Cape" (an Alert note) — the source and the contact, above the number. */
+.fennec { max-width: 100%; }
+
+/* The Dialer page (Bastian, #cape-calls) — one column like a phone's: the number in use, the number, the keys, Call. */
+.dialer { display: grid; justify-items: center; padding: 24px 16px 32px; }
+.dialerForm { display: grid; gap: 14px; width: min(100%, 360px); justify-items: stretch; }
+.using { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 999px; background: var(--fx-surface-2); min-width: 0; }
+.using :global(.fx-field) { flex: 1; min-width: 0; }
+.using select { width: 100%; }
+.flag { flex: none; display: grid; place-items: center; width: 28px; height: 28px; font-size: 20px; line-height: 1; color: var(--fx-muted); }
+.usingOne { display: grid; gap: 2px; min-width: 0; }
+.usingLabel { font-size: 12px; color: var(--fx-muted); }
+.usingOne b { font: 600 15px/1.3 var(--brand-font-mono), monospace; color: var(--fx-ink); overflow-wrap: anywhere; }
+.dialerNumber input { font-size: 22px; text-align: center; letter-spacing: 0.02em; min-height: 48px; }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.key { display: grid; place-items: center; align-content: center; gap: 0; min-height: 56px; border: 0; border-radius: 12px; background: transparent; color: var(--fx-ink);
+  font: 500 24px/1 var(--brand-font-display), sans-serif; cursor: pointer; }
+.key small { font: 600 10px/1.2 var(--brand-font-mono), monospace; letter-spacing: 0.08em; color: var(--fx-muted); }
+.key:hover:not(:disabled) { background: var(--fx-surface-2); }
+.key:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.key:disabled { opacity: 0.45; cursor: default; }
+.callKey { justify-self: center; width: 64px; height: 64px; min-height: 64px; padding: 0; border-radius: 50%; }
+.usingOne > span:not(.usingLabel) { font-size: 14px; color: var(--fx-ink); }

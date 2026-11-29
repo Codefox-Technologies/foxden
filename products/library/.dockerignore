@@ -1,0 +1,43 @@
+# Host node_modules must never reach the image: the host is glibc, the image is musl. npm ci runs
+# in-image. The materialized packages/shared and packages/brand carry their own, never wanted: at run
+# time the shared source resolves the app's copies.
+node_modules
+.next
+*.tsbuildinfo
+.env
+.env.*
+test-results
+playwright-report
+# The renderer is its own image, built from its own context (renderer/Dockerfile).
+renderer
+
+# What runs nothing in production stays out of the image (build-phase §10 item 7): every test, the
+# test helpers and fakes, every fixture, the e2e worlds, the drills and evaluations that seed a test
+# database, and an install's own import maps and mirror files. An importer run in production takes its
+# map as a file mounted into the one-off container. A new test file, fixture or
+# map gets covered here.
+**/*.test.ts
+**/*.test.tsx
+**/*.test.mjs
+**/tests
+**/fixtures
+**/test-*.ts
+**/*-test-client.ts
+e2e
+eval
+lib/test
+lib/suite/fake.ts
+lib/ask/eval.ts
+vitest*.config.ts
+playwright.config.ts
+packages/brand/testing
+scripts/maps
+scripts/mirrors
+scripts/acceptance-*.sh
+scripts/*-drill.sh
+scripts/*-drill.ts
+scripts/rollback-drill-editors.ts
+scripts/ask-eval.ts
+scripts/search-load.ts
+scripts/load-test.ts
+scripts/test-*.sh

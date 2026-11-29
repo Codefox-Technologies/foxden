@@ -1,0 +1,19 @@
+-- 0010_sso: SSO users have no local password.
+--
+-- `password_hash` was NOT NULL because every account arrived through /setup or
+-- a reset, and both set one. A Google sign-in creates a user with no password
+-- at all. The alternatives are worse: a sentinel digest makes "has no local
+-- password" indistinguishable from "has one" in every query and every UI, and
+-- argon2's verify() rejects a malformed digest by throwing — lib/auth/password.ts
+-- only survives that by catching. Corsac settled the same question the same way
+-- (its migration 0006), and Fennec before it (0016).
+--
+-- Nothing else changes for SSO: users are keyed by email match/creation, and
+-- the Google `sub` is reported to Codefox Admin (POST /api/apps/link) rather
+-- than stored here.
+--
+-- Deliberately no seeded accounts. Pampas is self-hostable, and a migration
+-- that inserts a Codefox address would plant it in every install and close
+-- /setup on a first boot that has not happened yet. Provisioning a named admin
+-- is `scripts/provision-admin.ts`, run against one instance on purpose.
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;

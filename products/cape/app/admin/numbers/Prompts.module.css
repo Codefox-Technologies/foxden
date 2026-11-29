@@ -1,0 +1,12 @@
+/* 0078: what callers hear on a number — one block per prompt slot, the chosen prompt edited inline beneath it.
+   Chassis vars only (packages/brand/css/den.css). */
+.slots { display: grid; gap: 16px; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); max-width: 680px; }
+.title { margin: 0; font-size: 16px; }
+.note { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); line-height: var(--fx-leading-body); }
+.slot { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--fx-line-soft); }
+.prompt { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); }
+.shared { margin: 0; font-size: var(--fx-text-sm); font-weight: 600; }
+.reason { margin: -4px 0 0; font-size: var(--fx-text-sm); color: var(--fx-muted); max-width: 560px; }
+.status { margin: 0; font-size: 14px; }
+.player { width: 100%; max-width: 420px; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

@@ -1,0 +1,420 @@
+{
+  "action:app/(admin)/forms/[id]/build/theme-actions.ts#deletePresetAction": "delete_theme_preset",
+  "action:app/(admin)/forms/[id]/build/theme-actions.ts#savePresetAction": "save_theme_preset",
+  "action:app/(admin)/forms/[id]/destinations/actions.ts#createDestinationAction": "create_destination",
+  "action:app/(admin)/forms/[id]/destinations/actions.ts#deleteDestinationAction": "delete_destination",
+  "action:app/(admin)/forms/[id]/destinations/actions.ts#replayDeliveryAction": "replay_delivery",
+  "action:app/(admin)/forms/[id]/destinations/actions.ts#rotateSecretAction": {
+    "exempt": "human",
+    "why": "Shows a new webhook signing secret once. The leak rule in lib/mcp/tools.ts and MCP_INSTRUCTIONS (no tool returns a token or a secret; create_destination withholds the secret too) keeps it on the dashboard."
+  },
+  "action:app/(admin)/forms/[id]/destinations/actions.ts#sendTestAction": "test_destination",
+  "action:app/(admin)/forms/[id]/destinations/actions.ts#setEnabledAction": "set_destination",
+  "action:app/(admin)/forms/[id]/destinations/actions.ts#updateDestinationAction": "update_destination",
+  "action:app/(admin)/forms/[id]/responses/[responseId]/actions.ts#attachBriefToFennecAction": "attach_brief_to_fennec",
+  "action:app/(admin)/forms/[id]/responses/[responseId]/actions.ts#briefResponseAction": "brief_response",
+  "action:app/(admin)/forms/[id]/responses/actions.ts#acceptFromListAction": "accept_response",
+  "action:app/(admin)/forms/[id]/responses/actions.ts#checkCsvExportAction": "get_export",
+  "action:app/(admin)/forms/[id]/responses/actions.ts#deleteManyFromListAction": "delete_response",
+  "action:app/(admin)/forms/[id]/responses/actions.ts#restoreFromListAction": "restore_response",
+  "action:app/(admin)/forms/[id]/responses/actions.ts#startCsvExportAction": "export_responses",
+  "action:app/(admin)/forms/[id]/share/actions.ts#setTestModeAction": "update_share_settings",
+  "action:app/(admin)/forms/[id]/summary/actions.ts#summariseResponsesAction": "summarise_responses",
+  "action:app/(admin)/forms/actions.ts#acceptResponseAction": "accept_response",
+  "action:app/(admin)/forms/actions.ts#addRecipientsAction": "add_recipients",
+  "action:app/(admin)/forms/actions.ts#createFormAction": "create_form",
+  "action:app/(admin)/forms/actions.ts#createFromTemplateAction": "create_form",
+  "action:app/(admin)/forms/actions.ts#deleteFormAction": "delete_form",
+  "action:app/(admin)/forms/actions.ts#deleteRecipientAction": "delete_recipient",
+  "action:app/(admin)/forms/actions.ts#deleteResponseAction": "delete_response",
+  "action:app/(admin)/forms/actions.ts#duplicateFormAction": "duplicate_form",
+  "action:app/(admin)/forms/actions.ts#duplicateFormsAction": "duplicate_form",
+  "action:app/(admin)/forms/actions.ts#generateDefinitionAction": "generate_definition",
+  "action:app/(admin)/forms/actions.ts#generateFormAction": "generate_form",
+  "action:app/(admin)/forms/actions.ts#importFormAction": "create_form",
+  "action:app/(admin)/forms/actions.ts#rejectSpamResponseAction": "delete_response",
+  "action:app/(admin)/forms/actions.ts#renameFormAction": "rename_form",
+  "action:app/(admin)/forms/actions.ts#reopenFormAction": "reopen_form",
+  "action:app/(admin)/forms/actions.ts#restoreResponseAction": "restore_response",
+  "action:app/(admin)/forms/actions.ts#restoreVersionAction": "restore_version",
+  "action:app/(admin)/forms/actions.ts#sendAllInvitesAction": "send_invites",
+  "action:app/(admin)/forms/actions.ts#sendInviteAction": "send_invites",
+  "action:app/(admin)/forms/actions.ts#setAiEnabledAction": "update_share_settings",
+  "action:app/(admin)/forms/actions.ts#setCaptchaModeAction": "update_share_settings",
+  "action:app/(admin)/forms/actions.ts#setFormPasswordAction": {
+    "exempt": "human",
+    "why": "Sets the password respondents type, which Pampas hashes like an account password and never shows again. The suite rule in packages/shared/src/mcp/AGENTS.md (no tool accepts or returns a credential) keeps setting it on the Share page. Removing it is update_share_settings' removePassword, and get_share_settings says whether one is set."
+  },
+  "action:app/(admin)/forms/actions.ts#setOgImageAction": "update_share_settings",
+  "action:app/(admin)/forms/actions.ts#setRespondentLinkTemplateAction": "set_respondent_link_template",
+  "action:app/(admin)/forms/actions.ts#unpublishFormAction": "unpublish_form",
+  "action:app/(admin)/forms/actions.ts#updateHeadHtmlAction": {
+    "exempt": "human",
+    "why": "A form page's own scripts: a manager's change that needs a fresh step-up re-auth stamped on the person's browser session (stepUpSatisfied in lib/auth/reauth.ts); an MCP call has no session, and lib/mcp/tools.ts leaves it out on purpose. get_share_settings reads them."
+  },
+  "action:app/(admin)/forms/actions.ts#updateOriginsAction": "update_share_settings",
+  "action:app/(admin)/forms/actions.ts#updateRecipientPrefillAction": "set_recipient_prefill",
+  "action:app/(admin)/forms/actions.ts#withdrawVersionAction": "withdraw_version",
+  "action:app/(admin)/settings/actions.ts#clearCaptchaKeysAction": "clear_captcha_keys",
+  "action:app/(admin)/settings/actions.ts#clearPairingAction": {
+    "exempt": "human",
+    "why": "Unpairing Fennec: clearPairing in lib/destinations/pairing.ts needs a fresh step-up re-auth stamped on the person's browser session (stepUpSatisfied in lib/auth/reauth.ts); an MCP call has no session, and lib/mcp/tools.ts leaves it out on purpose (the 'Deliberately absent: clear_pairing' note)."
+  },
+  "action:app/(admin)/settings/actions.ts#createApiKeyAction": {
+    "exempt": "human",
+    "why": "Shows a new pfk_ key's plaintext once. The leak rule in lib/mcp/tools.ts and MCP_INSTRUCTIONS (no tool returns a token or a secret) keeps minting on the dashboard; list_api_keys and revoke_api_key are tools."
+  },
+  "action:app/(admin)/settings/actions.ts#installFontAction": "install_font",
+  "action:app/(admin)/settings/actions.ts#reauthAction": {
+    "exempt": "browser",
+    "why": "The step-up dialog's password check: it stamps the browser session's reauth_at. A gateway call has no session; the step-up changes take the gateway's signed call instead (gatewayStepUp)."
+  },
+  "action:app/(admin)/settings/actions.ts#removeFontAction": "remove_font",
+  "action:app/(admin)/settings/actions.ts#revokeApiKeyAction": "revoke_api_key",
+  "action:app/(admin)/settings/actions.ts#saveCaptchaKeysAction": {
+    "exempt": "human",
+    "why": "Saves a captcha provider's secret key. The suite rule in packages/shared/src/mcp/AGENTS.md (no tool accepts or returns a credential) keeps it on the Settings page. The rest is reachable: get_instance_settings reads the provider and site key in use, clear_captcha_keys forgets them, and update_share_settings sets each form's captchaMode."
+  },
+  "action:app/(admin)/settings/actions.ts#setPairingAction": {
+    "exempt": "human",
+    "why": "The Fennec pairing secret: setPairing in lib/destinations/pairing.ts needs a fresh step-up re-auth stamped on the person's browser session (stepUpSatisfied in lib/auth/reauth.ts); an MCP call has no session, and lib/mcp/tools.ts leaves it out on purpose. get_instance_settings reads the pairing."
+  },
+  "action:app/(admin)/settings/actions.ts#updateInstanceSettingsAction": "update_instance_settings",
+  "action:components/shell/palette-forms.ts#searchPaletteForms": "list_forms",
+  "page:/": {
+    "exempt": "browser",
+    "why": "A redirect-only page: the bare root sends a signed-in person to /forms, which list_forms reads."
+  },
+  "page:/activity": "list_activity",
+  "page:/e": {
+    "exempt": "visitor",
+    "why": "The respondent's resume page (reload target of /e/{token}): a respondent finishing their own draft by their emailed link."
+  },
+  "page:/e/[token]": {
+    "exempt": "visitor",
+    "why": "The respondent's resume link from their own email: the outside person's surface, not the workspace's."
+  },
+  "page:/f/[key]": {
+    "exempt": "visitor",
+    "why": "The public form a respondent fills at its link; the workspace reads its answers with list_responses."
+  },
+  "page:/forms": [
+    "list_forms",
+    "list_templates"
+  ],
+  "page:/forms/[id]/build": [
+    "get_form",
+    "list_theme_presets",
+    "list_fonts",
+    "list_templates"
+  ],
+  "page:/forms/[id]/destinations": [
+    "list_destinations",
+    "get_delivery_log"
+  ],
+  "page:/forms/[id]/logic": "get_form",
+  "page:/forms/[id]/responses": [
+    "list_responses",
+    "search_responses"
+  ],
+  "page:/forms/[id]/responses/[responseId]": [
+    "get_response",
+    "brief_response"
+  ],
+  "page:/forms/[id]/share": [
+    "get_share_settings",
+    "list_recipients",
+    "get_respondent_link_template"
+  ],
+  "page:/forms/[id]/summary": [
+    "get_summary",
+    "summarise_responses"
+  ],
+  "page:/forms/[id]/versions": [
+    "list_versions",
+    "get_publish_preview"
+  ],
+  "page:/h/[code]": {
+    "exempt": "visitor",
+    "why": "The phone leg of a respondent's signature handoff, reached by the QR code on their own form."
+  },
+  "page:/login": {
+    "exempt": "browser",
+    "why": "The sign-in page: signing in is a browser's act; the gateway signs agents in through Codefox Admin."
+  },
+  "page:/r": {
+    "exempt": "visitor",
+    "why": "The recipient's reload target for /r/{token}: the invited person's own form link."
+  },
+  "page:/r/[token]": {
+    "exempt": "visitor",
+    "why": "A recipient's personal form link from their invite email: the outside person's surface."
+  },
+  "page:/rights": {
+    "exempt": "visitor",
+    "why": "The respondent's data-rights page reload target: their own view of what they sent."
+  },
+  "page:/rights/[token]": {
+    "exempt": "visitor",
+    "why": "A respondent's data-rights link (view, edit, download, erase their own response): the outside person's surface."
+  },
+  "page:/settings": [
+    "get_instance_settings",
+    "list_fonts",
+    "list_api_keys",
+    "get_update_status"
+  ],
+  "page:/setup": {
+    "exempt": "browser",
+    "why": "First boot: the screen that names the first manager before anyone can sign in; it is the sign-in's own page."
+  },
+  "page:/stop": {
+    "exempt": "visitor",
+    "why": "The recipient's unsubscribe reload target: an invited person stopping their own reminders."
+  },
+  "page:/stop/[token]": {
+    "exempt": "visitor",
+    "why": "A recipient's stop-reminders link from their own email: the outside person's surface."
+  },
+  "route:DELETE /api/notifications": "clear_notifications",
+  "route:DELETE /api/public/rights/[token]": {
+    "exempt": "visitor",
+    "why": "A respondent erasing their own response from their rights link; the workspace deletes with delete_response."
+  },
+  "route:DELETE /api/public/uploads/[id]": {
+    "exempt": "visitor",
+    "why": "A respondent removing a file from their own draft while filling the form."
+  },
+  "route:DELETE /api/v1/forms/[id]/responses/[rid]": "delete_response",
+  "route:GET /api/admin/activity": {
+    "exempt": "machine",
+    "why": "Codefox Admin's one Activity log reads this signed feed; the workspace's read is list_activity."
+  },
+  "route:GET /api/admin/forms/[id]/definition": "get_form",
+  "route:GET /api/admin/mirror": {
+    "exempt": "machine",
+    "why": "Codefox Admin's Suite panel reads this signed mirror of who has access; never a person on a screen."
+  },
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Codefox Admin's Updates page reads update status here, signed with the feed secret; the person's own read is get_update_status."
+  },
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The callback of the sign-in through Codefox Admin: a browser redirect."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts the sign-in through Codefox Admin: a browser redirect."
+  },
+  "route:GET /api/auth/google/callback": {
+    "exempt": "browser",
+    "why": "The Google sign-in callback: a browser redirect from Google's consent screen."
+  },
+  "route:GET /api/auth/google/start": {
+    "exempt": "browser",
+    "why": "Starts the Google sign-in: a browser redirect to Google's consent screen."
+  },
+  "route:GET /api/auth/microsoft/callback": {
+    "exempt": "browser",
+    "why": "The Microsoft sign-in callback: a browser redirect from Microsoft's consent screen."
+  },
+  "route:GET /api/auth/microsoft/start": {
+    "exempt": "browser",
+    "why": "Starts the Microsoft sign-in: a browser redirect to Microsoft's consent screen."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/docs": "get_api_reference",
+  "route:GET /api/healthz": {
+    "exempt": "machine",
+    "why": "The health check the updater sidecar and the box's monitors poll."
+  },
+  "route:GET /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's MCP backend (GET answers that the transport is POST-only); the tools themselves are the parity."
+  },
+  "route:GET /api/notifications": "list_notifications",
+  "route:GET /api/notifications/preferences": "get_notification_preferences",
+  "route:GET /api/public/assets/[formId]/[name]": {
+    "exempt": "visitor",
+    "why": "Serves a form's theme and cover images to the respondent's page; upload_form_asset is the workspace's write."
+  },
+  "route:GET /api/public/drafts/[token]": {
+    "exempt": "visitor",
+    "why": "A respondent loading their own draft while filling the form."
+  },
+  "route:GET /api/public/files/[id]": "download_file",
+  "route:GET /api/public/fonts/[id]/[file]": {
+    "exempt": "visitor",
+    "why": "Serves installed font files to the respondent's form page; fonts are managed with install_font and remove_font."
+  },
+  "route:GET /api/public/forms/[key]": {
+    "exempt": "visitor",
+    "why": "The public form's payload, loaded by the respondent's page or an embed; get_form is the workspace's read."
+  },
+  "route:GET /api/public/handoffs/[id]": {
+    "exempt": "visitor",
+    "why": "A respondent's form polling its own signature handoff."
+  },
+  "route:GET /api/public/og/[key]": {
+    "exempt": "browser",
+    "why": "The social preview image a link unfurler fetches; update_share_settings' socialPreview turns it on or off."
+  },
+  "route:GET /api/public/r/[token]": {
+    "exempt": "visitor",
+    "why": "A recipient's personal link resolving to their form."
+  },
+  "route:GET /api/public/rights/[token]": {
+    "exempt": "visitor",
+    "why": "A respondent reading their own response on their rights page."
+  },
+  "route:GET /api/settings/updates": "get_update_status",
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "Navigation chrome: the rail's app switcher reads the suite's links; an agent reaches the other apps through the gateway itself."
+  },
+  "route:GET /api/v1/exports/[id]": "get_export",
+  "route:GET /api/v1/forms": "list_forms",
+  "route:GET /api/v1/forms/[id]": "get_form",
+  "route:GET /api/v1/forms/[id]/deliveries": "get_delivery_log",
+  "route:GET /api/v1/forms/[id]/destinations": "list_destinations",
+  "route:GET /api/v1/forms/[id]/recipients": "list_recipients",
+  "route:GET /api/v1/forms/[id]/responses": "list_responses",
+  "route:GET /api/v1/forms/[id]/responses/[rid]": "get_response",
+  "route:GET /api/v1/forms/[id]/summary": "get_summary",
+  "route:GET /api/v1/openapi.json": "get_api_reference",
+  "route:PATCH /api/notifications/preferences": "set_notification_preferences",
+  "route:PATCH /api/v1/forms/[id]/destinations/[did]": "set_destination",
+  "route:POST /api/admin/forms/[id]/assets": "upload_form_asset",
+  "route:POST /api/admin/forms/[id]/preview-draft": "preview_form",
+  "route:POST /api/admin/forms/[id]/publish": [
+    "get_publish_preview",
+    "publish_form"
+  ],
+  "route:POST /api/admin/members": {
+    "exempt": "machine",
+    "why": "Codefox Admin's signed member invitation that provisions an agent; never a person on a screen here."
+  },
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Codefox Admin asks for an update or a restart here, signed with the feed secret; a person's own is apply_update."
+  },
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Codefox Admin's signed back-channel logout, ending sessions when a person signs out there."
+  },
+  "route:POST /api/auth/codefox/step-up": {
+    "exempt": "browser",
+    "why": "Sends the browser to Codefox Admin for a fresh sign-in to stamp the session's step-up."
+  },
+  "route:POST /api/auth/login": {
+    "exempt": "browser",
+    "why": "The password sign-in form's post: signing in is a browser's act."
+  },
+  "route:POST /api/auth/logout": {
+    "exempt": "browser",
+    "why": "Sign-out: ends the browser's session cookie."
+  },
+  "route:POST /api/auth/setup": {
+    "exempt": "browser",
+    "why": "First boot's post that creates the first manager and signs them in: the sign-in's own step."
+  },
+  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/dev/api-key": {
+    "exempt": "machine",
+    "why": "The e2e backstage key mint: 404 on every real install, called only by test tooling."
+  },
+  "route:POST /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's MCP backend: the transport every tool here is called through."
+  },
+  "route:POST /api/notifications/read": "mark_notifications_read",
+  "route:POST /api/public/drafts/[token]/resume-link": {
+    "exempt": "visitor",
+    "why": "A respondent asking for a link to resume their own draft."
+  },
+  "route:POST /api/public/drafts/[token]/submit": {
+    "exempt": "visitor",
+    "why": "A respondent submitting their own form."
+  },
+  "route:POST /api/public/forms/[key]/assist": {
+    "exempt": "visitor",
+    "why": "The respondent's in-form assistant on the public form."
+  },
+  "route:POST /api/public/forms/[key]/drafts": {
+    "exempt": "visitor",
+    "why": "A respondent starting a draft on the public form."
+  },
+  "route:POST /api/public/forms/[key]/password": {
+    "exempt": "visitor",
+    "why": "A respondent typing the form's password to open it."
+  },
+  "route:POST /api/public/h/deliver": {
+    "exempt": "visitor",
+    "why": "The respondent's phone handing back a signature image."
+  },
+  "route:POST /api/public/h/resolve": {
+    "exempt": "visitor",
+    "why": "The respondent's phone resolving a scanned signature handoff code."
+  },
+  "route:POST /api/public/handoffs": {
+    "exempt": "visitor",
+    "why": "A respondent's form starting a signature handoff to their phone."
+  },
+  "route:POST /api/public/handoffs/[id]": {
+    "exempt": "visitor",
+    "why": "A respondent's form completing or cancelling its own signature handoff."
+  },
+  "route:POST /api/public/otp/request": {
+    "exempt": "visitor",
+    "why": "A recipient asking for the emailed code that opens their form."
+  },
+  "route:POST /api/public/otp/verify": {
+    "exempt": "visitor",
+    "why": "A recipient entering the emailed code that opens their form."
+  },
+  "route:POST /api/public/r/[token]/drafts": {
+    "exempt": "visitor",
+    "why": "A recipient starting their draft from their personal link."
+  },
+  "route:POST /api/public/recipients/stop": {
+    "exempt": "visitor",
+    "why": "A recipient stopping their own reminders from the stop link."
+  },
+  "route:POST /api/public/rights/[token]/download": {
+    "exempt": "visitor",
+    "why": "A respondent downloading their own response from their rights page."
+  },
+  "route:POST /api/public/uploads": {
+    "exempt": "visitor",
+    "why": "A respondent starting a file upload on their own draft."
+  },
+  "route:POST /api/public/uploads/[id]/complete": {
+    "exempt": "visitor",
+    "why": "A respondent finishing a file upload on their own draft."
+  },
+  "route:POST /api/settings/updates": "apply_update",
+  "route:POST /api/v1/forms": "create_form",
+  "route:POST /api/v1/forms/[id]/exports": "export_responses",
+  "route:POST /api/v1/forms/[id]/publish": "publish_form",
+  "route:POST /api/v1/forms/[id]/recipients": "add_recipients",
+  "route:POST /api/v1/forms/[id]/reminders": "send_reminders",
+  "route:POST /api/v1/forms/[id]/unpublish": "unpublish_form",
+  "route:PUT /api/admin/forms/[id]/definition": "update_form_definition",
+  "route:PUT /api/public/drafts/[token]": {
+    "exempt": "visitor",
+    "why": "A respondent saving their own draft as they type."
+  },
+  "route:PUT /api/public/rights/[token]": {
+    "exempt": "visitor",
+    "why": "A respondent editing their own response from their rights page."
+  },
+  "route:PUT /api/public/uploads/[id]/parts/[n]": {
+    "exempt": "visitor",
+    "why": "A respondent uploading a part of a file to their own draft."
+  },
+  "route:PUT /api/v1/forms/[id]/definition": "update_form_definition"
+}

@@ -1,0 +1,404 @@
+# Culpeo Agent (product id: communications) — foxden's manifest.
+#
+# Sources of truth: products/communications/docker-compose.deploy.yml (the
+# production compose, run from the install dir) and products/communications/.env.example
+# (the env contract — lib/config.ts parses it eagerly at import, so the app
+# refuses to boot on a bad value).
+#
+# This manifest describes the self-hosted install the suite CLI performs,
+# which runs Culpeo and nothing else. Codefox's own instance (/opt/communications
+# on the fleet box, agent.codefox.ai) is this same install, rolled by
+# communications-deploy.yml. NOT the Acme University demo: that is /opt/acme-poc, its
+# compose file comes from the clients repo, and the workflow only moves its
+# image.
+
+id: communications
+name: Culpeo
+installDir: /opt/communications
+productPath: products/communications
+envExample: products/communications/.env.example
+
+stack:
+  # CONSTANT, and also written into docker-compose.deploy.yml's own `name:` —
+  # the two must agree, or a bare `docker compose` in the install dir and
+  # foxden address two different projects and the second one starts an empty
+  # database beside the real one.
+  name: communications
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.deploy.yml
+  # The updater sidecar (packages/updater) — what `foxden update` drives.
+  profiles:
+    - updater
+  overlays: []
+
+sizing:
+  # db + app + worker, the same shape as Pampas and no published sizing table
+  # of its own: these mirror the fleet baseline. The worker holds one
+  # assistance request at a time, so the ceiling is the model provider's, not
+  # this box's.
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 4
+      diskGb: 40
+  headroomGb: 1.0
+
+# Loopback-only app (127.0.0.1:3024->3000) behind the shared ingress — no host
+# ports of its own; the ingress stack owns 80/443.
+ports: []
+
+ingress:
+  mode: shared
+  # Pinned to packages/shared/src/apps/registry.ts by the manifest parity test:
+  # agent.<apex>, as Codefox's own install is agent.codefox.ai. An install that
+  # wants another host sets COMMUNICATIONS_ORIGIN and BASE_URL, which win over
+  # the apex either way.
+  subdomain: agent
+  upstreamPort: 3024
+
+health:
+  # The loopback port directly. `version` carries the GIT_SHA stamped at image
+  # build (app/api/healthz/route.ts + the Dockerfile's build-arg), which is
+  # what says whether the build serving is the tag this box asked for; null on
+  # an unstamped local build.
+  url: http://127.0.0.1:3024/api/healthz
+  versionField: version
+
+images:
+  registryEnv: COMMUNICATIONS_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  # One image, two services (app and worker run the same codefox-culpeo). The
+  # updater sidecar is the suite's, published at the same commit.
+  repos:
+    - codefox-culpeo
+    - codefox-updater
+
+backup:
+  # Two artifacts per run: the pg_dump AND a tar of the culpeo-data volume —
+  # attachments pasted into a conversation live on disk and the database holds
+  # only their storage keys.
+  script: deploy/backup.sh
+  # A new slot at the end of the fleet's nightly stagger: fennec 01:15,
+  # recall 01:35, pampas 01:40, communications 01:50.
+  cron: "50 1 * * *"
+
+restore:
+  script: deploy/restore.sh
+  # APP_SECRET is kept: it seals the Slack and WhatsApp credentials in the
+  # database, so a new one makes the restored rows unreadable (soft-launch
+  # test, 24 Nov 2026), and it keeps staff sessions and visitor links working.
+  # On a new box the operator carries the old value across, as the recovery
+  # docs say. POSTGRES_PASSWORD stays with the archive: the restored volume is
+  # the database it opens.
+  regenerateSecrets:
+    # A pairing with this box's own sidecar; the new box's first update re-pairs.
+    - UPDATER_SECRET
+    # The runtime login is a cluster role, in no dump: the new box's `migrate`
+    # makes communications_app afresh with the new box's password.
+    - COMMUNICATIONS_DB_APP_PASSWORD
+  providerHandoff:
+    - name: "Codefox Admin assistance gateway"
+      note: "only if CODEFOX_AUTH_ORIGIN is set: mint a fresh FEED_SECRET_COMMUNICATIONS in Admin for the new host and paste it here; the old box's secret keeps working, which is the reason to rotate it."
+      key: CODEFOX_AUTH_FEED_SECRET
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+    - name: "Resend outbound email"
+      note: "if COMMUNICATIONS_RESEND_API_KEY is set, re-verify the sender domain (SPF/DKIM) for the new host; the emails that reopen a visitor's conversation otherwise land in spam."
+    - name: "Slack app (if an inbox uses Slack)"
+      note: "APP_SECRET is regenerated above, and the Slack bot token, signing secret and app-level token are sealed under it, so they cannot travel. Paste them again in Settings › Slack. If the host changed, update the app's Request URLs in Slack to the new BASE_URL and press Verify; thread mappings are kept, so reconnecting the same workspace continues existing threads."
+    - name: "WhatsApp sender (if WhatsApp is connected)"
+      note: "Same reason: the access token, app secret and verify token are sealed under APP_SECRET. Paste all three again in Settings › WhatsApp. If the host changed, update the Callback URL in Meta → WhatsApp → Configuration and re-run the verify handshake, or no inbound message arrives. Conversations and their history are kept."
+    - name: "Cloudflare Turnstile"
+      note: "if the Turnstile pair is set, add the new hostname to the widget in the Cloudflare dashboard (or set COMMUNICATIONS_TURNSTILE_HOSTNAMES); every new visitor session is refused until it is there."
+
+# The password first boot (/setup): running alone, with no account yet, the
+# hand-over prints the link with the generated COMMUNICATIONS_SETUP_TOKEN. Once
+# the first manager exists the token opens nothing.
+setupLink:
+  tokenKey: COMMUNICATIONS_SETUP_TOKEN
+  path: /setup?token=
+
+migrate:
+  # As the owner; it then makes the runtime login communications_app, which the
+  # app and the worker connect as. The image's own CMD still migrates on boot
+  # for the pilot stack (the PoC contract); this install's compose file
+  # overrides it, so here the one-shot is the only migration path.
+  service: migrate
+
+# The suite's updater sidecar (packages/updater; the `updater` service in
+# docker-compose.deploy.yml). No urlEnv: Culpeo has no in-app update screen.
+# The sidecar's `up -d` runs `migrate` before app and worker start, and a
+# failed migration or health gate puts the dump back.
+updater:
+  container: updater
+  secretEnv: UPDATER_SECRET
+  appId: communications-updater
+
+# Outbound email (R12). Off unless the operator fills the Resend pair — the
+# reply-notification email that reopens a visitor's conversation is the only
+# mail this product sends, and the product is fully usable without it. While
+# COMMUNICATIONS_RESEND_API_KEY is blank the four email checks skip; the moment
+# it is set they apply in full against COMMUNICATIONS_EMAIL_FROM's domain.
+# No webhookCallbackPath: the product sends through Resend but registers no
+# webhook back.
+email:
+  used: true
+  optional: true
+  sendingDomainEnv: COMMUNICATIONS_EMAIL_FROM
+  resendApiKeyEnv: COMMUNICATIONS_RESEND_API_KEY
+  fromEnv: COMMUNICATIONS_EMAIL_FROM
+
+# The 34-key contract (products/communications/.env.example, uncommented
+# KEY= lines).
+env:
+  # --- generated: the secrets the installer mints. APP_SECRET (32+ chars)
+  # derives every per-purpose crypto key in the product. POSTGRES_PASSWORD is
+  # what docker-compose.deploy.yml demands from .env (`${POSTGRES_PASSWORD:?…}`)
+  # and is passed through the postgres client's PGPASSWORD support, so a
+  # URL-reserved character in it needs no percent-encoding. It is the owner's,
+  # and only `migrate`, the db and the backups hold it.
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  # The runtime login communications_app's (app and worker), random per box and
+  # never derived from CODEFOX_BOX_KEY: one root must not unlock every database
+  # role (suite database plan §7.1).
+  - key: COMMUNICATIONS_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - shared: updater-secret
+
+  # --- derived. The canonical public origin: it signs the links that reopen a
+  # visitor's conversation from an email, and it is the default hostname
+  # Turnstile tokens are accepted from. Never derived from a request Host.
+  - key: BASE_URL
+    kind: derived
+    from: domain
+    shape: https-url
+  # The first manager while Culpeo manages its own people: the installer's own
+  # first sign-in through Admin makes them one, with no server command
+  # (@codefox/shared/auth/first-owner, Fennec's and Cape's key and rule).
+  - key: SEED_OWNER_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+  # The password first boot's link token (/setup?token=…), for Culpeo running
+  # alone: the first manager is made from the page, not with a command on the
+  # box. With Admin in the install it is never asked for.
+  - key: COMMUNICATIONS_SETUP_TOKEN
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- prompted: the organisation name people and visitors see in the chat.
+  - key: ORG_NAME
+    kind: prompted
+    prompt: "Organisation name (shown in the app and to visitors in the chat)"
+    answerKey: orgName
+  - shared: updater-pull
+
+  # --- prompted, optional: Slack. Asked at install so a box can arrive with its
+  # notices working, and left blank by anyone who would rather connect in
+  # Settings › Slack. Both or neither — a bot token with no signing secret posts
+  # fine and can hear nothing back, which looks like a broken integration rather
+  # than a half-answered question. The product imports them once into the same
+  # connection Settings writes, keyed by a fingerprint of the values, so a later
+  # change in Settings survives a restart and is not re-overwritten by the env.
+  - key: SLACK_BOT_TOKEN
+    kind: prompted
+    prompt: "Slack bot token (blank = connect in Settings later)"
+    answerKey: slackBotToken
+    secret: true
+    optional: true
+  - key: SLACK_SIGNING_SECRET
+    kind: prompted
+    prompt: "Slack signing secret (required with a bot token)"
+    answerKey: slackSigningSecret
+    secret: true
+    optional: true
+  # Socket Mode only, and independently optional: an instance Slack can reach has no app-level
+  # token to give. Seeding it means a box behind a tailnet arrives holding the one credential
+  # Socket Mode needs; the transport itself stays a switch in Settings, because inferring it from
+  # the presence of a credential is the kind of default an operator meets as a surprise.
+  - key: SLACK_APP_TOKEN
+    kind: prompted
+    prompt: "Slack app-level token (Socket Mode only; blank unless Slack can't reach this box)"
+    answerKey: slackAppToken
+    secret: true
+    optional: true
+
+  # --- fixed: the sidecar's profile, on for every install.
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "updater"
+
+  # --- the version pin (both services are `codefox-culpeo:${TAG:-latest}`),
+  # the compose file, the sidecar's tunables and the apex: the suite's rows,
+  # spelled out once in _shared.yaml.
+  - shared: tag-pin
+  - shared: compose-file
+  - shared: updater-knobs
+  - shared: apex
+
+# Operator-tunable — the CLI reads and writes none of these.
+unmanaged:
+  # Codefox Admin's assistance gateway: origin + the secret Admin mints as
+  # FEED_SECRET_COMMUNICATIONS. Set together, all AI goes through Admin, which
+  # chooses the models, holds the key and sets the limits; unset, AI is off.
+  - CODEFOX_AUTH_ORIGIN
+  - CODEFOX_AUTH_FEED_SECRET
+  # "Sign in with Codefox": Admin's origin as the assertion issuer. Blank = the
+  # password is the only door.
+  - CODEFOX_AUTH_ISSUER
+  # What the product does with Admin's access answer once the pairing is set:
+  # shadow (default; evaluate and log, deny nobody), enforce (refuse a revoked
+  # operator's session and read key) or off. Operator-tunable rather than
+  # prompted: a fresh install has no shadow log to read yet, and enforcing
+  # before reading one is how Fennec locked out its whole team on 2026-08-03.
+  - ACCESS_ENFORCEMENT
+  # Who manages staff roles: culpeo (default; Settings > Staff promotes and
+  # demotes) or admin (Codefox Admin's sign-in assertion carries the role and
+  # Culpeo's own role controls refuse). Operator-tunable rather than prompted,
+  # and for the same reason as the line above: handing the roles to Admin needs
+  # the Admin pairing a fresh install does not have yet, and "admin" refuses the
+  # boot without CODEFOX_AUTH_ISSUER rather than freezing every role in place.
+  # Only the role moves either way — enabling an account and granting it an
+  # inbox stay local, so this can never leave an install unmanageable.
+  - STAFF_MANAGED_BY
+  # Which connectors may be configured here (comma list: slack, whatsapp).
+  # Absent means slack only: WhatsApp is off by default until it has run against
+  # a real WhatsApp Business account. This is availability rather than
+  # configuration; each still needs its own credentials in Settings.
+  - COMMUNICATIONS_CONNECTORS
+  # The language the knowledge is written in (a language tag; blank = en). A
+  # visitor question in another language is rewritten into it before retrieval.
+  - COMMUNICATIONS_KNOWLEDGE_LANGUAGE
+  # The suite bug-report button. The secret is generated once on the Pulse box
+  # and pasted into every product, so foxden cannot mint it — Pulse has no
+  # manifest here.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  # The rail's app switcher: the peers' origins (each resolved from
+  # CODEFOX_APEX unless named) and the ids CODEFOX_SUITE lists under it.
+  - CODEFOX_SUITE
+  - RECALL_ORIGIN
+  - FENNEC_ORIGIN
+  - CORSAC_ORIGIN
+  - PAMPAS_ORIGIN
+  - CAPE_ORIGIN
+  - LIBRARY_ORIGIN
+  # Library keeps this product's files: with
+  # LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
+  - LIBRARY_FILES_SECRET
+  # Fennec (FNC-550): who a visitor is in Fennec, and "Add as a lead". The pair
+  # secret is derived from the box key into Culpeo and Fennec alike (`foxden
+  # init` / `foxden link set`, communications->fennec); Fennec is found by
+  # FENNEC_ORIGIN above. Off until set.
+  - CULPEO_FENNEC_SECRET
+  # Reply emails: the pair that lets a visitor who left an address be told a
+  # reply is waiting. Both or neither — with one half set the chat never asks
+  # for an address, which looks like a product decision rather than a
+  # half-configured box. The manifest's `email:` block reads them.
+  - COMMUNICATIONS_RESEND_API_KEY
+  - COMMUNICATIONS_EMAIL_FROM
+  # Backups (read on the box by deploy/backup.sh, never by the app). Declared
+  # because `foxden init` seeds BACKUP_PASSPHRASE_FILE for every product and
+  # the hand-over screen offers `foxden config set BACKUP_RCLONE_REMOTE` —
+  # both of which config.ts refuses for a key outside this contract.
+  - BACKUP_RCLONE_REMOTE
+  - BACKUP_PASSPHRASE_FILE
+  # The assistance and abuse-control tunables (each blank is its documented
+  # default) and Cloudflare Turnstile on the visitor intro form (off unless the
+  # site key and secret are both set; the hostnames default to BASE_URL's).
+  - COMMUNICATIONS_AI_EFFORT
+  - COMMUNICATIONS_AI_EVALUATION_WINDOW_DAYS
+  - COMMUNICATIONS_AI_OPERATOR_REQUESTS_PER_MINUTE
+  - COMMUNICATIONS_EMBED_ORIGINS_MAX
+  - COMMUNICATIONS_VISITOR_SESSIONS_PER_5_MINUTES
+  - COMMUNICATIONS_EMBED_POLICY_TTL_SECONDS
+  - COMMUNICATIONS_TURNSTILE_SITE_KEY
+  - COMMUNICATIONS_TURNSTILE_SECRET_KEY
+  - COMMUNICATIONS_TURNSTILE_HOSTNAMES
+
+# The sovereignty matrix (R11/R13). Culpeo's sign-in is its own from the start
+# (operators are provisioned by a CLI inside the image, there is no signup),
+# so the only questions are where the model lives and whether mail leaves.
+services:
+  - id: assistance
+    label: Agent assistance
+    wizardStep: 6
+    doctorChecks: []
+    sovereignty:
+      # Paired with Admin, the provider key lives in the console's env and this
+      # box holds only the feed secret.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's LLM gateway; the models, the evaluated-model list, the limits and the spend live in the console
+        envKeys: [CODEFOX_AUTH_ORIGIN, CODEFOX_AUTH_FEED_SECRET]
+      # Without Admin, assistance is off: no product holds its own AI key.
+      none:
+        available: true
+        degrade: the agent is unavailable; drafts, summaries and auto mode are off, and every manual inbox flow still works
+    dataLeavesBox:
+      codefoxOperated: conversation text reaches the model through your own Admin install, and from there the provider it is configured with
+      none: nothing leaves the box
+  - id: email
+    label: Outbound email
+    wizardStep: 7
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys:
+          - COMMUNICATIONS_RESEND_API_KEY
+          - COMMUNICATIONS_EMAIL_FROM
+      none:
+        available: true
+        degrade: unset; a visitor who leaves an address is never emailed when a reply goes unseen, and the chat stops asking for one
+    dataLeavesBox:
+      operatorSupplied: the visitor's address and the link that reopens their conversation reach Resend
+      none: nothing leaves the box
+  # Slack and WhatsApp are configured in Settings, not in `.env`: the credentials are pasted
+  # into the app, checked against Slack or Meta before anything is stored, and sealed under
+  # APP_SECRET. So the only env key either one has is COMMUNICATIONS_CONNECTORS, which decides
+  # whether an administrator may configure it at all — availability in the environment,
+  # configuration in the app. Listing a credential key here would describe a contract the
+  # product does not have.
+  - id: slack
+    label: Slack (staff notices and threads)
+    wizardStep: 8
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys:
+          - COMMUNICATIONS_CONNECTORS
+      none:
+        available: true
+        degrade: unset or narrowed; Slack cannot be configured, and the inbox, the agent, the widget and reply emails behave exactly as they do without it
+    dataLeavesBox:
+      operatorSupplied: at full text, conversation messages and the visitor's name reach your own Slack workspace; at metadata only the status, the inbox and counts do. Everyone in the channel sees what the level allows, whether or not they have a Culpeo account
+      none: nothing leaves the box
+  - id: whatsapp
+    label: WhatsApp (a customer channel)
+    wizardStep: 9
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys:
+          - COMMUNICATIONS_CONNECTORS
+      none:
+        available: true
+        degrade: unset (the default) or narrowed; WhatsApp cannot be configured, the webhook answers 404, and web chat is unaffected
+    dataLeavesBox:
+      operatorSupplied: a customer's WhatsApp number, their messages and every reply sent to them pass through Meta, which is the channel. Meta accepts a free-form reply only within 24 hours of the customer's last message, and this product ships no approved templates, so outside that window nothing is sent
+      none: nothing leaves the box

@@ -1,0 +1,306 @@
+/* Categories are square-shouldered; states remain pills. Identity and urgency
+ * never borrow the selection accent. Import through css/kit.css. */
+@layer components {
+  :is(.fx-tag, .fx-dot, .fx-logo-tile) {
+    --fx-mark-soft: var(--fx-grey-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-grey-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-grey-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="blue"] {
+    --fx-mark-soft: var(--fx-tag-blue-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-blue-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-blue-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="teal"] {
+    --fx-mark-soft: var(--fx-tag-teal-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-teal-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-teal-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="purple"] {
+    --fx-mark-soft: var(--fx-tag-purple-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-purple-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-purple-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="orange"] {
+    --fx-mark-soft: var(--fx-tag-orange-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-orange-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-orange-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="pink"] {
+    --fx-mark-soft: var(--fx-tag-pink-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-pink-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-pink-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="green"] {
+    --fx-mark-soft: var(--fx-tag-green-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-green-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-green-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="yellow"] {
+    --fx-mark-soft: var(--fx-tag-yellow-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-yellow-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-yellow-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="red"] {
+    --fx-mark-soft: var(--fx-tag-red-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-red-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-red-mark, var(--fx-muted));
+  }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile)[data-hue="grey"] {
+    --fx-mark-soft: var(--fx-tag-grey-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-tag-grey-ink, var(--fx-muted));
+    --fx-mark-value: var(--fx-tag-grey-mark, var(--fx-muted));
+  }
+  .fx-logo-tile[data-kind="company"][data-hue="azure"] {
+    --fx-mark-soft: var(--fx-person-azure-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-azure-ink, var(--fx-muted));
+  }
+  .fx-logo-tile[data-kind="company"][data-hue="jade"] {
+    --fx-mark-soft: var(--fx-person-jade-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-jade-ink, var(--fx-muted));
+  }
+  .fx-logo-tile[data-kind="company"][data-hue="rose"] {
+    --fx-mark-soft: var(--fx-person-rose-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-rose-ink, var(--fx-muted));
+  }
+  .fx-logo-tile[data-kind="company"][data-hue="bronze"] {
+    --fx-mark-soft: var(--fx-person-bronze-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-bronze-ink, var(--fx-muted));
+  }
+  .fx-logo-tile[data-kind="company"][data-hue="green"] {
+    --fx-mark-soft: var(--fx-person-green-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-green-ink, var(--fx-muted));
+  }
+
+  .fx-tag[data-person="azure"] {
+    --fx-mark-soft: var(--fx-person-azure-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-azure-ink, var(--fx-muted));
+  }
+  .fx-tag[data-person="jade"] {
+    --fx-mark-soft: var(--fx-person-jade-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-jade-ink, var(--fx-muted));
+  }
+  .fx-tag[data-person="rose"] {
+    --fx-mark-soft: var(--fx-person-rose-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-rose-ink, var(--fx-muted));
+  }
+  .fx-tag[data-person="bronze"] {
+    --fx-mark-soft: var(--fx-person-bronze-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-bronze-ink, var(--fx-muted));
+  }
+  .fx-tag[data-person="green"] {
+    --fx-mark-soft: var(--fx-person-green-soft, var(--fx-surface-2));
+    --fx-mark-ink: var(--fx-person-green-ink, var(--fx-muted));
+  }
+
+  /* A tag's marks sit on its first line, so a label that wraps keeps its dot and glyph beside its first
+     words instead of centring them on the block. The padding makes one line exactly the tag's height,
+     so a one-line tag is centred as before. */
+  .fx-tag {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 5px;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 22px;
+    padding: 3px 7px;
+    border-radius: var(--fx-radius-sm, 4px);
+    background: var(--fx-mark-soft);
+    color: var(--fx-mark-ink);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    vertical-align: middle;
+    width: fit-content;
+    box-sizing: border-box;
+    font-family: var(--fx-font-body, "Source Sans 3", sans-serif);
+  }
+  .fx-tag[data-size="sm"] { min-height: 18px; padding: 1px 6px; gap: 4px; }
+  .fx-tag > .fx-dot { margin-block-start: calc((1lh - 6px) / 2); }
+  .fx-tag > .fx-mark-icon { margin-block-start: calc((1lh - 12px) / 2); }
+  .fx-tag[data-hue] > .fx-mark-icon { color: var(--fx-mark-value); }
+  .fx-tag[data-variant="plain"] { padding-inline: 0; background: transparent; color: var(--fx-ink-2, var(--fx-muted)); }
+  .fx-tag-label { min-width: 0; overflow-wrap: break-word; }
+  .fx-dot { display: inline-block; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--fx-mark-value); vertical-align: middle; }
+  .fx-dot[data-size="sm"] { width: 6px; height: 6px; }
+  .fx-dot[data-square] { border-radius: 0; }
+  .fx-dot[data-tone="attention"] { --fx-mark-value: var(--fx-warn); }
+  .fx-dot[data-tone="urgent"] { --fx-mark-value: var(--fx-danger); }
+  .fx-dot[data-tone="success"] { --fx-mark-value: var(--fx-success); }
+  .fx-dot[data-tone="info"] { --fx-mark-value: var(--fx-info, var(--fx-muted)); }
+  /* Hollow: a ring for what did not happen. A border rather than a shadow, so forced colours keep it. Attention
+     rings in its topaz edge (3.28:1 on white), the way a tile draws it. */
+  .fx-dot[data-hollow] { box-sizing: border-box; border: 1.5px solid var(--fx-dot-ring, var(--fx-mark-value)); background: transparent; }
+  .fx-dot[data-hollow][data-tone="attention"] { --fx-dot-ring: var(--fx-attention-edge, var(--fx-warn)); }
+
+  .fx-mark-icon { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex: none; }
+  .fx-mark-icon > :is(svg, img) { width: 100%; height: 100%; }
+  /* The glyph centres on the first line of words, so a wrapped urgency keeps it beside its start. */
+  .fx-urgency, .fx-age { display: inline-flex; align-items: flex-start; gap: 4px; font-size: 12px; font-weight: 500; line-height: 1.35; }
+  :is(.fx-urgency, .fx-age) > .fx-mark-icon { margin-block-start: calc((1lh - 14px) / 2); }
+  .fx-urgency { font-weight: 500; }
+  .fx-age { color: var(--fx-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  :is(.fx-urgency, .fx-age)[data-tone="attention"] { color: var(--fx-warn); font-weight: 500; }
+  :is(.fx-urgency, .fx-age)[data-tone="urgent"] { color: var(--fx-danger); font-weight: 500; }
+  .fx-threshold { display: flex; align-items: center; gap: 6px; color: var(--fx-muted); font-size: 12px; font-weight: 500; line-height: 1.4; }
+  .fx-threshold::after { content: ""; flex: 1; min-width: 12px; height: 1px; background: var(--fx-gauge-line, var(--fx-muted)); }
+
+  .fx-logo-tile { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: var(--fx-radius); background: var(--fx-mark-soft); color: var(--fx-mark-ink); font-size: 12px; font-weight: 600; line-height: 1; }
+  .fx-logo-tile[data-size="sm"] { width: 24px; height: 24px; font-size: 12px; }
+  .fx-logo-tile[data-size="lg"] { width: 40px; height: 40px; font-size: 14px; }
+  .fx-logo-tile > :is(svg, img) { width: 50%; height: 50%; object-fit: contain; }
+
+  /* A company's face (canon 4.2, a group of things): its initials white on its
+     stored hue's mark, square, or its logo on a white plate. The same tile on
+     the dark rail and on paper; a person stays the round Avatar. White on the
+     marks: azure 5.43, jade 5.01, rose 5.72, bronze 5.16, green 4.98. */
+  .fx-face { --fx-face-mark: var(--fx-grey-mark, var(--fx-muted)); display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; inline-size: 24px; block-size: 24px; border-radius: 6px; overflow: hidden; background: var(--fx-face-mark); color: var(--fx-accent-fill-ink, var(--fx-surface)); font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: 0.01em; font-variant-numeric: lining-nums; }
+  .fx-face[data-size="rail"] { inline-size: 20px; block-size: 20px; border-radius: 5px; }
+  .fx-face[data-hue="azure"] { --fx-face-mark: var(--fx-person-azure-mark, var(--fx-muted)); }
+  .fx-face[data-hue="jade"] { --fx-face-mark: var(--fx-person-jade-mark, var(--fx-muted)); }
+  .fx-face[data-hue="rose"] { --fx-face-mark: var(--fx-person-rose-mark, var(--fx-muted)); }
+  .fx-face[data-hue="bronze"] { --fx-face-mark: var(--fx-person-bronze-mark, var(--fx-muted)); }
+  .fx-face[data-hue="green"] { --fx-face-mark: var(--fx-person-green-mark, var(--fx-muted)); }
+  /* The plate is paper wherever the face sits: the on-fill white, which the rail does not turn. */
+  .fx-face[data-logo] { padding: 2px; background: var(--fx-accent-fill-ink, var(--fx-surface)); box-shadow: inset 0 0 0 1px var(--fx-line); }
+  .fx-face[data-logo] > img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+
+  .fx-person-empty .fx-avatar[data-tone] { border: 1px dashed var(--fx-muted); background: transparent; color: var(--fx-muted); }
+  .fx-person-empty .fx-person-name, .fx-person-you { color: var(--fx-muted); font-weight: 400; }
+  /* A real space comes before it, so a screen reader hears "Maya Okafor, You" apart. */
+  .fx-person-you { margin-inline-start: 2px; }
+  /* :only-child would also match "You" after a name: text nodes are not children. */
+  .fx-person-you[data-only] { margin-inline-start: 0; }
+  .fx-avatar-mark { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+  .fx-avatar-mark > :is(img, svg) { width: 85%; height: 85%; object-fit: contain; }
+  .fx-avatar-attendee { font-size: 12px; border: 2px solid var(--fx-muted); }
+  .fx-avatar-attendee[data-response="accepted"] { border-color: var(--fx-success); }
+  .fx-avatar-attendee[data-response="tentative"] { border-color: var(--fx-warn); }
+  .fx-avatar-attendee[data-response="declined"] { border-color: var(--fx-danger); }
+  .fx-avatar-attendee[data-tier="external"] { border-style: dashed; }
+  .fx-avatar-tier { position: absolute; inset-inline-end: 0; bottom: 0; width: 7px; height: 7px; border: 1px solid var(--fx-surface); border-radius: 50%; background: var(--fx-grey-mark, var(--fx-muted)); }
+  .fx-avatar-attendee[data-tier="invited"] .fx-avatar-tier { background: var(--fx-surface); border-color: var(--fx-grey-mark, var(--fx-muted)); }
+
+  .fx-menu, .fx-menu-item { font: 500 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  /* An item's corners follow the panel's: its 12px radius less the menu's 4px padding, so the hover ground sits
+     concentric inside the panel rather than as a sharper box within a rounder one. */
+  .fx-menu .fx-menu-item { border-radius: calc(var(--fx-radius-lg) - 4px); }
+  .fx-menu .fx-menu-item-danger:not(:first-child) { border-start-start-radius: 0; border-start-end-radius: 0; }
+  :is(.fx-menu-item, .fx-filter-option, .fx-select-trigger) { text-align: start; }
+  .fx-menu-item > svg { width: 16px; height: 16px; }
+  .fx-menu-item:focus-visible { outline-offset: calc(-1 * var(--fx-focus-width)); }
+  .fx-menu-item:not([aria-disabled="true"]):hover:not(:focus-visible) { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-menu-item:not([aria-disabled="true"]):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-menu-radio-group { display: grid; gap: 2px; }
+  .fx-menu-choice { white-space: normal; overflow-wrap: break-word; font: 500 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); border-radius: calc(var(--fx-radius-lg) - 4px); }
+  .fx-menu-choice-label { min-width: 0; flex: 1; }
+  /* A choice led by its icon (the appearance menu) keeps the icon beside its words. */
+  .fx-menu-choice-label:has(> svg) { display: flex; align-items: center; gap: 8px; }
+  .fx-menu-choice-check { display: inline-flex; flex: none; width: 16px; height: 16px; margin-inline-start: auto; visibility: hidden; }
+  .fx-menu-choice-check > svg { width: 100%; height: 100%; }
+  /* A checked choice is its check and the accent ink; a box on it would make every open menu look focused. */
+  .fx-menu-choice[aria-checked="true"] { color: var(--fx-accent-ink); }
+  .fx-menu-choice[aria-checked="true"] .fx-menu-choice-check { visibility: visible; }
+  .fx-menu-choice[aria-disabled="true"] { opacity: 1; color: var(--fx-muted); cursor: not-allowed; }
+  .fx-menu-choice:not([aria-disabled="true"]):hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-menu-choice:not([aria-disabled="true"]):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-menu-choice[aria-checked="true"]:is(:hover, :focus-visible) { color: var(--fx-accent-ink); }
+  /* A submenu's row: its chevron at the trailing edge, and the row held in the hover step
+     while its submenu is open, so the eye can follow where the panel came from. */
+  .fx-menu-sub-trigger > svg:last-child { flex: none; color: var(--fx-muted); }
+  .fx-menu-sub-trigger[aria-expanded="true"]:not(:focus-visible) { background: var(--fx-hover, var(--fx-surface-2)); }
+  /* A tooltip renders in place beside its trigger, where a consumer's child rules reach it
+     (a stack's `> div { width: 100% }`), and an unlayered rule beats this layer whatever its
+     selector. So the label's geometry is declared important: as wide as its words, to a cap,
+     never stretched or pushed. It takes the pointer so it can be hovered and read (WCAG 1.4.13). */
+  .fx-tooltip { width: max-content !important; max-width: min(280px, calc(100vw - 16px)) !important; height: auto !important; margin: 0 !important; pointer-events: auto; }
+  .fx-menu-separator { height: 1px; margin: 4px 6px; background: var(--fx-line-soft, var(--fx-line)); }
+  .fx-menu-label { padding: 6px 10px; color: var(--fx-muted); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .fx-menu-button { width: fit-content; max-width: 100%; gap: 7px; }
+  .fx-menu-button:disabled { opacity: 1; color: var(--fx-muted-soft); border-color: var(--fx-line); background: transparent; box-shadow: none; }
+  .fx-menu-button-label { flex: none; color: var(--fx-muted); white-space: nowrap; font-size: 14px; font-weight: 400; }
+  .fx-menu-button-value { color: var(--fx-ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .fx-menu-button > svg { flex: none; width: 16px; height: 16px; }
+  /* Match v9's default-button hover specificity without coupling to its opt-in. Pressed and open draw one line, the
+     trigger's own border, and sit flat. */
+  .fx-menu-button.fx-menu-button.fx-btn:is(:active, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) {  border-color: var(--fx-pressed-edge, var(--fx-accent)); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: none; }
+  :is(.fx-tag, .fx-dot, .fx-logo-tile, .fx-avatar-attendee, .fx-menu-choice, .fx-menu-button):focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+  .fx-chip { box-sizing: border-box; width: fit-content; font: 500 12px/1.35 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-chip.fx-chip-sm { height: 18px; min-height: 18px; padding: 0 6px; line-height: 16px; }
+  .fx-chip-icon { width: 14px; height: 14px; margin-right: 0; margin-inline-end: 4px; }
+  .fx-chip-sm .fx-chip-icon { width: 12px; height: 12px; }
+  .fx-person-name { font: 400 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); }
+  :where(.fx-list-title, .fx-ident-title, .fx-settings-label) .fx-person-name { font-weight: 600; }
+  .fx-person-detail, .fx-person-you { font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  /* A name that heads a card or pane (variant="title") takes the card-title register; nothing shares its line, so its detail wraps. */
+  .fx-person[data-variant="title"] { gap: 12px; }
+  .fx-person[data-variant="title"] .fx-person-name { font: 600 16px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-person[data-variant="title"] .fx-person-detail { white-space: normal; }
+  .fx-dot-label { display: inline-flex; align-items: center; gap: 6px; font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); }
+  :is(.fx-threshold, .fx-urgency, .fx-age) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-tag .fx-mark-icon { width: 12px; height: 12px; }
+  .fx-menu-button:disabled :is(.fx-menu-button-label, .fx-menu-button-value) { color: inherit; }
+
+  /* HeadToy (react/HeadToy.tsx): an app's head as a toy. The button is bare; the face leans toward
+     the pointer through two properties the component writes, and hops or turns when poked. Only
+     transforms move, and nothing moves under reduced motion (the bubble still answers). */
+  .fx-head-toy {
+    --fx-head-turn: 0deg;
+    --fx-head-nod: 0deg;
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 22%;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .fx-head-toy:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-head-toy-face {
+    display: block;
+    width: 100%;
+    transform: perspective(600px) rotateY(var(--fx-head-turn)) rotateX(var(--fx-head-nod));
+    transition: transform 420ms var(--fx-ease), scale var(--fx-motion) var(--fx-ease);
+  }
+  .fx-head-toy-face img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; pointer-events: none; }
+  .fx-head-toy:hover .fx-head-toy-face { scale: 1.04; }
+  .fx-head-toy:active .fx-head-toy-face { scale: 0.94; }
+  .fx-head-toy-face[data-move="hop"] { animation: fx-head-hop 560ms var(--fx-ease-spring); }
+  .fx-head-toy-face[data-move="hop-again"] { animation: fx-head-hop-again 560ms var(--fx-ease-spring); }
+  .fx-head-toy-face[data-move="spin"] { animation: fx-head-spin 900ms var(--fx-ease); }
+  @keyframes fx-head-hop { 30% { translate: 0 -14%; scale: .96 1.05; } 62% { translate: 0 0; scale: 1.06 .94; } }
+  @keyframes fx-head-hop-again { 30% { translate: 0 -14%; scale: .96 1.05; } 62% { translate: 0 0; scale: 1.06 .94; } }
+  @keyframes fx-head-spin { 40% { translate: 0 -18%; } to { rotate: y 360deg; } }
+  .fx-head-toy-bubble {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    z-index: 2;
+    width: max-content;
+    max-width: 14rem;
+    padding: 6px 10px;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    font: 500 13px/1.35 var(--fx-font-body, "Source Sans 3", sans-serif);
+    box-shadow: var(--fx-shadow-md);
+    pointer-events: none;
+    translate: -50% 0;
+    animation: fx-head-say 240ms var(--fx-ease) both;
+  }
+  @keyframes fx-head-say { from { opacity: 0; translate: -50% 6px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-head-toy-face { transform: none; transition: none; animation: none !important; }
+    .fx-head-toy:hover .fx-head-toy-face, .fx-head-toy:active .fx-head-toy-face { scale: none; }
+    .fx-head-toy-bubble { animation: none; }
+  }
+
+}

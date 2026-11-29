@@ -1,0 +1,1753 @@
+/* The app shell — the rail, the mobile bar and the drawer every den-family
+ * operator surface puts its pages inside.
+ *
+ * Corsac and Pampas each shipped one of these. They agreed on the shape (a
+ * vertical rail that becomes a slide-over below 900px, the brand at the top,
+ * the account at the foot) and on nothing else: different widths, different
+ * row heights, a different active state, one with a stone rail down the left
+ * edge and one with a tinted pill. Two people building the same product would
+ * not have done that; two products in one suite should not either.
+ *
+ * The grammar is Corsac's, which was the more considered of the two — the
+ * active row inks its label, grounds on the surface tint and grows a 3px mark
+ * from its centre — with every colour taken from the chassis, so the mark and
+ * the icons carry each product's own species accent.
+ *
+ * Behaviour lives in `react/Rail.tsx` (collapse, resize, folding groups, pins,
+ * the drawer, the `[` key); what differs per app — which destinations exist,
+ * whether there is a notification bell — arrives as its props. This file is
+ * chrome only.
+ */
+
+/* The suite's `ico-*` icon-motion vocabulary, shared with the products that
+   mirror the rail-hover block. Unlayered keyframes; see its header for why the
+   preamble and the hover floor stay per stylesheet. */
+@import "./icon-motion.css";
+
+@layer components {
+  /* The shell itself: the rail and the page column side by side, on the
+     app ground. One container, so the breakpoint the rail appears at and the
+     breakpoint the layout goes side-by-side at cannot drift apart — they did,
+     900px against Tailwind's lg (1024px), which left Pampas' rail stacked
+     above its own pages for 124px of viewport width. */
+  .fx-shell {
+    /* dvh: the visible height, which on a phone is the one with the URL bar. */
+    min-height: 100dvh;
+    display: block;
+    /* The dotted paper (den.css --fx-texture): every page column sits on it,
+       so a page draws no ground of its own over it. */
+    background: var(--fx-texture, none), var(--fx-ground);
+    color: var(--fx-ink);
+  }
+
+  @media (min-width: 900px) {
+    .fx-shell {
+      display: flex;
+    }
+  }
+
+  /* ---------- the rail ---------- */
+  .fx-rail {
+    position: sticky;
+    top: 0;
+    /* Sticky makes the rail a stacking context, so anything that opens out
+       of it (Corsac's notification panel) can only be layered inside it —
+       the rail itself has to sit above the page column, or the panel paints
+       under the table beside it. 20: above a page's own sticky heads, below
+       every overlay in the suite (the drawer and scrim here start at 40). */
+    z-index: 20;
+    align-self: flex-start;
+    height: 100dvh;
+    /* Written by PaneHandle.tsx. */
+    width: var(--fx-rail-w, 248px);
+    flex-shrink: 0;
+    display: none;
+    flex-direction: column;
+    /* The nav keeps a floor (below); on a window too short for it and the foot,
+       the whole rail scrolls, so the account block and Sign out stay reachable. */
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--fx-surface);
+    border-right: 1px solid var(--fx-line);
+  }
+
+  /* 900px, not a token: it is the width at which a 248px rail stops leaving a
+     usable page beside it, which is a fact about this layout rather than a
+     scale the whole suite shares. */
+  @media (min-width: 900px) {
+    .fx-rail {
+      display: flex;
+    }
+  }
+
+  .fx-rail-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 18px 12px 16px 20px;
+    border-bottom: 1px solid var(--fx-line-soft);
+  }
+
+  /* The logo and the suite switcher's chevron beside it; the row takes the
+     head's spare width so whatever follows keeps to the right. */
+  .fx-rail-brandrow {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .fx-rail-brandrow > .fx-rail-brand {
+    flex: 0 1 auto;
+  }
+
+  .fx-rail-brand {
+    position: relative;
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    border-radius: 4px;
+  }
+
+  .fx-rail-brand:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: 4px;
+  }
+
+  .fx-rail-nav {
+    flex: 1;
+    /* A foot that grows (a playground notice, controls) never squeezes the
+       nav to a sliver: past this floor the rail itself scrolls. */
+    min-height: min(220px, 40dvh);
+    overflow-x: hidden;
+    overflow-y: auto;
+    /* Reaching the end of the nav does not scroll the page behind the drawer. */
+    overscroll-behavior: contain;
+    padding: 14px 12px 20px;
+  }
+
+  /* Groups separate themselves; the first one does not need a line above it. */
+  .fx-rail-group + .fx-rail-group {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--fx-line-soft);
+  }
+
+  .fx-rail-group-label {
+    padding: 0 10px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: var(--fx-track-caps);
+    text-transform: uppercase;
+    color: var(--fx-muted);
+  }
+
+  /* A link is a two-part row: an accent mark and its label. The active state
+     inks both, grounds them on the surface tint, and lays a rail down the
+     left — an underline register rotated 90°, so the shell has one grammar
+     for "you are here" wherever it appears. */
+  .fx-rail-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    margin-bottom: 2px;
+    border-radius: var(--fx-radius);
+    font-size: var(--fx-text-ui);
+    font-weight: var(--fx-weight-label);
+    color: var(--fx-muted);
+    text-decoration: none;
+    transition: color var(--fx-motion) var(--fx-ease),
+      background-color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  /* Same press as .fx-btn. A rail link navigates — it is a control, and the
+     one place in the shell somebody taps most often is not the one place
+     that answers only after the pointer comes back up. */
+  .fx-rail-link:active {
+    transform: scale(var(--fx-press-scale));
+  }
+
+  .fx-rail-link:hover {
+    color: var(--fx-ink);
+    background: var(--fx-ground);
+  }
+
+  .fx-rail-link:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  .fx-rail-link-active {
+    color: var(--fx-ink);
+    background: var(--fx-surface-2);
+  }
+
+  /* The mark is on every link but collapsed (scaleY 0), so becoming current
+     grows it from the centre rather than snapping it in. Transform and
+     opacity only: it composites, and never touches layout. */
+  .fx-rail-link::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--fx-accent);
+    opacity: 0;
+    transform: scaleY(0);
+    transform-origin: center;
+    transition: transform var(--fx-motion-slow) var(--fx-ease),
+      opacity var(--fx-motion-slow) var(--fx-ease);
+  }
+
+  .fx-rail-link-active::before {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+
+  .fx-rail-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--fx-accent);
+    transition: color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-rail-link-active .fx-rail-icon,
+  .fx-rail-link:hover .fx-rail-icon {
+    color: var(--fx-accent-ink);
+  }
+
+  /* A 1px lead on hover: the row acknowledges the pointer without moving its
+     text or reflowing anything. A resting pointer only — a tap's false hover
+     would leave the icon nudged. */
+  @media (hover: hover) and (pointer: fine) {
+    .fx-rail-link:hover .fx-rail-icon {
+      transform: translateX(1px);
+    }
+  }
+
+  .fx-rail-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A row's own reading (RailItem.trailing): a count, a live glyph. It takes
+     the end of the row; what it looks like is the product's. */
+  .fx-rail-trailing {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+
+  /* Quiet: a column of filled pills reads as a column of alarms. */
+  .fx-rail-badge {
+    margin-left: auto;
+    padding-left: 8px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fx-muted);
+  }
+
+  /* ---------- folding groups ---------- */
+  .fx-rail-group-toggle {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 24px;
+    margin: 0 0 4px;
+    border: none;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    font: inherit;
+    font-size: 11px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .fx-rail-group-toggle:hover {
+    color: var(--fx-ink);
+  }
+
+  .fx-rail-group-toggle:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  .fx-rail-group-chevron {
+    display: inline-flex;
+    margin-left: auto;
+    opacity: 0;
+    transition: opacity var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion) var(--fx-ease);
+  }
+
+  /* Folded, the chevron stays: it is the only sign anything is under the heading. */
+  .fx-rail-group-toggle:hover .fx-rail-group-chevron,
+  .fx-rail-group-toggle:focus-visible .fx-rail-group-chevron,
+  .fx-rail-group-toggle[aria-expanded="false"] .fx-rail-group-chevron {
+    opacity: 1;
+  }
+
+  .fx-rail-group-toggle[aria-expanded="false"] .fx-rail-group-chevron {
+    transform: rotate(-90deg);
+  }
+
+  .fx-rail-group-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--fx-accent);
+  }
+
+  .fx-rail-collapsed .fx-rail-group-toggle {
+    pointer-events: none;
+  }
+
+  .fx-rail-collapsed .fx-rail-group-chevron,
+  .fx-rail-collapsed .fx-rail-badge {
+    opacity: 0;
+  }
+
+  .fx-rail-collapsed .fx-rail-badge {
+    display: none;
+  }
+
+  /* ---------- pins ----------
+     Always drawn on a touch screen, which has no hover to reveal it with. */
+  .fx-rail-row {
+    position: relative;
+  }
+
+  .fx-rail-pin {
+    appearance: none;
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    color: var(--fx-muted);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-rail-row:hover .fx-rail-pin,
+  .fx-rail-pin:focus-visible {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .fx-rail-pin {
+      opacity: 1;
+    }
+  }
+
+  .fx-rail-pin:hover {
+    color: var(--fx-ink);
+    background: var(--fx-line-soft);
+  }
+
+  .fx-rail-pin:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  .fx-rail-pin[aria-pressed="true"] {
+    color: var(--fx-accent-ink);
+  }
+
+  .fx-rail-pin[aria-pressed="true"] svg {
+    fill: currentColor;
+  }
+
+  /* Room for the pin, so a long label truncates before it rather than under it. */
+  .fx-rail-row .fx-rail-link {
+    padding-right: 34px;
+  }
+
+  /* A row's own menu (RailItem.menu): left of the pin, revealed as the pin is,
+     with the link's label leaving room for both so nothing moves on hover. */
+  .fx-rail-menu {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    display: inline-flex;
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-rail-menu-pinned {
+    right: 32px;
+  }
+
+  .fx-rail-row:hover .fx-rail-menu,
+  .fx-rail-menu:focus-within,
+  .fx-rail-menu:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .fx-rail-menu {
+      opacity: 1;
+    }
+  }
+
+  .fx-rail-row-menu .fx-rail-link {
+    padding-right: 62px;
+  }
+
+  .fx-rail-row-menu:not(:has(.fx-rail-pin)) .fx-rail-link {
+    padding-right: 34px;
+  }
+
+  .fx-rail-collapsed .fx-rail-pin,
+  .fx-rail-collapsed .fx-rail-menu {
+    display: none;
+  }
+
+  .fx-rail-collapsed .fx-rail-row .fx-rail-link {
+    padding-right: 0;
+  }
+
+  /* ---------- the tools row under the logo ----------
+     The search and the bell, with room between them; the collapse control is
+     in the logo's row. */
+  .fx-rail-tools {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 4px 14px 0 12px;
+  }
+
+  .fx-rail-tools > .fx-rail-icon-btn,
+  .fx-rail-tools > * > .fx-rail-icon-btn {
+    flex-shrink: 0;
+  }
+
+  /* ---------- product content above the nav ---------- */
+  .fx-rail-before {
+    padding: 12px 12px 0;
+  }
+
+  .fx-rail-tools > .fx-rail-before {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    container-type: inline-size;
+  }
+
+  /* Beside the bell the search is narrow: the words keep the room, the key
+     cap steps aside (its shortcut is still in the sheet and the palette). */
+  @container (max-width: 160px) {
+    .fx-rail-before .fx-palette-key {
+      display: none;
+    }
+  }
+
+  /* The icon column: search, bell and the control stacked on the centre line. */
+  .fx-rail-collapsed .fx-rail-tools {
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 0 0;
+  }
+
+  .fx-rail-collapsed .fx-rail-tools > .fx-rail-before {
+    flex: none;
+    align-self: stretch;
+    display: flex;
+    justify-content: center;
+    padding: 0;
+  }
+
+  /* Collapsed, the search is one more icon in the column: the bell's size and
+     ground, not a raised box twice its width. Specific enough to
+     win over any theme's raised rail search too. */
+  :root .fx-rail.fx-rail-collapsed .fx-rail-tools .fx-palette-trigger.is-compact {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--fx-rail-ink-2, var(--fx-muted));
+  }
+
+  :root .fx-rail.fx-rail-collapsed .fx-rail-tools .fx-palette-trigger.is-compact:hover {
+    background: var(--fx-rail-hover, var(--fx-line-soft));
+    box-shadow: none;
+  }
+
+  /* `afterNav`: a product's own scrolling list under the nav. A rail with no
+     groups draws an empty nav, which steps aside so the list gets the height. */
+  .fx-rail-nav:empty {
+    display: none;
+  }
+
+  .fx-rail-after {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* ---------- drag edges ----------
+     Lit only once the pointer rests, so reaching across it does not flicker. */
+  .fx-pane-handle {
+    position: absolute;
+    inset-block: 0;
+    z-index: 25;
+    width: 9px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .fx-pane-handle::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 3px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--fx-accent);
+    opacity: 0;
+    transition: opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-pane-handle:hover::after {
+    opacity: 1;
+    transition-delay: 150ms;
+  }
+
+  .fx-pane-handle:focus-visible::after,
+  [data-resizing] .fx-pane-handle:hover::after {
+    opacity: 1;
+    transition-delay: 0ms;
+  }
+
+  .fx-pane-handle:focus-visible {
+    outline: none;
+  }
+
+  [data-resizing],
+  [data-resizing] * {
+    cursor: col-resize !important;
+    user-select: none;
+  }
+
+  /* The drag carries the width itself; an eased width would trail the pointer. */
+  [data-resizing] .fx-rail {
+    transition: none;
+  }
+
+  /* Inside the edge: the rail clips overflow, so a straddling handle is cut in half. */
+  .fx-rail-resize {
+    right: -3px;
+  }
+
+  @media (max-width: 899px) {
+    .fx-pane-handle {
+      display: none;
+    }
+  }
+
+  /* ---------- the foot ----------
+     One row above the account block, for the things a product puts at the
+     bottom of a rail rather than in its nav — today the bug-report button. It
+     is a slot, so it carries margin and a rule and nothing else: whatever goes
+     in brings its own control geometry. The nav above already takes the slack
+     (`flex: 1`), so this needs no `margin-top: auto` of its own. */
+  .fx-rail-foot {
+    margin: 0 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--fx-line-soft);
+  }
+
+  /* ---------- the account block ----------
+     Identity and its one control read as a single unit at the rail's foot;
+     the initials sit as a filled circle so the block has weight under the
+     tall column above it. */
+  .fx-rail-account {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 12px 14px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--fx-surface-2);
+  }
+
+  .fx-rail-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--fx-accent-fill);
+    color: var(--fx-accent-fill-ink);
+    font-size: var(--fx-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* The person's photo over the initials: the initials stay underneath, so a slow or failed image never leaves
+     an empty circle. */
+  .fx-rail-avatar-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .fx-rail-account-text {
+    min-width: 0;
+    flex: 1;
+  }
+
+  /* A long name takes a second line before it is cut: "Maximilian Oberhau…" beside sign-out told nobody who was
+     signed in. Two lines, then the ellipsis; a single long word (an address with no name) breaks where it must.
+     The role under it is never cut by the name. */
+  .fx-rail-account-name {
+    font-size: 12.5px;
+    font-weight: var(--fx-weight-label);
+    line-height: 1.25;
+    color: var(--fx-ink);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+
+  .fx-rail-account-role {
+    margin-top: 1px;
+    font-size: 11px;
+    font-weight: var(--fx-weight-label);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fx-muted);
+  }
+
+  /* The face and name as one link to the person's profile (`account.profileHref`): the avatar, name and role are
+     one target, laid out as they are without it, and sign-out stays a button of its own beside it. The link reaches
+     a little past its content into the block's padding, so the hover reads as the block answering. */
+  .fx-rail-account-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    margin: -6px;
+    padding: 6px;
+    border-radius: var(--fx-radius);
+    color: inherit;
+    text-decoration: none;
+    touch-action: manipulation;
+    transition: background-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-rail-account-link:hover {
+    background: var(--fx-line-soft);
+  }
+
+  .fx-rail-account-link:hover .fx-rail-account-name {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .fx-rail-account-link:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* The rail's own icon control: sign-out, collapse, a menu trigger. Quiet
+     until pointed at, and never a bordered box inside chrome that is already
+     a box. */
+  .fx-rail-icon-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    color: var(--fx-muted);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: color var(--fx-motion) var(--fx-ease),
+      background-color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  /* Same press as .fx-btn and .fx-rail-link. */
+  .fx-rail-icon-btn:active,
+  .fx-menu-btn:active {
+    transform: scale(var(--fx-press-scale));
+  }
+
+  .fx-rail-icon-btn:hover {
+    color: var(--fx-ink);
+    background: var(--fx-line-soft);
+  }
+
+  .fx-rail-icon-btn:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+
+  /* ---------- the collapsed rail ----------
+     Opt-in chrome: a rail wears it only if its component ships a toggle and
+     remembers the choice. Corsac had all of this in its own CSS module, in a
+     heavier form (nine transitioned properties, padding and margin among
+     them, and a chevron that only appeared on hover); it lives here now so
+     Pampas collapses the same way rather than a second way.
+
+     Two things move: the rail's width, and the opacity of what the 72px
+     column has no room for (plus the chevron's own rotation). Nothing
+     animates padding or margin — those relayout every frame, and the width
+     is already carrying the motion.
+     72px is the 40px hit target plus the 16px gutters the expanded rail
+     already uses, so the marks stay on the same optical line. */
+  .fx-rail-collapsed {
+    width: 72px;
+  }
+
+  /* Transitions are class-gated rather than always-on: the stored preference
+     is applied after mount, and without this gate a collapsed rail would play
+     its whole close animation on every page load. */
+  .fx-rail-ready {
+    transition: width var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-rail-ready .fx-rail-brand-lockup,
+  .fx-rail-ready .fx-rail-brand-mark,
+  .fx-rail-ready .fx-rail-label,
+  .fx-rail-ready .fx-rail-group-label {
+    transition: opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  /* Collapsed there is no room for two things across 72px, so the head stacks:
+     the mark, then the control under it. The chevron stays visible either way
+     — a control you have to find by hovering is not a control. */
+  .fx-rail-collapsed .fx-rail-head {
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 0 12px;
+  }
+
+  .fx-rail-collapsed .fx-rail-brandrow {
+    flex: none;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .fx-rail-collapsed .fx-rail-brand {
+    flex: none;
+    width: 100%;
+    height: 24px;
+    justify-content: center;
+  }
+
+  /* Lockup and mark share one cell and cross-fade, so the swap costs opacity
+     only. The one that is out of view is also out of flow, or the 72px rail
+     would still be measuring the full lockup. */
+  .fx-rail-brand-lockup {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .fx-rail-brand-mark {
+    position: absolute;
+    left: 0;
+    display: inline-flex;
+    align-items: center;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .fx-rail-collapsed .fx-rail-brand-lockup {
+    position: absolute;
+    left: 0;
+    opacity: 0;
+  }
+
+  .fx-rail-collapsed .fx-rail-brand-mark {
+    position: static;
+    opacity: 1;
+  }
+
+  /* The toggle sits at the end of the logo's row as a sidebar icon ():
+     one mark for both directions, the same control open or shut. */
+  .fx-rail-head > .fx-rail-collapse-btn {
+    flex-shrink: 0;
+  }
+
+  /* Labels fade rather than being display:none'd, so the rail reads as one
+     movement instead of a width change plus a pop. They stay in the
+     accessibility tree — the row keeps announcing its name. */
+  .fx-rail-collapsed .fx-rail-label,
+  .fx-rail-collapsed .fx-rail-group-label {
+    opacity: 0;
+  }
+
+  /* An invisible label must also leave the flow: at 72px it was still a
+     flex item, shrinking to whatever the icon and the gap left over, which
+     pushed every icon a dozen pixels left of the rail's centre line — the
+     row was centred, its contents were not. Width 0 and no gap, so the icon
+     is the row's only measured content and centres for real. The group label
+     keeps its height: its space still separates the library from settings. */
+  .fx-rail-collapsed .fx-rail-label {
+    width: 0;
+  }
+
+  .fx-rail-collapsed .fx-rail-link {
+    justify-content: center;
+    gap: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* Collapsed, the reading sits on the icon's corner instead of the row's
+     end, so the icon stays on the centre line. */
+  .fx-rail-collapsed .fx-rail-trailing {
+    position: absolute;
+    top: 2px;
+    right: 10px;
+  }
+
+  /* No lateral nudge on hover once collapsed — with the label gone there is
+     nothing for the icon to lead into, and a 1px shift off a centred axis
+     reads as jitter. */
+  .fx-rail-collapsed .fx-rail-link:hover .fx-rail-icon {
+    transform: none;
+  }
+
+  .fx-rail-collapsed .fx-rail-account {
+    flex-direction: column;
+    gap: 6px;
+    margin-inline: 12px;
+    padding: 10px 6px;
+  }
+
+  /* Collapsed, the link is the avatar alone, centred as the avatar was. */
+  .fx-rail-collapsed .fx-rail-account-link {
+    flex: none;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  /* A filled circle the avatar's own size shows no hover, so collapsed the link answers with a ring around it. */
+  .fx-rail-collapsed .fx-rail-account-link:hover {
+    background: transparent;
+    box-shadow: 0 0 0 3px var(--fx-line-soft);
+  }
+
+  /* Collapsed, the address has nowhere to go — the avatar carries the block. */
+  .fx-rail-collapsed .fx-rail-account-text {
+    display: none;
+  }
+
+  /* Collapsed, whatever a product put in the foot stacks down the centre
+     line, one control across, as the rows above it do. An account block a
+     product draws inside the foot (Fennec's, beside its own controls) is
+     already within the foot's 12px margins: a second 12px left it 24px wide
+     for 36px buttons, which spilled out of the column. */
+  .fx-rail-collapsed .fx-rail-foot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-inline: 12px;
+  }
+
+  .fx-rail-collapsed .fx-rail-foot .fx-rail-account {
+    align-self: stretch;
+    align-items: center;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  /* ---------- below 900px: a bar and a slide-over ---------- */
+  /* The bar's full height: 56px below the status bar / notch. env() is 0
+     unless the product opts into viewport-fit=cover (Corsac, Pulse), so this
+     is 56px everywhere else. A page measuring against the bar reads this
+     rather than restating 56px. */
+  :root {
+    --fx-topbar-h: calc(56px + env(safe-area-inset-top, 0px));
+  }
+
+  .fx-topbar {
+    position: fixed;
+    inset: 0 0 auto 0;
+    box-sizing: border-box;
+    height: var(--fx-topbar-h);
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0
+      max(16px, env(safe-area-inset-left, 0px));
+    /* Frosted, not flat: pages scroll colour under the bar, and a solid edge
+       cut through a page of paper. The recipe is the suite's material vars,
+       so the bar frosts solid under
+       prefers-reduced-transparency without this file knowing that rule
+       exists. The bottom border is the lit lip of the material rather than a
+       divider between two regions; there is only one region. */
+    background: var(--fx-material);
+    -webkit-backdrop-filter: var(--fx-material-blur);
+    backdrop-filter: var(--fx-material-blur);
+    border-bottom: 1px solid var(--fx-material-edge);
+    box-shadow: var(--fx-shadow-sm);
+  }
+  .fx-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  @media (min-width: 900px) {
+    .fx-topbar {
+      display: none;
+    }
+  }
+
+  /* The page column below the bar. Above 900px the rail is a static column
+     beside it and the offset drops. */
+  .fx-shell-main {
+    flex: 1;
+    min-width: 0;
+    padding-top: var(--fx-topbar-h);
+  }
+
+  @media (min-width: 900px) {
+    .fx-shell-main {
+      padding-top: 0;
+    }
+  }
+
+  .fx-menu-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* The touch target: this control only exists below 900px, where the
+       pointer is usually a thumb. */
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--fx-line);
+    border-radius: 10px;
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  .fx-menu-btn:hover {
+    background: var(--fx-ground);
+  }
+
+  .fx-menu-btn:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* Present but transparent rather than absent, so opening and closing are
+     one transition instead of a mount and a fade. */
+  .fx-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: var(--fx-scrim);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-scrim-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .fx-drawer {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: min(86vw, 320px);
+    display: flex;
+    flex-direction: column;
+    /* Clear of the notch at the top and the home indicator at the foot. */
+    box-sizing: border-box;
+    padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    /* The heavier material: a drawer is a big surface and reads as thicker
+       glass than the bar does, and it is carried above the page rather than
+       lifted off it — hence the deepest shadow in the chassis. */
+    background: var(--fx-material-thick);
+    -webkit-backdrop-filter: var(--fx-material-blur-thick);
+    backdrop-filter: var(--fx-material-blur-thick);
+    box-shadow: var(--fx-shadow-lg);
+    /* Past its own width by the shadow's reach: parked at exactly -100%, the
+       closed drawer's 40px shadow still fell across the page's left edge as
+       a grey band on every phone. */
+    transform: translateX(calc(-100% - 48px));
+    /* The one place in the shell that earns overshoot: the drawer is dragged
+       in and thrown home, so it settles like something with momentum. It
+       leaves on the curve it arrived on (in from the left, out to the left),
+       and under reduced motion --fx-ease-spring collapses to --fx-ease. */
+    transition: transform var(--fx-motion-slow) var(--fx-ease-spring);
+  }
+
+  .fx-drawer-open {
+    transform: translateX(0);
+  }
+
+  .fx-drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--fx-line-soft);
+  }
+
+  /* The drawer is the phone's rail, so its rows are sized for a thumb: 44px
+     links, folds and icon controls (the desktop rail keeps its 36px rhythm).
+     The pin is left out of the drawer: drawn on every row it is a column of
+     identical glyphs beside the destinations, and a pin made on the desktop
+     rail still orders the drawer. */
+  .fx-drawer .fx-rail-link,
+  .fx-drawer .fx-rail-group-toggle {
+    box-sizing: border-box;
+    min-height: 44px;
+  }
+
+  .fx-drawer .fx-rail-icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .fx-drawer .fx-rail-pin {
+    display: none;
+  }
+
+  .fx-drawer .fx-rail-row .fx-rail-link {
+    padding-right: 12px;
+  }
+
+  /* The page behind an open drawer does not scroll under the thumb. */
+  :root:has(.fx-drawer-open) {
+    overflow: hidden;
+  }
+
+  /* Show or drop a piece of chrome at the shell's own breakpoint, so a page
+     never invents a second one: `fx-desktop-only` is gone below 900px (where
+     the rail is a drawer), `fx-mobile-only` is gone from 900px up.
+     Important because hiding is the whole job: the element's own display
+     (a Tailwind `flex`, a later layer) would otherwise win. */
+  @media (max-width: 899px) {
+    .fx-desktop-only {
+      display: none !important;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .fx-scrim,
+    .fx-drawer {
+      display: none;
+    }
+
+    .fx-mobile-only {
+      display: none !important;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-rail-link:hover .fx-rail-icon {
+      transform: none;
+    }
+  }
+
+  /* ---------- the suite switcher (react/AppSwitcher.tsx) ----------
+     A quiet button wearing the other products' heads, overlapped; the panel is
+     the shared fx-menu with two-line rows. Chassis roles only, so each product
+     keeps its own accent (the current row's tick and tint). */
+  .fx-suite-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    height: 36px;
+    margin-bottom: 8px;
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    cursor: pointer;
+    transition: background-color var(--fx-motion) var(--fx-ease), color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-suite-trigger:hover,
+  .fx-suite-trigger[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--fx-ink) 7%, transparent);
+    color: var(--fx-ink);
+  }
+
+  .fx-suite-trigger:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  .fx-suite-trigger-compact {
+    align-self: center;
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+
+  /* Beside the logo: the chevron alone, an icon control's square. */
+  .fx-suite-trigger-chevron {
+    align-self: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin-bottom: 0;
+    padding: 0;
+  }
+
+  /* The whole logo area is the button: lockup, byline and the chevron share one hover surface. */
+  .fx-suite-trigger-lockup {
+    flex: 1;
+    align-self: stretch;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    height: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 10px 8px 8px;
+    border-radius: 14px;
+    color: var(--fx-muted);
+    text-align: start;
+  }
+
+  .fx-suite-lockup-art {
+    display: inline-flex;
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+  }
+
+  .fx-suite-lockup-link { display: inline-flex; flex: 1; min-width: 0; border-radius: 4px; }
+
+  .fx-suite-trigger-lockup:hover,
+  .fx-suite-trigger-lockup[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--fx-ink) 8%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fx-ink) 12%, transparent);
+  }
+
+  /* Collapsed to the icon column: the mark alone, the chevron stays a quiet corner badge. */
+  .fx-rail-collapsed .fx-suite-trigger-lockup { justify-content: center; padding: 6px 0; }
+  .fx-rail-collapsed .fx-suite-trigger-lockup .fx-suite-chevron { display: none; }
+  /* The art cell fills the 72px column, so it centres the mark itself, or the mark sits at the left edge. */
+  .fx-rail-collapsed .fx-suite-lockup-art,
+  .fx-rail-collapsed .fx-suite-lockup-link { justify-content: center; }
+
+  .fx-suite-stack {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .fx-suite-stack > * + * {
+    margin-inline-start: -8px;
+  }
+
+  .fx-suite-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: var(--fx-surface-2, var(--fx-line-soft));
+    box-shadow: 0 0 0 2px var(--fx-surface);
+    color: var(--fx-muted);
+    font-size: 11px;
+    font-weight: var(--fx-weight-label);
+  }
+
+  .fx-suite-chevron {
+    flex-shrink: 0;
+    opacity: 0.7;
+    transition: transform var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-suite-trigger[aria-expanded="true"] .fx-suite-chevron {
+    transform: rotate(180deg);
+  }
+
+  /* A head: art on a paper tile. In the stack the tile's ring is the rail's own
+     colour, which is what makes the overlap read as a stack and not a smudge. */
+  .fx-suite-head {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 3px;
+    border-radius: 8px;
+    background: var(--fx-surface);
+    box-shadow: 0 0 0 2px var(--fx-surface), inset 0 0 0 1px var(--fx-line-soft);
+    transition: transform var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-suite-head img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  .fx-suite-head-bare {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .fx-suite-head .fx-suite-mark {
+    width: 100%;
+    height: 100%;
+    border-radius: 6px;
+    font-size: 10px;
+  }
+
+  .fx-suite-trigger-compact .fx-suite-head {
+    width: 32px;
+    height: 32px;
+    padding: 4px;
+    box-shadow: inset 0 0 0 1px var(--fx-line-soft);
+  }
+
+  /* Solid, not the menu's glass: it opens over the rail's own dense controls
+     (the new-meeting button, the view tabs, the search field), and at 78-86%
+     with a blur those read straight through its rows. */
+  .fx-menu.fx-suite-menu {
+    width: 296px;
+    padding: 6px;
+    background: var(--fx-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .fx-suite-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 8px 10px;
+    border-radius: var(--fx-radius);
+  }
+
+  .fx-suite-row[aria-current="page"] {
+    background: var(--fx-accent-soft);
+    cursor: default;
+  }
+
+  .fx-suite-head-lg {
+    width: 36px;
+    height: 36px;
+    padding: 4px;
+    box-shadow: inset 0 0 0 1px var(--fx-line-soft);
+  }
+
+  .fx-suite-head-lg.fx-suite-head-bare {
+    padding: 0;
+  }
+
+  .fx-suite-text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .fx-suite-name,
+  .fx-suite-tagline {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fx-suite-name {
+    font-weight: var(--fx-weight-label);
+    color: var(--fx-ink);
+  }
+
+  .fx-suite-tagline {
+    font-size: 12px;
+    color: var(--fx-muted);
+  }
+
+  .fx-suite-check {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    color: var(--fx-accent-ink);
+  }
+
+  /* Ground and letters are set inline: the registry's colour, and den ink or
+     white, whichever reads on it (tests/suite-marks.test.mjs). */
+  .fx-suite-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    font-size: var(--fx-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  /* ---------- the product lockup and byline (react/Lockup.tsx) ----------
+     One art source (react/product-art.data.ts), so no product keeps a copy of
+     any master. A pinned ground renders one master; unpinned, both are drawn
+     and this block picks. First by the theme word the product's own plumbing
+     sets on <html> — the suite's actual spellings: Fennec's and Arctic's
+     .dark/.light, Pulse's .theme-dark/.theme-light, Cape's data-theme — and
+     only when the root spells neither (Pampas, which follows the OS) by the
+     scheme itself. This list must track the products' theme configs: a new
+     spelling missing here is a wordmark nobody can read. A pinned master (`fx-cut-pin`) is never hidden
+     by the theme: the rail pins its dark ground in a light theme too. */
+  .fx-cut {
+    display: inline-flex;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .fx-cut > img {
+    display: block;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .fx-cut-dark:not(.fx-cut-pin) {
+    display: none;
+  }
+
+  :root:is(.dark, .theme-dark, [data-theme="dark"]) .fx-cut-light:not(.fx-cut-pin) {
+    display: none;
+  }
+
+  :root:is(.dark, .theme-dark, [data-theme="dark"]) .fx-cut-dark {
+    display: inline-block;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not(.dark, .light, .theme-dark, .theme-light, [data-theme="dark"], [data-theme="light"]) .fx-cut-light:not(.fx-cut-pin) {
+      display: none;
+    }
+
+    :root:not(.dark, .light, .theme-dark, .theme-light, [data-theme="dark"], [data-theme="light"]) .fx-cut-dark {
+      display: inline-block;
+    }
+  }
+}
+
+/* ── Rail icons act out what they do on hover ───────────────────────────────
+ *
+ * Pointed at, a rail mark performs its own errand: the pulse draws itself, the
+ * gear turns, the letter drops into the inbox, the lid of the eye blinks, the
+ * three webhook strands trace out. An icon with no entry below simply pops, so
+ * nothing in a rail is ever inert.
+ *
+ * Two ways in, because this suite draws marks two ways. A product on
+ * lucide-react is reached by the class lucide emits (`.lucide-file-text`); a
+ * product drawing its own marks — Corsac, and this package's own chrome —
+ * carries `data-ico="…"` on the svg. One engine, one motion vocabulary, either
+ * spelling.
+ *
+ * A lucide SVG's parts are plain children, so a rule reaches one by position.
+ * Those positions were read from each product's INSTALLED lucide (Pampas 1.33,
+ * Communications 1.41) and an upgrade that reorders an icon's paths is the
+ * thing that breaks them — `tests/icon-motion.test.mjs` is the gate that says
+ * so out loud rather than letting a rule quietly stop matching.
+ *
+ * Deliberately left alone: the collapse chevron, which already carries the
+ * rail's open/closed state in a transform of its own, and anything spinning.
+ * The `.fx-rail-icon` 1px hover lead above still applies — it moves the slot,
+ * this moves what is drawn inside it, and the two compose.
+ *
+ * The same block, in the same motion vocabulary, is mirrored in Pulse
+ * (apps/web/src/styles.css), Arctic and Fennec (app/globals.css), none of
+ * which import this chassis.
+ *
+ * The keyframes themselves are the one shareable part, and they live in
+ * `icon-motion.css` (imported at the top of this file); the preamble and the
+ * floor below stay here because their selectors differ from the products'.
+ */
+
+@layer components {
+  /* Each part turns about its own centre, not the 24×24 viewBox's. */
+  [data-icon-motion] :is(svg.lucide, svg[data-ico]) > * {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+}
+
+/* Touch fires a false hover on tap, and reduced motion asks for none of this,
+   so the whole thing sits behind both. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  @layer components {
+    /* The floor: anything with no entry of its own still answers the pointer.
+       The collapse toggle is excluded here in the selector rather than undone
+       by a later rule — an `animation: none` override loses this cascade on
+       specificity, which is a quiet way to think a mark is exempt when it is
+       not. */
+    [data-icon-motion] :is(a, button):not(:disabled, .fx-rail-collapse-btn):hover :is(svg.lucide, svg[data-ico]):not(.animate-spin) {
+      animation: ico-pop 450ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-activity:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-activity:not(.animate-spin) > :nth-child(1) {
+      --ico-len: 70; stroke-dasharray: var(--ico-len); animation: ico-draw 800ms cubic-bezier(0.65, 0, 0.35, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-file-text:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-file-text:not(.animate-spin) > :nth-child(1) {
+      --ico-peak: 1.06; animation: ico-pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-file-text:not(.animate-spin) > :nth-child(3) {
+      transform-origin: left center; animation: ico-grow-x 420ms cubic-bezier(0.23, 1, 0.32, 1) 90ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-file-text:not(.animate-spin) > :nth-child(4) {
+      transform-origin: left center; animation: ico-grow-x 420ms cubic-bezier(0.23, 1, 0.32, 1) 170ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-file-text:not(.animate-spin) > :nth-child(5) {
+      transform-origin: left center; animation: ico-grow-x 420ms cubic-bezier(0.23, 1, 0.32, 1) 250ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-settings:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-settings:not(.animate-spin) > :nth-child(1) {
+      animation: ico-sweep 900ms cubic-bezier(0.65, 0, 0.35, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-settings:not(.animate-spin) > :nth-child(2) {
+      --ico-peak: 1.25; animation: ico-pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-inbox:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-inbox:not(.animate-spin) > :nth-child(1) {
+      --ico-dy: 3px; animation: ico-nudge-y 600ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-inbox:not(.animate-spin) > :nth-child(2) {
+      transform-origin: center bottom; animation: ico-squash 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-info:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-info:not(.animate-spin) > :nth-child(1) {
+      --ico-peak: 1.12; animation: ico-pop 520ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-info:not(.animate-spin) > :nth-child(2) {
+      --ico-len: 8; stroke-dasharray: var(--ico-len); animation: ico-draw 420ms cubic-bezier(0.65, 0, 0.35, 1) 140ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-info:not(.animate-spin) > :nth-child(3) {
+      animation: ico-blink 520ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-log-out:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-log-out:not(.animate-spin) > :nth-child(2) {
+      --ico-dx: 3px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-log-out:not(.animate-spin) > :nth-child(3) {
+      --ico-dx: 2px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-panel-left-close:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-panel-left-close:not(.animate-spin) > :nth-child(2) {
+      --ico-dx: -2px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-panel-left-close:not(.animate-spin) > :nth-child(3) {
+      --ico-dx: -3px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-book-open:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-book-open:not(.animate-spin) > :nth-child(1) {
+      --ico-dy: -1.5px; --ico-rot: -5deg; animation: ico-lift 620ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-book-open:not(.animate-spin) > :nth-child(2) {
+      --ico-dy: -1.5px; --ico-rot: 5deg; animation: ico-lift 620ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) > :nth-child(1) {
+      transform-origin: left center; animation: ico-grow-x 380ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) > :nth-child(2) {
+      transform-origin: left center; animation: ico-grow-x 380ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) > :nth-child(3) {
+      transform-origin: left center; animation: ico-grow-x 380ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-x:not(.animate-spin) {
+      animation: ico-spin-half 480ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="doc"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="doc"]:not(.animate-spin) > :nth-child(2) {
+      --ico-peak: 1.18; animation: ico-pop 480ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="doc"]:not(.animate-spin) > :nth-child(3) {
+      transform-origin: left center; animation: ico-grow-x 420ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="template"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="template"]:not(.animate-spin) > :nth-child(2) {
+      transform-origin: left center; animation: ico-grow-x 420ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="template"]:not(.animate-spin) > :nth-child(3) {
+      transform-origin: top center; animation: ico-grow-y 420ms cubic-bezier(0.23, 1, 0.32, 1) 140ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="users"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="users"]:not(.animate-spin) > :nth-child(2) {
+      --ico-peak: 1.14; animation: ico-pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="users"]:not(.animate-spin) > :nth-child(1) {
+      --ico-dy: -1px; animation: ico-nudge-y 560ms cubic-bezier(0.23, 1, 0.32, 1) 40ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="users"]:not(.animate-spin) > :nth-child(3) {
+      --ico-dx: 1.5px; animation: ico-nudge-x 560ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="users"]:not(.animate-spin) > :nth-child(4) {
+      --ico-dx: 1.5px; animation: ico-nudge-x 560ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="building"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="building"]:not(.animate-spin) > :nth-child(2) {
+      animation: ico-blink 700ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="building"]:not(.animate-spin) > :nth-child(3) {
+      --ico-dy: -1.5px; animation: ico-lift 600ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="eye"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="eye"]:not(.animate-spin) > :nth-child(1) {
+      transform-origin: center bottom; animation: ico-squash 560ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="eye"]:not(.animate-spin) > :nth-child(2) {
+      --ico-peak: 1.3; animation: ico-pop 520ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="key"]:not(.animate-spin) {
+      animation: ico-wiggle 620ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="webhook"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="webhook"]:not(.animate-spin) > :nth-child(1) {
+      --ico-len: 34; stroke-dasharray: var(--ico-len); animation: ico-draw 620ms cubic-bezier(0.65, 0, 0.35, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="webhook"]:not(.animate-spin) > :nth-child(2) {
+      --ico-len: 34; stroke-dasharray: var(--ico-len); animation: ico-draw 620ms cubic-bezier(0.65, 0, 0.35, 1) 90ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="webhook"]:not(.animate-spin) > :nth-child(3) {
+      --ico-len: 34; stroke-dasharray: var(--ico-len); animation: ico-draw 620ms cubic-bezier(0.65, 0, 0.35, 1) 180ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="plug"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="plug"]:not(.animate-spin) > :nth-child(1) {
+      transform-origin: bottom center; animation: ico-stretch-y 600ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="plug"]:not(.animate-spin) > :nth-child(2) {
+      --ico-dy: -2px; animation: ico-nudge-y 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="plug"]:not(.animate-spin) > :nth-child(3) {
+      --ico-dy: -2px; animation: ico-nudge-y 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="stack"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="stack"]:not(.animate-spin) > :nth-child(1) {
+      --ico-dy: -2px; animation: ico-nudge-y 620ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="stack"]:not(.animate-spin) > :nth-child(3) {
+      --ico-dy: 1px; animation: ico-nudge-y 620ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="stack"]:not(.animate-spin) > :nth-child(2) {
+      --ico-dy: 2px; animation: ico-nudge-y 620ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="home"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="home"]:not(.animate-spin) > :nth-child(1) {
+      --ico-dy: -2px; animation: ico-nudge-y 580ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="home"]:not(.animate-spin) > :nth-child(2) {
+      transform-origin: center bottom; animation: ico-squash 580ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="menu"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="menu"]:not(.animate-spin) > :nth-child(1) {
+      transform-origin: left center; animation: ico-grow-x 380ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="close"]:not(.animate-spin) {
+      animation: ico-spin-half 480ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="signout"]:not(.animate-spin) {
+      animation: none;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="signout"]:not(.animate-spin) > :nth-child(2) {
+      --ico-dx: 3px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+    [data-icon-motion] :is(a, button):not(:disabled):hover svg[data-ico="signout"]:not(.animate-spin) > :nth-child(3) {
+      --ico-dx: 2px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+    }
+  }
+}
+
+@layer components {
+  /* The switcher panel as a sidebar column: header, the product's home, the other apps, a footnote. */
+  .fx-menu.fx-suite-panel {
+    width: 332px;
+    padding: 8px;
+    border-radius: 18px;
+    animation: fx-suite-panel-in 220ms var(--fx-ease) both;
+  }
+
+  .fx-suite-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px 8px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--fx-muted);
+  }
+
+  .fx-suite-panel-count {
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    text-align: center;
+    box-shadow: inset 0 0 0 1px var(--fx-line);
+    letter-spacing: 0;
+  }
+
+  .fx-suite-panel-rule { height: 1px; margin: 6px 10px; background: var(--fx-line-soft); }
+
+  .fx-suite-panel .fx-suite-row {
+    position: relative;
+    min-height: 50px;
+    transition: background-color 140ms, transform 160ms var(--fx-ease);
+  }
+
+  /* Each app's own colour: a bar that grows in on hover, a soft wash behind the row. */
+  .fx-suite-panel .fx-suite-row::before {
+    content: "";
+    position: absolute;
+    inset: 10px auto 10px 0;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--row, var(--fx-accent));
+    transform: scaleY(0);
+    transition: transform 180ms var(--fx-ease);
+  }
+
+  .fx-suite-panel .fx-suite-row:hover,
+  .fx-suite-panel .fx-suite-row[data-highlighted],
+  .fx-suite-panel .fx-suite-row:focus-visible {
+    background: color-mix(in srgb, var(--row, var(--fx-accent)) 13%, var(--fx-surface));
+    transform: translateX(2px);
+  }
+
+  .fx-suite-panel .fx-suite-row:hover::before,
+  .fx-suite-panel .fx-suite-row[data-highlighted]::before,
+  .fx-suite-panel .fx-suite-row:focus-visible::before,
+  .fx-suite-panel .fx-suite-row[aria-current="page"]::before { transform: scaleY(1); }
+
+  .fx-suite-panel .fx-suite-row[aria-current="page"] { background: color-mix(in srgb, var(--row, var(--fx-accent)) 9%, var(--fx-surface)); }
+
+  .fx-suite-here {
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fx-ink);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--row, var(--fx-accent)) 55%, transparent);
+  }
+
+  .fx-suite-out { flex-shrink: 0; width: 16px; height: 16px; color: var(--fx-muted); transition: transform 160ms var(--fx-ease), color 160ms; }
+  .fx-suite-row:hover .fx-suite-out { color: var(--fx-ink); transform: translate(2px, -2px); }
+
+  .fx-suite-panel-foot { margin: 6px 10px 4px; font-size: 11px; color: var(--fx-muted); }
+
+  @keyframes fx-suite-panel-in {
+    from { opacity: 0; transform: translateX(-10px) scale(.98); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-menu.fx-suite-panel { animation: none; }
+    .fx-suite-panel .fx-suite-row, .fx-suite-panel .fx-suite-row::before, .fx-suite-out { transition: none; }
+    .fx-suite-panel .fx-suite-row:hover { transform: none; }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "rows": [
+    {
+      "responseId": "rsp_real",
+      "fieldKey": "feedback",
+      "value": "Setup was straightforward."
+    }
+  ],
+  "claims": [
+    {
+      "text": "Respondents found setup confusing.",
+      "responseId": "rsp_never_sent",
+      "fieldKey": "feedback",
+      "quote": "Setup was confusing."
+    }
+  ]
+}

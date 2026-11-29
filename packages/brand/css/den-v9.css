@@ -1,0 +1,1419 @@
+/* The den chassis, canon v9 (locked).
+ *
+ * Opt-in, and nothing else. Every rule here is scoped under
+ * :root[data-den="v9"], so a page that has not set data-den="v9" on <html>
+ * matches none of it even when it imports this file, and a product that does
+ * not import it is untouched. den.css, ui.css and shell.css are exactly what
+ * they were; this file re-points their --fx-* roles at the v9 tokens and
+ * restyles their classes where the canon changed a look.
+ *
+ * A product opts in by importing, after what it imports today:
+ *   dist/v9/core.css, dist/v9/product-<id>.css, css/den-v9.css
+ * and setting <html data-den="v9">. A page that loads several products' v9
+ * files picks one with data-product="<id>" on <html> or on any subtree; the
+ * roles below are re-resolved on each [data-product] element so a subtree
+ * wears its own species.
+ *
+ * The canon is light only (§1, §13). A product that ships a dark theme sets
+ * data-den="v9" only while it draws light, so its dark keeps today's look.
+ *
+ * Colours come only from the v9 custom properties (--brand-v9-*, dist/v9/)
+ * and the --fx-* roles; no hex and no literal colour is typed here.
+ * The roles are unlayered, so they outrank a
+ * product's own :root mapping (Fennec's theme yields where it overlaps, §12);
+ * the component rules sit in @layer components beside ui.css and shell.css
+ * and win there by specificity, so a product's utilities still win over them
+ * exactly as they do over ui.css.
+ */
+
+/* ---------------------------------------------------------------------------
+ * 1. The roles (§5.11). The chassis' vocabulary, pointed at the species.
+ * --------------------------------------------------------------------------- */
+
+:root[data-den="v9"],
+:root[data-den="v9"] [data-product] {
+  /* The page is white in every den product; the panel is the species'
+     whisper (L* about 95) and the surface tint becomes it (§4.3). The panel
+     is chrome (v9.3), so surface-2, the chassis' neutral step (a track, a
+     well, a read-only ground), is the grey step rather than the panel. */
+  --fx-ground: var(--brand-v9-paper);
+  --fx-surface: var(--brand-v9-paper);
+  --fx-surface-2: var(--brand-v9-grey-soft);
+  --fx-surface-tint: var(--brand-v9-panel);
+  --fx-panel: var(--brand-v9-panel);
+  --fx-wash: var(--brand-v9-wash);
+  /* Hover is a neutral grey step (v9.3), so the species wash means selection alone. */
+  --fx-hover: color-mix(in oklab, var(--fx-grey-mark) 8%, var(--fx-surface));
+
+  /* Neutrals lean to the species (§5.10). muted-soft is the canon's faint:
+     metadata on white only, never on a panel. */
+  --fx-ink: var(--brand-v9-ink);
+  --fx-ink-2: var(--brand-v9-ink-2);
+  --fx-muted: var(--brand-v9-muted);
+  --fx-muted-soft: var(--brand-v9-faint);
+  --fx-line: var(--brand-v9-line);
+  --fx-line-soft: var(--brand-v9-line-soft);
+  --fx-line-strong: var(--brand-v9-line-strong);
+  --fx-control-line: var(--brand-v9-control-line);
+
+  /* The accent in its roles. The fill is the accent in every product; the
+     accent ink is the accent itself in six and a step deeper in Cape. */
+  --fx-accent: var(--brand-v9-accent);
+  --fx-accent-ink: var(--brand-v9-accent-ink);
+  --fx-accent-soft: var(--brand-v9-accent-soft);
+  --fx-accent-soft-2: var(--brand-v9-accent-soft-2);
+  --fx-accent-line: var(--brand-v9-accent-line);
+  --fx-accent-deep: var(--brand-v9-accent-deep);
+  --fx-accent-fill: var(--brand-v9-fill);
+  --fx-accent-fill-ink: var(--brand-v9-on-fill);
+  --fx-accent-fill-hover: color-mix(in oklab, var(--brand-v9-fill) 86%, var(--brand-v9-accent-deep));
+  --fx-focus: var(--brand-v9-accent-ink);
+  --fx-radius-sm: 4px;
+  --fx-pressed-ground: var(--fx-accent-soft);
+  --fx-pressed-edge: var(--fx-accent-line);
+
+  /* Statuses, retuned into the jewel family: ruby, emerald, amber, cerulean.
+     The amber solid is a mark, never a fill under white text. */
+  --fx-danger: var(--brand-v9-danger-ink);
+  --fx-danger-soft: var(--brand-v9-danger-soft);
+  --fx-danger-solid: var(--brand-v9-danger-solid);
+  --fx-danger-fill: var(--brand-v9-danger-solid);
+  --fx-danger-fill-ink: var(--brand-v9-on-fill);
+  --fx-danger-ink: var(--brand-v9-on-fill);
+  --fx-success: var(--brand-v9-success-ink);
+  --fx-success-soft: var(--brand-v9-success-soft);
+  --fx-success-solid: var(--brand-v9-success-solid);
+  --fx-warn: var(--brand-v9-warning-ink);
+  --fx-warn-soft: var(--brand-v9-warning-soft);
+  --fx-warn-solid: var(--brand-v9-warning-solid);
+  --fx-info: var(--brand-v9-info-ink);
+  --fx-info-soft: var(--brand-v9-info-soft);
+  --fx-info-solid: var(--brand-v9-info-solid);
+
+  /* Red and gold (§6): urgent is one ruby hairline on white paper, attention
+     a topaz edge, and the gauge line is the instruments' hairline. */
+  --fx-urgent-edge: var(--brand-v9-danger-solid);
+  --fx-urgent-card-edge: var(--brand-v9-urgent-card-edge);
+  --fx-urgent-row: var(--brand-v9-urgent-row-wash);
+  --fx-attention-edge: var(--brand-v9-attention-edge);
+  --fx-attention-wash: var(--brand-v9-attention-wash);
+  --fx-gauge-line: var(--brand-v9-gauge-line);
+
+  /* Instrument type and elevation, with den.css fallbacks at the point of use. */
+  --fx-font-display: var(--font-sora, var(--brand-font-display)), system-ui, sans-serif;
+  --fx-font-body: var(--brand-font-body), system-ui, sans-serif;
+  --fx-instrument-mono: var(--fx-font-mono, var(--font-fragment-mono, var(--brand-font-mono, ui-monospace))), ui-monospace, monospace;
+  --fx-instrument-lift: 0 1px 2px color-mix(in srgb, var(--brand-v9-ink) 6%, transparent),
+    0 1px 3px color-mix(in srgb, var(--brand-v9-ink) 4%, transparent);
+  --fx-instrument-lift-hover: 0 4px 14px -4px color-mix(in srgb, var(--brand-v9-ink) 16%, transparent);
+  /* The outlined control's lift: a pixel of shade under its bottom edge, so
+     a secondary button reads as a thing to press rather than a drawn box. It
+     is grey and a pixel deep where the primary's lift is the species and
+     three, so the primary stays the one raised control on a surface. */
+  --fx-control-lift: 0 1px 1px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent),
+    0 1px 2px -1px color-mix(in srgb, var(--fx-shadow-ink) 12%, transparent);
+  --fx-grey-mark: var(--brand-v9-grey-mark);
+  --fx-person-azure-soft: var(--brand-v9-person-azure-soft);
+  --fx-person-azure-ink: var(--brand-v9-person-azure-ink);
+  --fx-person-jade-soft: var(--brand-v9-person-jade-soft);
+  --fx-person-jade-ink: var(--brand-v9-person-jade-ink);
+  --fx-person-rose-soft: var(--brand-v9-person-rose-soft);
+  --fx-person-rose-ink: var(--brand-v9-person-rose-ink);
+  --fx-person-bronze-soft: var(--brand-v9-person-bronze-soft);
+  --fx-person-bronze-ink: var(--brand-v9-person-bronze-ink);
+  --fx-person-green-soft: var(--brand-v9-person-green-soft);
+  --fx-person-green-ink: var(--brand-v9-person-green-ink);
+  --fx-person-azure-mark: var(--brand-v9-person-azure-mark);
+  --fx-person-jade-mark: var(--brand-v9-person-jade-mark);
+  --fx-person-rose-mark: var(--brand-v9-person-rose-mark);
+  --fx-person-bronze-mark: var(--brand-v9-person-bronze-mark);
+  --fx-person-green-mark: var(--brand-v9-person-green-mark);
+
+  /* Category and chart palettes. Grey is a species neutral, never ink. */
+  --fx-tag-blue-soft: var(--brand-v9-tag-blue-soft);
+  --fx-tag-blue-ink: var(--brand-v9-tag-blue-ink);
+  --fx-tag-blue-mark: var(--brand-v9-tag-blue-mark);
+  --fx-tag-teal-soft: var(--brand-v9-tag-teal-soft);
+  --fx-tag-teal-ink: var(--brand-v9-tag-teal-ink);
+  --fx-tag-teal-mark: var(--brand-v9-tag-teal-mark);
+  --fx-tag-purple-soft: var(--brand-v9-tag-purple-soft);
+  --fx-tag-purple-ink: var(--brand-v9-tag-purple-ink);
+  --fx-tag-purple-mark: var(--brand-v9-tag-purple-mark);
+  --fx-tag-orange-soft: var(--brand-v9-tag-orange-soft);
+  --fx-tag-orange-ink: var(--brand-v9-tag-orange-ink);
+  --fx-tag-orange-mark: var(--brand-v9-tag-orange-mark);
+  --fx-tag-pink-soft: var(--brand-v9-tag-pink-soft);
+  --fx-tag-pink-ink: var(--brand-v9-tag-pink-ink);
+  --fx-tag-pink-mark: var(--brand-v9-tag-pink-mark);
+  --fx-tag-green-soft: var(--brand-v9-tag-green-soft);
+  --fx-tag-green-ink: var(--brand-v9-tag-green-ink);
+  --fx-tag-green-mark: var(--brand-v9-tag-green-mark);
+  --fx-tag-yellow-soft: var(--brand-v9-tag-yellow-soft);
+  --fx-tag-yellow-ink: var(--brand-v9-tag-yellow-ink);
+  --fx-tag-yellow-mark: var(--brand-v9-tag-yellow-mark);
+  --fx-tag-red-soft: var(--brand-v9-tag-red-soft);
+  --fx-tag-red-ink: var(--brand-v9-tag-red-ink);
+  --fx-tag-red-mark: var(--brand-v9-tag-red-mark);
+  --fx-tag-grey-soft: var(--brand-v9-grey-soft);
+  --fx-tag-grey-ink: var(--brand-v9-grey-ink);
+  --fx-tag-grey-mark: var(--brand-v9-grey-mark);
+  --fx-grey-soft: var(--brand-v9-grey-soft);
+  --fx-grey-ink: var(--brand-v9-grey-ink);
+  --fx-series-1: var(--brand-v9-series-1);
+  --fx-series-2: var(--brand-v9-series-2);
+  --fx-series-3: var(--brand-v9-series-3);
+  --fx-series-4: var(--brand-v9-series-4);
+  --fx-series-5: var(--brand-v9-series-5);
+  --fx-sequential-1: var(--brand-v9-sequential-1);
+  --fx-sequential-2: var(--brand-v9-sequential-2);
+  --fx-sequential-3: var(--brand-v9-sequential-3);
+  --fx-sequential-4: var(--brand-v9-sequential-4);
+  --fx-sequential-5: var(--brand-v9-sequential-5);
+  --fx-stage-1: var(--brand-v9-stage-1, var(--brand-v9-grey-mark));
+  --fx-stage-2: var(--brand-v9-stage-2, var(--brand-v9-grey-mark));
+  --fx-stage-3: var(--brand-v9-stage-3, var(--brand-v9-grey-mark));
+  --fx-stage-4: var(--brand-v9-stage-4, var(--brand-v9-grey-mark));
+  --fx-stage-5: var(--brand-v9-stage-5, var(--brand-v9-grey-mark));
+
+  /* The dark rail's set (§4.2), named here so anything drawn on the rail
+     reads it rather than a --brand-v9-* value. */
+  --fx-rail: var(--brand-v9-rail);
+  --fx-rail-hover: var(--brand-v9-rail-hover);
+  --fx-rail-raise: var(--brand-v9-rail-raise);
+  --fx-rail-line: var(--brand-v9-rail-line);
+  --fx-rail-ink: var(--brand-v9-rail-ink);
+  --fx-rail-ink-2: var(--brand-v9-rail-ink-2);
+  --fx-rail-mark: var(--brand-v9-rail-mark);
+}
+
+/* A product whose dark theme leaves the v9 canon (the canon is light only)
+   still wears the dark rail: data-den-rail="v9" on the root turns on the rail
+   rules below and nothing else, so the suite's rails look the same in every
+   theme. These are the roles those rules read, scoped to the rail. */
+:root[data-den-rail="v9"] :is(.fx-rail, .fx-drawer) {
+  --fx-rail: var(--brand-v9-rail);
+  --fx-rail-hover: var(--brand-v9-rail-hover);
+  --fx-rail-raise: var(--brand-v9-rail-raise);
+  --fx-rail-line: var(--brand-v9-rail-line);
+  --fx-rail-ink: var(--brand-v9-rail-ink);
+  --fx-rail-ink-2: var(--brand-v9-rail-ink-2);
+  --fx-rail-mark: var(--brand-v9-rail-mark);
+  --fx-accent-line: var(--brand-v9-accent-line);
+  --fx-font-body: var(--brand-font-body), system-ui, sans-serif;
+  --fx-grey-mark: var(--brand-v9-grey-mark);
+}
+
+/* More contrast keeps den.css' promise: the metadata grey joins the reading
+   grey. Restated because the role above outranks den.css' own :root. */
+@media (prefers-contrast: more) {
+  :root[data-den="v9"],
+  :root[data-den="v9"] [data-product] {
+    --fx-muted-soft: var(--brand-v9-muted);
+  }
+}
+
+/* The rail (and the drawer, which is the rail on a phone) is its own dark
+   canvas: the roles are turned for it, so the rows, the pins, the account
+   block and whatever a product slots in above or below the nav all read on
+   the rail without a rule each. Ink is the rail ink, the greys are its ink 2,
+   the raised step is its surface, and the accent and the focus ring are the
+   head's light tint (rail focus: 6.35 or more, §5). */
+:root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) {
+  --fx-ink: var(--brand-v9-rail-ink);
+  --fx-muted: var(--brand-v9-rail-ink-2);
+  --fx-muted-soft: var(--brand-v9-rail-ink-2);
+  --fx-ground: var(--brand-v9-rail-hover);
+  --fx-surface: var(--brand-v9-rail-raise);
+  --fx-surface-2: var(--brand-v9-rail-raise);
+  --fx-hover: var(--brand-v9-rail-hover);
+  --fx-line: var(--brand-v9-rail-line);
+  --fx-line-soft: var(--brand-v9-rail-line);
+  --fx-line-strong: var(--brand-v9-rail-line);
+  --fx-control-line: var(--brand-v9-rail-line);
+  --fx-ink-2: var(--brand-v9-rail-ink-2);
+  --fx-panel: var(--brand-v9-rail-raise);
+  --fx-accent: var(--brand-v9-rail-mark);
+  --fx-accent-ink: var(--brand-v9-rail-mark);
+  --fx-accent-soft: var(--brand-v9-rail-raise);
+  --fx-focus: var(--brand-v9-rail-mark);
+  --fx-pressed-ground: var(--fx-accent-soft);
+  --fx-pressed-edge: var(--fx-accent);
+  color: var(--brand-v9-rail-ink);
+}
+
+/* What opens out of the rail (the suite menu, a row's menu, a tooltip, the
+   bell's panel) is page chrome, white paper, so it takes the page's roles
+   back. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) :is(.fx-popover, .fx-dialog, .fx-tooltip) {
+  --fx-ink: var(--brand-v9-ink);
+  --fx-muted: var(--brand-v9-muted);
+  --fx-muted-soft: var(--brand-v9-faint);
+  --fx-ground: var(--brand-v9-paper);
+  --fx-surface: var(--brand-v9-paper);
+  --fx-surface-2: var(--brand-v9-grey-soft);
+  --fx-hover: color-mix(in oklab, var(--fx-grey-mark) 8%, var(--fx-surface));
+  --fx-line: var(--brand-v9-line);
+  --fx-line-soft: var(--brand-v9-line-soft);
+  --fx-line-strong: var(--brand-v9-line-strong);
+  --fx-control-line: var(--brand-v9-control-line);
+  --fx-ink-2: var(--brand-v9-ink-2);
+  --fx-panel: var(--brand-v9-panel);
+  --fx-accent: var(--brand-v9-accent);
+  --fx-accent-ink: var(--brand-v9-accent-ink);
+  --fx-accent-soft: var(--brand-v9-accent-soft);
+  --fx-focus: var(--brand-v9-accent-ink);
+  --fx-radius-sm: 4px;
+  --fx-pressed-ground: var(--fx-accent-soft);
+  --fx-pressed-edge: var(--fx-accent-line);
+  color: var(--brand-v9-ink);
+}
+
+/* A tooltip is the one of the three drawn inverted (ink ground, paper text). The rule above
+   hands it paper roles and, unlayered, its `color` beat the tooltip's own, so the label drew
+   dark ink on its dark ground: a black box with nothing readable in it. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-tooltip {
+  color: var(--fx-surface);
+}
+
+@layer components {
+  /* -------------------------------------------------------------------------
+   * 2. The dark rail (§4.2): one deep rail per species, the active page
+   * filled with a side marker in the head's light tint, a g key on every row.
+   * ------------------------------------------------------------------------- */
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail {
+    background: var(--fx-rail);
+    border-right-color: var(--fx-rail);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-drawer {
+    background: var(--fx-rail);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail-head, .fx-drawer-head) {
+    border-bottom-color: transparent;
+  }
+
+  /* The head: the product's on-dark lockup (26px high) and beneath it the
+     byline (13px high), both the shipped assets (assets/den/v9/,
+     assets/lockups/byline-dark.svg). */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-lockup {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    min-width: 0;
+    /* How react/Lockup.tsx's inline height reaches 26px here: an inline px
+       would outrank the rule below, so the lockup reads the variable and the
+       surface wins. */
+    --fx-lockup-h: 26px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-lockup :is(img, svg) {
+    display: block;
+    width: auto;
+    height: 26px;
+  }
+
+  /* This file's own display:block for the rail's images would out-rank
+     shell.css's hidden cut (this file loads after it), so the default hide is
+     restated at the rail's own strength, for an unpinned pair only: the rail
+     pins its dark ground (`fx-cut-pin`), and that master is the one it shows. */
+  :root[data-den="v9"] .fx-rail-lockup img.fx-cut-dark:not(.fx-cut-pin) {
+    display: none;
+  }
+
+  /* v9 draws light only: a product with a dark theme drops data-den="v9"
+     while it draws dark (header, §1, §13). So under v9 an unpinned lockup or
+     byline is the light cut whatever the OS prefers. shell.css's fallback
+     reads the OS scheme when the root spells no theme word, and on a page
+     that stays light under a dark OS it showed the pale cut on the white
+     card (Pampas' /login and /setup). */
+  :root[data-den="v9"] img.fx-cut-light:not(.fx-cut-pin) {
+    display: block;
+  }
+
+  :root[data-den="v9"] img.fx-cut-dark:not(.fx-cut-pin) {
+    display: none;
+  }
+
+  /* Admin keeps data-den="v9" in its dark theme too (admin-v9-dark.css turns the same tokens), so there the light
+     cut is dark ink on the ink canvas: the phone bar's wordmark vanished. A root that keeps v9 and
+     spells a dark theme word (shell.css' list) shows the dark cut. */
+  :root[data-den="v9"]:is(.dark, .theme-dark, [data-theme="dark"]) img.fx-cut-light:not(.fx-cut-pin) {
+    display: none;
+  }
+
+  :root[data-den="v9"]:is(.dark, .theme-dark, [data-theme="dark"]) img.fx-cut-dark:not(.fx-cut-pin) {
+    display: block;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-lockup .fx-rail-byline {
+    height: 13px;
+  }
+
+  /* One left edge down the rail (§4.2): the nav pads 12px and its rows 12px
+     more, so every icon starts at 24px; the head's own 20px left the lockup
+     four pixels adrift of the column beneath it (measured in Corsac at 1440).
+     And the lockup gives way rather than overlapping: a wide word pair beside
+     the head's own buttons (Corsac's CORSAC · SIGN is 155px at 26px, next to
+     its bell) scales down inside its 26px box instead of running under them,
+     so it draws at the canon's size wherever the rail is wide enough. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail:not(.fx-rail-collapsed) .fx-rail-head {
+    padding-left: 24px;
+    gap: 10px;
+  }
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail-brand-lockup, .fx-rail-lockup, .fx-rail-lockup > [role="img"]) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-lockup > [role="img"] img {
+    max-width: 100%;
+    object-fit: contain;
+    object-position: left center;
+  }
+
+  /* Groups part by space alone; the one rule on the rail is above its foot. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-group + .fx-rail-group {
+    border-top-color: transparent;
+  }
+
+  /* Group label: the label register, sentence case (§9). */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-group-label {
+    font-size: var(--fx-text-xs);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fx-rail-ink-2);
+  }
+
+  /* Row: 14px 500 in rail ink, the icon and count in ink 2, the hover ground. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link {
+    font-weight: 500;
+    color: var(--fx-rail-ink);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link:hover {
+    color: var(--fx-rail-ink);
+    background: var(--fx-rail-hover);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-icon,
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link:hover .fx-rail-icon {
+    color: var(--fx-rail-ink-2);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-badge {
+    font-size: var(--fx-text-xs);
+    font-weight: 500;
+    color: var(--fx-rail-ink-2);
+  }
+
+  /* The active page: the species fill with a 1px lift and white text, icon
+     and count at 600. The fill alone measures 1.77 to 2.57 against its rail,
+     so the state is carried by the marker below (8.07 to 9.14). */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link-active,
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link-active:hover {
+    font-weight: 600;
+    color: var(--brand-v9-on-fill);
+    background: var(--brand-v9-fill);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--brand-v9-on-fill) 12%, transparent),
+      0 1px 2px color-mix(in srgb, var(--brand-v9-ink) 18%, transparent);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link-active .fx-rail-icon,
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link-active .fx-rail-badge {
+    color: var(--brand-v9-on-fill);
+  }
+
+  /* No edge marker on v9: the active row is already filled with
+     the accent, and a 3px sliver at the rail's very edge, 12px from the pill,
+     read as a clipped shape in the collapsed rail and the phone drawer. The
+     fill alone marks the page. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link::before {
+    display: none;
+  }
+
+  /* The g key (Rail's goKeys, from keys.ts goToLetters): Fragment Mono 12px
+     on a transparent cap with a rail-line edge; on the active row a white
+     cap with the fill as its letter. At rest it is not drawn, so the rail is
+     calmer (owner): `g` arms "go to", SuiteKeys sets data-fx-go
+     on <html>, and the letters light up until a letter, Escape or
+     KEY_GAP_MS ends it. A subtree may carry data-fx-go too (a specimen). */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-key {
+    display: none;
+    flex: none;
+    box-sizing: border-box;
+    min-width: 18px;
+    margin-left: 8px;
+    padding: 0 3px;
+    border: 1px solid var(--fx-rail-line);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fx-rail-ink-2);
+    font-family: var(--fx-font-mono, var(--font-fragment-mono, var(--brand-font-mono, ui-monospace))), ui-monospace, monospace;
+    font-size: var(--fx-text-xs);
+    font-weight: 400;
+    line-height: 16px;
+    text-align: center;
+  }
+
+  :root[data-den="v9"][data-fx-go] .fx-rail-key,
+  :root[data-den="v9"] [data-fx-go] .fx-rail-key {
+    display: block;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-label + .fx-rail-key {
+    margin-left: auto;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link-active .fx-rail-key {
+    border-color: var(--brand-v9-on-fill);
+    background: var(--brand-v9-on-fill);
+    color: var(--brand-v9-fill);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-collapsed .fx-rail-key {
+    display: none;
+  }
+
+  /* "Go to…", while `g` has armed go mode: a small ink tag at the foot of
+     the screen, clear of the toasts at its corner. SuiteKeys draws it only
+     under data-den="v9", so a product not on v9 never has it. */
+  :root[data-den="v9"] .fx-go-hint {
+    position: fixed;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    z-index: 70;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: var(--fx-radius);
+    background: var(--fx-ink);
+    color: var(--fx-surface);
+    font-size: var(--fx-text-sm);
+    line-height: 1.4;
+    box-shadow: var(--fx-shadow-md);
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+
+  :root[data-den="v9"] .fx-go-hint .fx-kbd {
+    margin-left: 0;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail-icon-btn, .fx-rail-pin):hover {
+    color: var(--fx-rail-ink);
+    background: var(--fx-rail-hover);
+  }
+
+  /* Account: the name 14px 600 in rail ink; the role 12px in ink 2, sentence
+     case, on the rail itself rather than a raised box. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-account {
+    background: transparent;
+  }
+
+  /* The link to the person's profile answers as the rail's rows do. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-account-link:hover {
+    background: var(--fx-rail-hover);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-collapsed .fx-rail-account-link:hover {
+    background: transparent;
+    box-shadow: 0 0 0 3px var(--fx-rail-hover);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-avatar {
+    background: var(--fx-rail-raise);
+    color: var(--fx-rail-ink);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-account-name {
+    font-size: var(--fx-text-ui);
+    color: var(--fx-rail-ink);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-account-role {
+    font-size: var(--fx-text-xs);
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fx-rail-ink-2);
+  }
+
+  /* The switcher: the other products' heads on the rail's raised step, each
+     ringed in the rail so they read as a stack (react/AppSwitcher.tsx). The
+     button is bare until pointed at. */
+  :root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-suite-trigger {
+    color: var(--fx-rail-ink-2);
+  }
+
+  :root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-suite-trigger:hover,
+  :root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-suite-trigger[aria-expanded="true"] {
+    background: var(--fx-rail-raise);
+    color: var(--fx-rail-ink);
+  }
+
+  :root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-suite-trigger .fx-suite-head,
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-suite-more {
+    background: var(--fx-rail-raise);
+    box-shadow: 0 0 0 2px var(--fx-rail), inset 0 0 0 1px var(--fx-rail-line);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-suite-more {
+    color: var(--fx-rail-ink-2);
+  }
+
+  :root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-suite-trigger-compact .fx-suite-head {
+    box-shadow: inset 0 0 0 1px var(--fx-rail-line);
+  }
+
+  /* "Suite says hello": with a mouse, hovering the switcher lifts the
+     heads 2px, one after another from the left, a fifth of a press apart,
+     on the settling curve (no overshoot: nobody threw them), and sets them
+     down in the same order when the pointer leaves. Lift only, because the
+     heads are images. Never on touch, and not at all under reduced motion. */
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    :root[data-den="v9"] .fx-suite-trigger > .fx-suite-stack > span {
+      transition: transform var(--fx-motion) var(--fx-ease);
+    }
+    :root[data-den="v9"] .fx-suite-trigger > .fx-suite-stack > span:nth-child(2) { transition-delay: calc(var(--fx-motion-press) * 2 / 5); }
+    :root[data-den="v9"] .fx-suite-trigger > .fx-suite-stack > span:nth-child(3) { transition-delay: calc(var(--fx-motion-press) * 4 / 5); }
+    :root[data-den="v9"] .fx-suite-trigger > .fx-suite-stack > span:nth-child(4) { transition-delay: calc(var(--fx-motion-press) * 6 / 5); }
+    :root[data-den="v9"] .fx-suite-trigger > .fx-suite-stack > span:nth-child(5) { transition-delay: calc(var(--fx-motion-press) * 8 / 5); }
+    :root[data-den="v9"] .fx-suite-trigger > .fx-suite-stack > span:nth-child(6) { transition-delay: calc(var(--fx-motion-press) * 10 / 5); }
+    :root[data-den="v9"] .fx-suite-trigger:hover > .fx-suite-stack > span {
+      transform: translateY(-2px);
+    }
+  }
+
+  /* The search, when the rail's search is the palette's trigger
+     (PaletteTrigger; the kit's RailSearch draws its own): the raise ground
+     with a 1px inset rail-line edge at the control height, the label in rail
+     ink 2 at the UI size, and its key cap as the g keys draw theirs, Fragment
+     Mono 12px on a transparent cap with a rail-line edge. palette.css' 5%
+     tint of ink at 12px was a light rail's search. The label's size sits on
+     its span, so a product whose own reset gives every button
+     `font: inherit` (unlayered) still draws it at 14px. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-palette-trigger {
+    height: var(--fx-control-h);
+    background: var(--fx-rail-raise);
+    box-shadow: inset 0 0 0 1px var(--fx-rail-line);
+    color: var(--fx-rail-ink-2);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-palette-trigger:hover {
+    background: var(--fx-rail-raise);
+    box-shadow: inset 0 0 0 1px var(--fx-rail-ink-2);
+    color: var(--fx-rail-ink);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-palette-trigger > span {
+    font-family: var(--fx-font-body);
+    font-size: var(--fx-text-ui);
+    font-weight: 400;
+    line-height: 1.3;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-palette-trigger .fx-palette-key {
+    box-sizing: border-box;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--fx-rail-line);
+    color: var(--fx-rail-ink-2);
+    font-family: var(--fx-font-mono, var(--font-fragment-mono, var(--brand-font-mono, ui-monospace))), ui-monospace, monospace;
+    font-size: var(--fx-text-xs);
+    font-weight: 400;
+  }
+
+  /* A primary action slotted on the rail (Arctic's New meeting) takes the
+     head's light tint with the rail's deep as its ink, so it never reads as
+     the active row, which is filled with the accent. Deep on the tint clears
+     AAA (the pair the rail's side marker already uses). */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-btn-primary {
+    background: var(--brand-v9-rail-mark);
+    border-color: var(--brand-v9-rail-mark);
+    color: var(--brand-v9-rail);
+    box-shadow: none;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail, .fx-drawer) .fx-btn-primary:not(:disabled):hover {
+    background: color-mix(in oklab, var(--brand-v9-rail-mark) 86%, var(--brand-v9-rail-ink));
+    border-color: color-mix(in oklab, var(--brand-v9-rail-mark) 86%, var(--brand-v9-rail-ink));
+  }
+
+  :root[data-den="v9"] .fx-menu-btn:hover {
+    background: var(--fx-hover);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 3. The page (§4.3 to §4.5): white paper, the head band in the species'
+   * palest wash with the title in its deep, and the panel as the whisper on
+   * the product's own surfaces.
+   * ------------------------------------------------------------------------- */
+
+  /* The head band: the page head, its sentence and the figures, on the wash
+     over a hairline. The figure tiles stay white paper on it. */
+  :root[data-den="v9"] .fx-head-band {
+    padding: var(--fx-page-py) var(--fx-page-px) 22px;
+    border-bottom: 1px solid var(--fx-line);
+    background: var(--fx-texture, none), var(--fx-wash);
+  }
+
+  :root[data-den="v9"] .fx-head-band .fx-page-head {
+    margin-bottom: 0;
+  }
+
+  :root[data-den="v9"] .fx-head-band > * + * {
+    margin-top: 18px;
+  }
+
+  :root[data-den="v9"] .fx-head-band > .fx-page-head + .fx-hint {
+    margin: 6px 0 0;
+  }
+
+  /* The title: Sora 600, 24px, -0.022em, in the species' deep, as a book
+     jacket sets its title in the cloth's own dark (12.66 to 13.20 on the wash). */
+  :root[data-den="v9"] .fx-page-title {
+    font-weight: 600;
+    letter-spacing: -0.022em;
+    color: var(--fx-accent-deep);
+  }
+
+  :root[data-den="v9"] .fx-page-head.fx-page-head .fx-page-desc {
+    font-size: 15px;
+    color: var(--fx-muted);
+  }
+
+  /* Labels are Source Sans 3, 12px, 600, sentence case (owner
+     §12 retires the uppercase eyebrow): faint by default, muted on a panel. */
+  :root[data-den="v9"] .fx-eyebrow {
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fx-muted-soft);
+  }
+
+  :root[data-den="v9"] .fx-page-eyebrow {
+    color: var(--fx-accent-ink);
+  }
+
+  /* The panel: the product's own surfaces (a track, a well, the quiet chip,
+     an internal note). Faint turns muted on it, so it is never drawn there. */
+  :root[data-den="v9"] .fx-panel {
+    --fx-muted-soft: var(--fx-muted);
+    background: var(--fx-panel);
+  }
+
+  /* The toolbar band of a list screen (search, Filter, segments) on the
+     panel; text on it is muted, and a segment keeps a white ground so it
+     still reads as a control (§7.4). Inside a table card it runs edge to
+     edge above the header row. */
+  :root[data-den="v9"] .fx-toolbar-band {
+    --fx-muted-soft: var(--fx-muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-width: 0;
+    padding: 8px 10px;
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-panel);
+    color: var(--fx-muted);
+  }
+
+  :root[data-den="v9"] .fx-table-wrap > .fx-toolbar-band {
+    border-bottom: 1px solid var(--fx-line);
+    border-radius: 0;
+  }
+
+  :root[data-den="v9"] .fx-toolbar-band .fx-seg {
+    background: var(--fx-surface);
+  }
+
+  /* Chrome that the chassis grounded on surface-2 stays on the panel now that
+     surface-2 is the grey step: the palette's footer band and a skeleton's
+     table head, which stands in for a real one (§7.4). */
+  :root[data-den="v9"] :is(.fx-palette-footer, .fx-skel-table th) {
+    background: var(--fx-panel);
+  }
+
+  /* Card and pane titles: Source Sans 3 600, 16px (§9). */
+  :root[data-den="v9"] .fx-card-title {
+    font-size: 16px;
+  }
+
+  /* -------------------------------------------------------------------------
+   * 4. Tables and rows (§7.4, §7.5): the header row on the panel in the
+   * label register, the open row in the selection, an overdue row a breath
+   * of the ruby wash.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-table th {
+    --fx-muted-soft: var(--fx-muted);
+    background: var(--fx-panel);
+    color: var(--fx-muted);
+    font-family: inherit;
+    font-feature-settings: inherit;
+    font-size: var(--fx-text-xs);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  :root[data-den="v9"] .fx-table tbody tr:hover {
+    background: var(--fx-hover);
+  }
+
+  :root[data-den="v9"] .fx-table tbody :is(tr[data-selected], tr[aria-selected="true"]) {
+    background: var(--fx-accent-soft);
+  }
+
+  /* The open row carries the marker (v9.1): the rail's 3px "you are here"
+     at its leading edge. A row cannot carry a shadow in every engine, so the
+     bar is drawn on its first cell. */
+  :root[data-den="v9"] .fx-table tbody :is(tr[data-selected], tr[aria-selected="true"]) > :first-child {
+    box-shadow: inset 3px 0 0 var(--fx-accent);
+  }
+
+  /* An overdue row draws no wash (v9.1): in claret and terracotta the wash
+     read as the selection and as hover. Its late cell says so (.fx-late)
+     beside its chip. The class stays, so existing markup keeps working. */
+  :root[data-den="v9"] .fx-row-urgent,
+  :root[data-den="v9"] .fx-table tbody tr.fx-row-urgent td {
+    background: none;
+  }
+
+  /* -------------------------------------------------------------------------
+   * 5. Selection, focus and pressed (§6). The selection is the species: its
+   * wash and a 1.5px edge in the accent. Focus is one ring that survives
+   * every state: under focus the selection's edge moves to an inset shadow
+   * and the outline is focus's alone (the lock fix), so focusing a selected
+   * row, card or option always changes it.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-selected {
+    background: var(--fx-accent-soft);
+    outline: 1.5px solid var(--fx-accent);
+    outline-offset: -1.5px;
+  }
+
+  :root[data-den="v9"] .fx-selected:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+    box-shadow: inset 0 0 0 1.5px var(--fx-accent);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 6. Figures and tiles (§4.5, §7.1, §7.2). A tile is a white card: its
+   * name in the label register over a Sora figure. Urgent is one ruby
+   * hairline and a ruby figure on white paper; attention a topaz edge and an
+   * amber figure. A pressed filter figure takes the selection whatever its
+   * tone, and its figure keeps the tone's colour, so both read.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 16px 18px;
+    box-shadow: var(--fx-instrument-lift);
+  }
+
+  :root[data-den="v9"] .fx-stat-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    line-height: 1.35;
+    font-size: var(--fx-text-sm);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fx-muted);
+  }
+
+  :root[data-den="v9"] .fx-stat-value {
+    margin: 0;
+    font-family: var(--fx-font-display);
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :root[data-den="v9"] .fx-stat-hint {
+    margin: 0;
+    font-size: var(--fx-text-sm);
+    line-height: 1.45;
+  }
+
+  /* Keep the shipped markup; decorative masks match Figure's SVG paths. */
+  :root[data-den="v9"] .fx-stat-glyph { display: none; }
+  :root[data-den="v9"] :is(.fx-stat-warn, .fx-stat-bad) .fx-stat-label::after {
+    content: "";
+    flex: none;
+    width: 15px;
+    height: 15px;
+    background: var(--fx-warn);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  :root[data-den="v9"] .fx-stat-bad .fx-stat-label::after {
+    background: var(--fx-danger);
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v4.5M12 16h.01'/%3E%3C/svg%3E");
+  }
+  :root[data-den="v9"] a.fx-stat .fx-stat-label::before {
+    content: "";
+    order: 2;
+    margin-left: auto;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: var(--fx-muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  :root[data-den="v9"] a.fx-stat {
+    transition: box-shadow var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease);
+  }
+  :root[data-den="v9"] a.fx-stat:hover {
+    border-color: var(--fx-line);
+    box-shadow: var(--fx-instrument-lift), var(--fx-instrument-lift-hover);
+  }
+  :root[data-den="v9"] a.fx-stat-bad:hover { border-color: var(--fx-urgent-edge); }
+  :root[data-den="v9"] a.fx-stat:active { transform: translateY(1px); }
+
+  /* On a StatTile (a card) the edge is the card's own border; on a cell
+     that has none (a strip figure) it is an inset hairline. */
+  :root[data-den="v9"] .fx-stat-bad {
+    border-color: var(--fx-urgent-edge);
+    background: var(--fx-surface);
+  }
+
+  :root[data-den="v9"] .fx-stat-warn {
+    box-shadow: var(--fx-instrument-lift), inset 0 0 0 0.5px var(--fx-attention-edge);
+    border-color: var(--fx-attention-edge);
+    background: var(--fx-surface);
+  }
+
+  :root[data-den="v9"] .fx-urgent {
+    background: var(--fx-surface);
+    box-shadow: inset 0 0 0 1px var(--fx-urgent-edge);
+  }
+
+  :root[data-den="v9"] .fx-attention {
+    background: var(--fx-surface);
+    box-shadow: inset 0 0 0 1px var(--fx-attention-edge);
+  }
+
+  :root[data-den="v9"] .fx-urgent .fx-stat-value {
+    color: var(--fx-danger);
+  }
+
+  :root[data-den="v9"] .fx-attention .fx-stat-value {
+    color: var(--fx-warn);
+  }
+
+  :root[data-den="v9"] a.fx-stat-warn:hover {
+    border-color: var(--fx-attention-edge);
+    box-shadow: var(--fx-instrument-lift-hover), inset 0 0 0 0.5px var(--fx-attention-edge);
+  }
+
+  /* Pressed beats every tone (the specificity is the point: v8's urgent rule
+     outranked the pressed look, so a pressed Declined matched a resting one). */
+  :root[data-den="v9"] :is(.fx-stat, .fx-urgent, .fx-attention)[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--fx-accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--fx-accent);
+  }
+
+  :root[data-den="v9"] :is(.fx-stat, .fx-urgent, .fx-attention):focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 7. Chips (§7.3): a state is a pill with a word, 12px 500. Quiet sits on
+   * neutral grey in grey ink; each status on its own soft in its own text.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-chip {
+    font-weight: 500;
+  }
+
+  :root[data-den="v9"] .fx-chip-quiet {
+    background: var(--fx-grey-soft);
+    color: var(--fx-grey-ink);
+  }
+
+  :root[data-den="v9"] .fx-chip-good {
+    background: var(--fx-success-soft);
+    color: var(--fx-success);
+  }
+
+  :root[data-den="v9"] .fx-chip-warn {
+    background: var(--fx-warn-soft);
+    color: var(--fx-warn);
+  }
+
+  :root[data-den="v9"] .fx-chip-accent,
+  :root[data-den="v9"] .fx-chip-info {
+    border-color: transparent;
+    background: var(--fx-info-soft);
+    color: var(--fx-info);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 8. Controls (§6, §7): the primary is the species fill with a soft lift
+   * in its own deep tone, no ink offset, and it presses in. 500 operates;
+   * a field's edge is the control line (3.35 or more on white). Control
+   * states (a segment, a filter token) keep the quiet accent edge.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-btn {
+    font-weight: 500;
+  }
+
+  /* One edge for every outlined action (secondary, danger, a group's
+     members, a menu's trigger): the line-strong hairline ui.css gives it,
+     plus the control lift. Hover changes the ground and never the edge or
+     the lift, so a row of buttons keeps one edge weight under the pointer.
+     Fields keep the darker control line, which they need for 3:1; a dashed
+     button is a place to put something, so it sits flat. */
+  :root[data-den="v9"] .fx-btn:not(.fx-btn-primary, .fx-btn-ghost, .fx-btn-dashed) {
+    box-shadow: var(--fx-control-lift);
+  }
+
+  :root[data-den="v9"] .fx-btn:not(.fx-btn-primary, .fx-btn-ghost, .fx-btn-danger):not(:disabled):hover {
+    background: var(--fx-hover);
+    border-color: var(--fx-line-strong);
+  }
+
+  /* Hover is the neutral step on a ghost too (v9.3): the species wash means
+     selection and the press. */
+  :root[data-den="v9"] .fx-btn-ghost:not(:disabled):hover {
+    background: var(--fx-hover);
+  }
+
+  /* Pressed, open and disabled sit flat on the page. */
+  :root[data-den="v9"] .fx-btn:not(.fx-btn-primary):is(:active, [aria-pressed="true"], [aria-expanded="true"]) {
+    box-shadow: none;
+  }
+
+  :root[data-den="v9"] .fx-btn-primary {
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fx-accent-fill-ink) 16%, transparent),
+      0 1px 2px color-mix(in oklab, var(--fx-accent-deep) 45%, transparent),
+      0 2px 6px -2px color-mix(in oklab, var(--fx-accent) 55%, transparent);
+  }
+
+  :root[data-den="v9"] .fx-btn-primary:not(:disabled):not([aria-disabled="true"]):active {
+    transform: none;
+    box-shadow: inset 0 1px 3px color-mix(in oklab, var(--fx-accent-deep) 70%, transparent);
+  }
+
+  :root[data-den="v9"] .fx-btn:is(:disabled, [aria-disabled="true"]):not([aria-busy="true"]) {
+    box-shadow: none;
+  }
+
+  /* Busy is not disabled. <Button loading> disables the button so a second
+     click cannot fire, but it is still the action the person chose, working:
+     it keeps full strength, its edge and its lift, shows a progress cursor,
+     and quiets its label and spinner to 90% of their ink, which keeps them
+     at AA on every fill (Cape's primary 4.61, danger 4.81; 85% fell to 4.31
+     and 4.38). The pointer reaches it again for the cursor; a disabled
+     button still fires no click. */
+  :root[data-den="v9"] .fx-btn[aria-busy="true"]:disabled {
+    opacity: 1;
+    cursor: progress;
+    pointer-events: auto;
+    color: color-mix(in srgb, var(--fx-ink) 90%, transparent);
+  }
+
+  :root[data-den="v9"] .fx-btn-primary[aria-busy="true"]:disabled {
+    color: color-mix(in srgb, var(--fx-accent-fill-ink) 90%, transparent);
+  }
+
+  :root[data-den="v9"] .fx-btn-danger[aria-busy="true"]:disabled {
+    color: color-mix(in srgb, var(--fx-danger) 90%, transparent);
+  }
+
+  :root[data-den="v9"] :is(.fx-input, .fx-textarea, .fx-select) {
+    border-color: var(--fx-control-line);
+  }
+
+  :root[data-den="v9"] :is(.fx-input, .fx-textarea, .fx-select)[aria-invalid="true"] {
+    border-color: var(--fx-danger);
+  }
+
+  /* The thumb follows a click, which is not a gesture it continues, so it
+     settles on the plain curve rather than ui.css' spring (brand.md §6). */
+  :root[data-den="v9"] .fx-seg-thumb {
+    background: var(--fx-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--fx-accent-line);
+    transition-timing-function: var(--fx-ease);
+  }
+
+  :root[data-den="v9"] .fx-seg-item:is([aria-current="page"], [aria-checked="true"]) {
+    color: var(--fx-accent-ink);
+  }
+
+  :root[data-den="v9"] .fx-filter-chip[aria-pressed="true"] {
+    border-color: var(--fx-accent-line);
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 9. Menus and popovers (brand.md §6). Floating chrome stays translucent,
+   * on the thick material: at the light weight a card's edge or a progress
+   * bar read through a menu's words. Two shadows say how it floats: a tight
+   * one that seats its edge and a long soft one for its height off the page.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-popover {
+    box-shadow: 0 2px 4px -1px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent),
+      0 12px 28px -6px color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent);
+  }
+
+  /* The bell's feed keeps the solid ground ui.css gives it: it is read down,
+     not glanced at. */
+  :root[data-den="v9"] .fx-popover:not(:has(> .fx-notif)) {
+    background: var(--fx-material-thick);
+    -webkit-backdrop-filter: var(--fx-material-blur-thick);
+    backdrop-filter: var(--fx-material-blur-thick);
+  }
+
+  /* Help is read down too (7.8), so it is the white card a reading surface
+     is: the page under it never shows through its text. It keeps the
+     popover's shadows. */
+  :root[data-den="v9"] .fx-popover.fx-help {
+    background: var(--fx-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  /* -------------------------------------------------------------------------
+   * 10. Avatars (§7.9). Every face carries a hairline of its own ink, so a
+   * pale disc has an edge on white paper and a photograph is seated; it is
+   * drawn over the face (an image covers an inset shadow). In a stack the
+   * faces overlap by 6px and the earlier one lies on top, so the order reads
+   * left to right and a face's signature badge is never under the next.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-avatar:not(.fx-avatar-attendee) {
+    position: relative;
+  }
+
+  :root[data-den="v9"] .fx-avatar:not(.fx-avatar-attendee)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 14%, transparent);
+    pointer-events: none;
+  }
+
+  :root[data-den="v9"] .fx-person-empty .fx-avatar::after {
+    content: none;
+  }
+
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar {
+    transition-timing-function: var(--fx-ease);
+  }
+
+  /* Counted among the faces alone: a face's tooltip is drawn as a sibling
+     while it shows, and must not unhook the face after it. */
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar ~ .fx-avatar {
+    margin-left: -6px;
+  }
+
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(1 of .fx-avatar) { z-index: 8; }
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(2 of .fx-avatar) { z-index: 7; }
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(3 of .fx-avatar) { z-index: 6; }
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(4 of .fx-avatar) { z-index: 5; }
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(5 of .fx-avatar) { z-index: 4; }
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(6 of .fx-avatar) { z-index: 3; }
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(7 of .fx-avatar) { z-index: 2; }
+  :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(8 of .fx-avatar) { z-index: 1; }
+
+  /* The face under the pointer still rises above all of them (ui.css). */
+  @media (hover: hover) and (pointer: fine) {
+    :root[data-den="v9"] .fx-avatar-stack > .fx-avatar:nth-child(n of .fx-avatar):hover {
+      z-index: 9;
+    }
+  }
+
+  /* -------------------------------------------------------------------------
+   * 11. The bell's count. It changes on a poll, which nobody pushed, so it
+   * arrives on the plain curve rather than ui.css' spring (brand.md §6).
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-notif-badge {
+    transition: scale var(--fx-motion) var(--fx-ease), opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 12. The rail read right to left. shell.css is shipped and lays the rail
+   * out by physical side, so under dir="rtl" this swaps what sits on a side
+   * or points one way: the rail's edge and its drag handle, the side marker,
+   * the hover lead, the counts and g keys at a row's end, the pin and a
+   * row's menu, the folded group's chevron, the collapse chevron, the
+   * sign-out arrow, the brand's mark, the Suite row's heads and the drawer,
+   * which comes in from the right. A tile's link chevron turns with them.
+   * ------------------------------------------------------------------------- */
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail:dir(rtl) {
+    border-right: 0;
+    border-left: 1px solid var(--fx-rail);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-resize:dir(rtl) {
+    right: auto;
+    left: -3px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-link:dir(rtl)::before {
+    left: auto;
+    right: -12px;
+    border-radius: 3px 0 0 3px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail:not(.fx-rail-collapsed), .fx-drawer) .fx-rail-link:dir(rtl):hover .fx-rail-icon {
+      transform: translateX(-1px);
+    }
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) :is(.fx-rail-trailing, .fx-rail-badge):dir(rtl) {
+    margin-left: 0;
+    margin-right: auto;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-badge:dir(rtl) {
+    padding-left: 0;
+    padding-right: 8px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-key:dir(rtl) {
+    margin-left: 0;
+    margin-right: 8px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-label + .fx-rail-key:dir(rtl) {
+    margin-right: auto;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-collapsed .fx-rail-trailing:dir(rtl) {
+    right: auto;
+    left: 10px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-group-toggle:dir(rtl) {
+    text-align: right;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-group-chevron:dir(rtl) {
+    margin-left: 0;
+    margin-right: auto;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-group-toggle[aria-expanded="false"] .fx-rail-group-chevron:dir(rtl) {
+    transform: rotate(90deg);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-pin:dir(rtl),
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-menu:dir(rtl) {
+    right: auto;
+    left: 4px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-menu-pinned:dir(rtl) {
+    left: 32px;
+  }
+
+  /* The room a pin and a menu need moves to the row's left; the icon column
+     keeps its centred rows and the drawer, which has no pin, its 12px. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail:not(.fx-rail-collapsed) .fx-rail-row .fx-rail-link:dir(rtl) {
+    padding-right: 12px;
+    padding-left: 34px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail:not(.fx-rail-collapsed) .fx-rail-row-menu .fx-rail-link:dir(rtl) {
+    padding-left: 62px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail:not(.fx-rail-collapsed) .fx-rail-row-menu:not(:has(.fx-rail-pin)) .fx-rail-link:dir(rtl) {
+    padding-left: 34px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-drawer .fx-rail-row .fx-rail-link:dir(rtl) {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  /* The sidebar icon draws its panel on the rail's side: mirrored with it. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-collapse-btn:dir(rtl) svg {
+    transform: scaleX(-1);
+  }
+
+  /* Mirrored whole, so its hover nudge leaves to the left as well. */
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-account .fx-rail-icon-btn:dir(rtl) svg {
+    transform: scaleX(-1);
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail:not(.fx-rail-collapsed) .fx-rail-head:dir(rtl) {
+    padding-right: 24px;
+    padding-left: 12px;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-brand-mark:dir(rtl),
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-rail-collapsed .fx-rail-brand-lockup:dir(rtl) {
+    left: auto;
+    right: 0;
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-drawer:dir(rtl) {
+    inset: 0 0 0 auto;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) 0;
+    transform: translateX(calc(100% + 48px));
+  }
+
+  :root:is([data-den="v9"], [data-den-rail="v9"]) .fx-drawer-open:dir(rtl) {
+    transform: translateX(0);
+  }
+
+  :root[data-den="v9"] a.fx-stat:dir(rtl) .fx-stat-label::before {
+    margin-left: 0;
+    margin-right: auto;
+    transform: scaleX(-1);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 13. The bell's panel read right to left. ui.css is shipped and places a
+   * row's text, its read and clear tools, the kind on the face's corner and
+   * the count on the bell by physical side; under dir="rtl" they swap here.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-notif-open:dir(rtl) {
+    padding: 10px 10px 10px 12px;
+    text-align: right;
+  }
+
+  :root[data-den="v9"] .fx-notif-kind:dir(rtl) {
+    right: auto;
+    left: -6px;
+  }
+
+  :root[data-den="v9"] .fx-notif-badge:dir(rtl) {
+    left: auto;
+    right: calc(50% + 2px);
+  }
+
+  /* -------------------------------------------------------------------------
+   * 13b. The bell's panel on the canon's type (§6, §9, §12; round 3).
+   * ui.css drew it on sizes of its own: a 15px/650 title, 11px
+   * uppercase day headings, 11.5 and 12.5px lines, and an unread row in the
+   * selection's wash with a claret dot, which says "the current one" (§6).
+   * Under v9 the panel title is a card title (16px, 600), a day is a label
+   * (12px, 600, sentence case), the counts are the one count, the tabs the
+   * kit's line tabs, every line the UI, meta or small register, and an
+   * unread notice is its title at 600 on white paper; its dot stays only as
+   * the words a screen reader hears.
+   * ------------------------------------------------------------------------- */
+
+  :root[data-den="v9"] .fx-notif-title {
+    font-family: var(--fx-font-body, "Source Sans 3", sans-serif);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  :root[data-den="v9"] :is(.fx-notif-count, .fx-notif-tab-count) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-surface);
+    color: var(--fx-ink-2, var(--fx-muted));
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  :root[data-den="v9"] .fx-notif-tab[aria-selected="true"] .fx-notif-tab-count {
+    background: var(--fx-surface);
+    color: var(--fx-ink-2, var(--fx-muted));
+  }
+
+  :root[data-den="v9"] .fx-notif-tab {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :root[data-den="v9"] .fx-notif-tab[aria-selected="true"] {
+    font-weight: 600;
+    box-shadow: inset 0 -3px 0 var(--fx-accent);
+  }
+
+  :root[data-den="v9"] .fx-notif-day {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  :root[data-den="v9"] .fx-notif-row[data-unread] {
+    background: transparent;
+  }
+
+  :root[data-den="v9"] .fx-notif-row[data-unread] .fx-notif-open:hover {
+    background: var(--fx-hover, var(--fx-surface-2));
+  }
+
+  :root[data-den="v9"] .fx-notif-row[data-unread] .fx-notif-kind {
+    box-shadow: 0 0 0 2px var(--fx-surface);
+  }
+
+  :root[data-den="v9"] .fx-notif-sentence {
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  :root[data-den="v9"] .fx-notif-row[data-unread] .fx-notif-sentence {
+    font-weight: 600;
+  }
+
+  :root[data-den="v9"] :is(.fx-notif-body, .fx-notif-meta) {
+    font-size: 13px;
+  }
+
+  :root[data-den="v9"] .fx-notif-dot {
+    width: 0;
+    height: 0;
+    margin: 0;
+    background: none;
+  }
+
+  /* -------------------------------------------------------------------------
+   * 14. The palette (§9, §12): its group labels in the label register (Source
+   * Sans 3, 12px, 600, sentence case), faint as a label is by default; the
+   * uppercase micro-label they were is retired. The shortcut sheet's group
+   * headings are the same class, so they follow.
+   * ------------------------------------------------------------------------- */
+  :root[data-den="v9"] .fx-palette-group {
+    font-family: var(--brand-font-body), system-ui, sans-serif;
+    font-size: var(--fx-text-xs);
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--fx-muted-soft);
+  }
+}

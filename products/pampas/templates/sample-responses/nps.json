@@ -1,0 +1,253 @@
+[
+  {
+    "answers": {
+      "score": 0,
+      "reason": "The setup was confusing and I could not finish the first task without help.",
+      "follow_up": true,
+      "follow_up_email": "avery.north@example.com"
+    },
+    "submittedAgoDays": 0
+  },
+  {
+    "answers": {
+      "score": 1,
+      "reason": "I spent too long finding the right setting and the guidance arrived after I was stuck.",
+      "follow_up": true,
+      "follow_up_email": "rowan.field@example.com"
+    },
+    "submittedAgoDays": 1
+  },
+  {
+    "answers": {
+      "score": 2,
+      "reason": "The core idea is useful, but two errors made the first week harder than expected.",
+      "follow_up": true,
+      "follow_up_email": "quinn.harbor@example.com"
+    },
+    "submittedAgoDays": 2
+  },
+  {
+    "answers": {
+      "score": 3,
+      "reason": "Important actions take too many steps and the status messages are not clear enough.",
+      "follow_up": true,
+      "follow_up_email": "morgan.vale@example.com"
+    },
+    "submittedAgoDays": 3
+  },
+  {
+    "answers": {
+      "score": 4,
+      "reason": "The service works, but response times vary and I am never sure when an update is final.",
+      "follow_up": true,
+      "follow_up_email": "jordan.pike@example.com"
+    },
+    "submittedAgoDays": 4
+  },
+  {
+    "answers": {
+      "score": 5,
+      "reason": "I get value from it, although the reporting still needs manual cleanup every week.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 5
+  },
+  {
+    "answers": {
+      "score": 6,
+      "reason": "The main workflow is solid; better search and clearer ownership would raise my score.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 7
+  },
+  {
+    "answers": {
+      "score": 6,
+      "reason": "Most tasks are straightforward, but the mobile experience loses context between screens.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 8
+  },
+  {
+    "answers": {
+      "score": 6,
+      "reason": "The team is helpful, though I would like progress updates before I have to ask for them.",
+      "follow_up": true,
+      "follow_up_email": "devon.birch@example.com"
+    },
+    "submittedAgoDays": 10
+  },
+  {
+    "answers": {
+      "score": 7,
+      "reason": "It does what we bought it for and the recent reliability improvements are noticeable.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 12
+  },
+  {
+    "answers": {
+      "score": 7,
+      "reason": "The product is dependable, but exporting the exact view I need still takes extra work.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 14
+  },
+  {
+    "answers": {
+      "score": 7,
+      "reason": "Onboarding was clear and we reached the first useful result within a day.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 15
+  },
+  {
+    "answers": {
+      "score": 7,
+      "reason": "The day-to-day experience is good; a stronger audit trail would make it easier to recommend.",
+      "follow_up": true,
+      "follow_up_email": "robin.frost@example.com"
+    },
+    "submittedAgoDays": 17
+  },
+  {
+    "answers": {
+      "score": 7,
+      "reason": "Our team adopted it quickly, and the remaining gaps are small rather than blocking.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 19
+  },
+  {
+    "answers": {
+      "score": 8,
+      "reason": "The workflow now replaces a spreadsheet and gives everyone the same current information.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 21
+  },
+  {
+    "answers": {
+      "score": 8,
+      "reason": "Support understands the operational context and usually resolves issues in one conversation.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 22
+  },
+  {
+    "answers": {
+      "score": 8,
+      "reason": "The product is easy to learn and the weekly improvements have addressed our early concerns.",
+      "follow_up": true,
+      "follow_up_email": "sam.hollow@example.com"
+    },
+    "submittedAgoDays": 24
+  },
+  {
+    "answers": {
+      "score": 8,
+      "reason": "It saves meaningful time, though notification controls could be more precise.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 26
+  },
+  {
+    "answers": {
+      "score": 8,
+      "reason": "The interface stays out of the way and the data is consistently trustworthy.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 28
+  },
+  {
+    "answers": {
+      "score": 8,
+      "reason": "We can see ownership and next steps without holding another status meeting.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 30
+  },
+  {
+    "answers": {
+      "score": 9,
+      "reason": "The rollout was well managed and the product has been reliable under real workload.",
+      "follow_up": true,
+      "follow_up_email": "hayden.grove@example.com"
+    },
+    "submittedAgoDays": 32
+  },
+  {
+    "answers": {
+      "score": 9,
+      "reason": "It fits our process without forcing the team into unnecessary administration.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 34
+  },
+  {
+    "answers": {
+      "score": 9,
+      "reason": "The quality of support and the clarity of changes make it easy to advocate internally.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 35
+  },
+  {
+    "answers": {
+      "score": 9,
+      "reason": "It solved the immediate problem and gave us a cleaner way to improve the process later.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 37
+  },
+  {
+    "answers": {
+      "score": 9,
+      "reason": "The product is stable, focused and noticeably easier than the system it replaced.",
+      "follow_up": true,
+      "follow_up_email": "arden.coast@example.com"
+    },
+    "submittedAgoDays": 40
+  },
+  {
+    "answers": {
+      "score": 9,
+      "reason": "Our team depends on it every day and the few support requests have been handled quickly.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 42
+  },
+  {
+    "answers": {
+      "score": 10,
+      "reason": "It delivered the promised outcome and the handover left our own team confident.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 45
+  },
+  {
+    "answers": {
+      "score": 10,
+      "reason": "The experience is direct, the results are clear and I would choose the same approach again.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 49
+  },
+  {
+    "answers": {
+      "score": 10,
+      "reason": "It removes a recurring operational headache without creating a new maintenance burden.",
+      "follow_up": true,
+      "follow_up_email": "lane.winter@example.com"
+    },
+    "submittedAgoDays": 52
+  },
+  {
+    "answers": {
+      "score": 10,
+      "reason": "The service has been consistently strong from onboarding through day-to-day use.",
+      "follow_up": false
+    },
+    "submittedAgoDays": 56
+  }
+]

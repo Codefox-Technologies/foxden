@@ -1,0 +1,5 @@
+/* Plan 06 P1: Settings → Fennec — where the server's link points, and a delivery's reason under it. */
+.where { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); overflow-wrap: anywhere; }
+.where code, .notLinked code { font: 500 13px/1.3 var(--brand-font-mono), monospace; }
+.alertTitle { margin: 0; font: inherit; }
+.why { display: block; color: var(--fx-ink); }

@@ -1,0 +1,171 @@
+/* ---------- About ----------
+   The hero is the copy beside a stage: the culpeo the product is named for,
+   and the four moments the page describes arriving around it (a website
+   question, a WhatsApp message, a Slack thread taken, the agent's draft).
+   The cards arrive one after another and then breathe; reduced motion keeps
+   them still and in place. Nothing here hand-types a hex: the cards wear the
+   chassis surface, line and accent, and the art carries its own ground. */
+.about-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  align-items: center;
+  gap: var(--fx-space-8);
+}
+@container landing (width < 900px) {
+  .about-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--fx-space-6);
+  }
+}
+
+.about-stage {
+  position: relative;
+  margin: 0;
+  width: 100%;
+  max-width: 620px;
+  justify-self: end;
+  container: stage / inline-size;
+}
+@container landing (width < 900px) {
+  .about-stage {
+    justify-self: center;
+  }
+}
+.about-stage-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--fx-radius-lg);
+  box-shadow: 0 1px 0 var(--fx-line), 0 24px 48px -32px color-mix(in srgb, var(--fx-accent-ink) 45%, transparent);
+}
+
+/* Placed on the art's empty paper, never over the fox's face: the website
+   question hangs off the stage's left edge beside it, the WhatsApp question
+   and the Slack thread take the open paper on the right, and the answer
+   settles low on the right, over the tail. */
+.about-card {
+  position: absolute;
+  display: grid;
+  gap: 4px;
+  max-width: min(46%, 236px);
+  padding: 10px 12px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: 0 12px 28px -18px color-mix(in srgb, var(--fx-ink) 40%, transparent);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+}
+.about-card p {
+  margin: 0;
+  color: var(--fx-ink);
+}
+.about-card-from {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fx-text-xs);
+  font-weight: var(--fx-weight-label);
+  color: var(--fx-muted);
+}
+.about-card-web {
+  top: 28%;
+  left: -6%;
+  border-bottom-left-radius: 4px;
+}
+.about-card-whatsapp {
+  top: 6%;
+  right: 3%;
+  border-bottom-right-radius: 4px;
+}
+.about-card-slack {
+  top: 34%;
+  right: 1%;
+}
+.about-card-draft {
+  bottom: 5%;
+  right: 3%;
+  border-color: color-mix(in srgb, var(--fx-accent) 40%, var(--fx-line));
+  background: color-mix(in srgb, var(--fx-accent-soft) 55%, var(--fx-surface));
+}
+.about-card-draft .about-card-from {
+  color: var(--fx-accent-ink);
+}
+.about-card-cite {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-surface);
+  font-size: var(--fx-text-xs);
+  color: var(--fx-muted);
+}
+/* Stacked, the stage has the page's edge beside it rather than the copy's
+   gap, so nothing hangs off it. */
+@container landing (width < 900px) {
+  .about-card-web {
+    left: 3%;
+  }
+}
+/* A phone's stage has room for one question and its answer beside the fox's
+   face: the website one, top right, and the draft below it. The WhatsApp and
+   Slack cards are the sections below's to say. */
+@container stage (width < 420px) {
+  .about-card {
+    max-width: 46%;
+    padding: 6px 9px;
+    font-size: var(--fx-text-xs);
+  }
+  .about-card-web {
+    top: 4%;
+    right: 3%;
+    left: auto;
+  }
+  .about-card-whatsapp,
+  .about-card-slack {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .about-card {
+    animation:
+      about-card-in 640ms var(--fx-ease) both,
+      about-card-float 7s ease-in-out infinite;
+    animation-delay: var(--in), calc(var(--in) + 900ms);
+  }
+  .about-card-web { --in: 250ms; }
+  .about-card-whatsapp { --in: 650ms; }
+  .about-card-slack { --in: 1100ms; }
+  .about-card-draft { --in: 1600ms; }
+}
+@keyframes about-card-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.96;
+  }
+}
+@keyframes about-card-float {
+  50% { translate: 0 -4px; }
+}
+
+/* ---------- the signed-out rail's one control ----------
+   `AboutShell`'s sign-in link, in `footerExtra` where the account block sits
+   when there is an account. Full width because `.fx-rail-foot` is only a
+   12px-inset frame: at 72px that leaves 48px, and a button sized by its own
+   padding overflowed it instead of centring on the rail's axis. The bottom
+   margin is the one the account block would have given the rail's foot. */
+.about-signin {
+  width: 100%;
+  margin-bottom: var(--fx-space-3);
+}
+/* Collapsed, exactly what shell.css does to a destination's row: with the
+   label at width 0 the icon is the only measured content, so the padding and
+   the gap have to go or it is not centred. */
+.fx-rail-collapsed .about-signin {
+  gap: 0;
+  padding: 0;
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Response>
+  <Say voice="Polly.Ayanda-Neural">We are sorry, we cannot take your call right now because of a technical problem. Please leave a message after the tone, with your name and number, and we will call you back.</Say>
+  <Record maxLength="120" timeout="5" playBeep="true" trim="trim-silence" channels="single" format="wav" action="https://bins.example.net/cape-hangup.xml" method="POST" recordingStatusCallback="https://calls.test.invalid/api/voice/telnyx/recording-status?outage=1" recordingStatusCallbackMethod="POST" recordingStatusCallbackEvent="completed"/>
+  <Hangup/>
+</Response>

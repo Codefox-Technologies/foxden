@@ -1,0 +1,53 @@
+/* Settings → AI (plan 05 A1): the gate beside the switches, each check a mark with its words; the models Codefox Admin
+   uses as rows; the never-send list. Labels are the label register (canon §9), never uppercase mono. Roles only. */
+
+/* The gate: may AI be switched on, and why not. */
+.gate { display: grid; gap: 14px; }
+.gateState { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 16px; font-weight: 600; }
+.checks { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.checks li { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.checkText { display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.checkText > span { font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.checkText b { font-weight: 600; color: var(--fx-ink); }
+.checkText small { font-size: 13px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
+/* Why a route (or the gateway or the gate) can't be used now: a warning, or a danger where only an operator can change it. */
+.gateWhy, .reachWhy { margin: 0; padding: 10px 12px; border: 1px solid var(--fx-line); border-inline-start: 3px solid var(--fx-warn); border-radius: var(--fx-radius); font-size: 13px; line-height: var(--fx-leading-body); }
+.gateWhy, .reachWhy[data-blocking] { border-inline-start-color: var(--fx-danger); }
+.reachWhy { margin-bottom: 12px; }
+
+/* Models: what Codefox Admin makes transcripts and summaries with, one row each; Admin's numbers below. */
+.routes { display: grid; margin: 0; padding: 0; list-style: none; }
+.route { padding: 16px 0; border-top: 1px solid var(--fx-line); min-width: 0; }
+.route:first-child { border-top: 0; padding-top: 0; }
+.routeHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.routeKind { flex-basis: 100%; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.routeHead h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.model { margin-left: 6px; font: 400 12px var(--brand-font-mono), monospace; color: var(--fx-muted); }
+.routeFacts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.routeFacts > div { min-width: 0; }
+.routeFacts dt { font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.routeFacts dd { margin: 4px 0 0; font-size: 14px; line-height: var(--fx-leading-body); }
+.priceCall { display: block; margin-top: 3px; font-size: 13px; color: var(--fx-muted); }
+.setIn { margin: 0; font-size: 13px; line-height: var(--fx-leading-body); color: var(--fx-muted); }
+.tier { display: block; }
+.bootCheck { display: flex; gap: 8px; align-items: center; }
+
+/* Jobs: the status with its mark, and the one action it may have. */
+.status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.statusWord { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.callLink { display: inline-block; min-height: 24px; line-height: 24px; color: inherit; font-weight: 600; text-underline-offset: 3px; }
+
+/* Never send: a row per number, its action at the end. */
+.addGrid { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; max-width: 760px; }
+.numbers { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+.number { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 16px; border-top: 1px solid var(--fx-line); }
+.number:first-child { border-top: 0; }
+.who { display: grid; gap: 2px; min-width: 0; }
+.e164 { font: 400 13px/1.4 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; }
+.meta { font-size: 13px; color: var(--fx-muted); }
+.reason { font-size: 14px; }
+
+@media (max-width: 999px) { .routeFacts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 699px) {
+  .routeFacts, .addGrid { grid-template-columns: minmax(0, 1fr); }
+}

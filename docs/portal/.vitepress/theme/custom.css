@@ -1,0 +1,1014 @@
+/* Foxden docs: the suite's colours (packages/brand/dist/core.css), its typefaces, and the parts this theme adds.
+   Light is paper and ink with the ember accent; dark is the den's warm ground. Text and buttons keep 4.5:1. */
+
+:root {
+  --fx-display: 'Sora Variable', 'Sora', ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-base: 'Source Sans 3 Variable', 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --fx-ember: #e9843a;
+  --fx-ember-ink: #a85410;
+  --fx-ink: #15130e;
+  --fx-ink-2: #1e1b14;
+
+  --vp-c-brand-1: #a85410;
+  --vp-c-brand-2: #8f470d;
+  --vp-c-brand-3: #a85410;
+  --vp-c-brand-soft: rgba(233, 132, 58, 0.13);
+
+  --vp-c-bg: #ffffff;
+  --vp-c-bg-alt: #fbf9f6;
+  --vp-c-bg-soft: #f6f2ec;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-divider: #ece6dc;
+  --vp-c-gutter: #ece6dc;
+  --vp-c-border: #e2dbcf;
+  --vp-c-text-1: #221f1a;
+  --vp-c-text-2: #5f584d;
+  --vp-c-text-3: #8c8476;
+
+  --vp-button-brand-bg: #a85410;
+  --vp-button-brand-hover-bg: #8f470d;
+  --vp-button-brand-active-bg: #8f470d;
+  --vp-button-brand-text: #ffffff;
+  --vp-button-alt-bg: #f0ebe3;
+  --vp-button-alt-hover-bg: #e6dfd3;
+  --vp-button-alt-text: #221f1a;
+
+  --vp-code-bg: #f4efe7;
+  --vp-code-color: #7a3c08;
+  --vp-code-block-bg: #1e1b14;
+  --vp-code-block-color: #ece6da;
+  --vp-code-copy-code-bg: #2a261d;
+  --vp-code-copy-code-hover-bg: #332e24;
+  --vp-code-lang-color: #9a917f;
+
+  --vp-sidebar-bg-color: #fbf9f6;
+  --vp-sidebar-width: 288px;
+  --vp-nav-height: 64px;
+  --vp-local-search-highlight-bg: var(--vp-c-brand-1);
+
+  --vp-custom-block-tip-bg: #eef6f3;
+  --vp-custom-block-tip-border: #2f7a6c;
+  --vp-custom-block-info-bg: #f1f2fd;
+  --vp-custom-block-warning-bg: #fdf3e8;
+  --vp-custom-block-danger-bg: #fbeceb;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --vp-nav-height: 112px;
+  }
+}
+
+.dark {
+  --vp-c-brand-1: #f0954f;
+  --vp-c-brand-2: #f5ad73;
+  --vp-c-brand-3: #e9843a;
+  --vp-c-brand-soft: rgba(233, 132, 58, 0.16);
+
+  --vp-c-bg: #15130e;
+  --vp-c-bg-alt: #110f0b;
+  --vp-c-bg-soft: #1e1b14;
+  --vp-c-bg-elv: #1e1b14;
+  --vp-c-divider: #2a251d;
+  --vp-c-gutter: #2a251d;
+  --vp-c-border: #3a332a;
+  --vp-c-text-1: #f3eee2;
+  --vp-c-text-2: #b9b0a0;
+  --vp-c-text-3: #8a8171;
+
+  --vp-button-brand-bg: #e9843a;
+  --vp-button-brand-hover-bg: #f0a066;
+  --vp-button-brand-active-bg: #f0a066;
+  --vp-button-brand-text: #15130e;
+  --vp-button-alt-bg: #2a251d;
+  --vp-button-alt-hover-bg: #363027;
+  --vp-button-alt-text: #f3eee2;
+
+  --vp-code-bg: #2a251d;
+  --vp-code-color: #f5b27c;
+  --vp-code-block-bg: #0e0c09;
+  --vp-code-copy-code-bg: #1e1b14;
+
+  --vp-sidebar-bg-color: #110f0b;
+
+  --vp-custom-block-tip-bg: rgba(124, 194, 178, 0.08);
+  --vp-custom-block-info-bg: rgba(150, 162, 252, 0.08);
+  --vp-custom-block-warning-bg: rgba(233, 132, 58, 0.09);
+  --vp-custom-block-danger-bg: rgba(224, 100, 90, 0.09);
+}
+
+body {
+  background: var(--vp-c-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Top bar: VitePress's fixed frame holds NavBar.vue; nothing else draws behind it. ---- */
+
+.VPNav {
+  background: transparent !important;
+}
+
+/* ---- Sidebar ---- */
+
+/* VitePress's strip that hides links scrolling under the top bar assumes a 64px bar; ours is taller. */
+.VPSidebar .curtain {
+  top: calc(var(--vp-nav-height) * -1);
+}
+
+/* An app's mark beside its name, the name wrapping beside the mark rather than under it. */
+.VPSidebarItem .text:has(.sb-mark) {
+  display: flex;
+  align-items: flex-start;
+}
+
+.VPSidebar {
+  border-right: 1px solid var(--vp-c-divider);
+}
+
+.VPSidebar .group + .group {
+  border-top: none;
+}
+
+.VPSidebar .VPSidebarItem.level-0 > .item .text {
+  font-family: var(--vp-font-family-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vp-c-text-3);
+}
+
+.VPSidebarItem .text {
+  font-size: 14.5px;
+  line-height: 22px;
+}
+
+.VPSidebarItem.level-1 .item,
+.VPSidebarItem.level-2 .item {
+  border-radius: 8px;
+}
+
+.VPSidebarItem.is-link > .item > .link:hover .text {
+  color: var(--vp-c-text-1);
+}
+
+.VPSidebarItem.is-active > .item > .link > .text {
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+}
+
+.VPSidebarItem.level-1.is-active > .item,
+.VPSidebarItem.level-2.is-active > .item {
+  background: var(--vp-c-brand-soft);
+  margin: 0 -10px;
+  padding: 0 10px;
+}
+
+.VPSidebarItem.level-1.is-active > .item > .indicator,
+.VPSidebarItem.level-2.is-active > .item > .indicator {
+  display: none;
+}
+
+.VPSidebarItem .items {
+  border-left-color: var(--vp-c-divider);
+}
+
+.sb-mark {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 1px 9px 0 0;
+}
+
+/* ---- Doc pages ---- */
+
+.vp-doc {
+  font-size: 16.5px;
+  line-height: 1.7;
+}
+
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3,
+.vp-doc h4 {
+  font-family: var(--fx-display);
+  letter-spacing: -0.015em;
+  color: var(--vp-c-text-1);
+}
+
+.vp-doc h1 {
+  font-size: 36px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.vp-doc h2 {
+  margin-top: 56px;
+  padding-top: 0;
+  border-top: none;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.vp-doc h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.vp-doc h1 + p {
+  font-size: 18.5px;
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
+}
+
+.vp-doc a {
+  color: var(--vp-c-brand-1);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--vp-c-brand-1) 35%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.2s;
+}
+
+.vp-doc a:hover {
+  text-decoration-color: currentColor;
+}
+
+.vp-doc :not(pre) > code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 0.86em;
+}
+
+.vp-doc strong {
+  color: var(--vp-c-text-1);
+  font-weight: 650;
+}
+
+/* Numbered steps: a badge per step, as task pages are mostly steps. */
+.vp-doc ol {
+  list-style: none;
+  counter-reset: step;
+  padding-left: 0;
+}
+
+.vp-doc ol > li {
+  position: relative;
+  counter-increment: step;
+  padding-left: 40px;
+  margin-top: 12px;
+}
+
+.vp-doc ol > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-family: var(--fx-display);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vp-doc ul > li::marker {
+  color: var(--vp-c-text-3);
+}
+
+/* Tables: a frame with rounded corners and a quiet header. */
+.vp-doc table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 15px;
+}
+
+.vp-doc tr {
+  border-top: none;
+}
+
+.vp-doc th,
+.vp-doc td {
+  border: none;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.vp-doc tr:last-child td {
+  border-bottom: none;
+}
+
+.vp-doc th {
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.vp-doc tr:nth-child(2n) {
+  background: transparent;
+}
+
+/* Code blocks: the den's dark ground in both themes. */
+.vp-doc div[class*='language-'] {
+  border-radius: 10px;
+  border: 1px solid #2a251d;
+}
+
+.dark .vp-doc div[class*='language-'] {
+  border-color: var(--vp-c-divider);
+}
+
+/* The ground is dark in both themes, so the code is coloured for a dark ground in both: the light theme's token
+   colours (a URL in dark blue) were barely readable on it. */
+html:not(.dark) .vp-doc div[class*='language-'] .vp-code span {
+  color: var(--shiki-dark, inherit);
+}
+
+.vp-doc div[class*='language-'] code {
+  font-size: 13.5px;
+}
+
+/* Callouts: a coloured edge and a tinted ground. */
+.custom-block {
+  border: none;
+  border-left: 3px solid;
+  border-radius: 8px;
+  padding: 14px 18px;
+}
+
+.custom-block.tip {
+  border-left-color: #2f7a6c;
+}
+
+.custom-block.info {
+  border-left-color: #524ce3;
+}
+
+.custom-block.warning {
+  border-left-color: var(--fx-ember);
+}
+
+.custom-block.danger {
+  border-left-color: #c0362c;
+}
+
+.custom-block .custom-block-title {
+  font-family: var(--fx-display);
+  font-weight: 600;
+}
+
+/* The page's own header: breadcrumbs, Copy page, labels. */
+.fx-doc-header {
+  margin-bottom: 20px;
+}
+
+.fx-doc-header__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.fx-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.fx-crumbs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vp-c-brand-1);
+  text-decoration: none;
+}
+
+.fx-crumbs a:hover {
+  text-decoration: underline;
+}
+
+.fx-crumbs img {
+  width: 18px;
+  height: 18px;
+}
+
+.fx-crumbs__sep {
+  color: var(--vp-c-text-3);
+}
+
+.fx-doc-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.fx-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--vp-c-border);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.fx-copy:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-text-1);
+}
+
+.fx-copy__icon {
+  display: flex;
+}
+
+.fx-copy--quiet {
+  border-color: transparent;
+}
+
+.fx-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fx-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 999px;
+  color: var(--vp-c-text-2);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+.fx-label__key {
+  color: var(--vp-c-text-3);
+}
+
+.fx-label--type {
+  border-color: transparent;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+}
+
+.fx-label--generated {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.fx-label--generated code {
+  font-size: 11.5px;
+  /* A manifest's path is one long word: it wraps rather than pushing a phone's page sideways. */
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .fx-copy--quiet {
+    display: none;
+  }
+}
+
+/* Footer of a page: the next and previous pages as cards. */
+.VPDocFooter .pager-link {
+  border-radius: 10px;
+  border-color: var(--vp-c-divider);
+}
+
+.VPDocFooter .pager-link:hover {
+  border-color: var(--vp-c-brand-1);
+}
+
+.VPDocFooter .title {
+  font-family: var(--fx-display);
+}
+
+/* The outline on the right. */
+.VPDocAsideOutline .outline-title {
+  font-family: var(--vp-font-family-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vp-c-text-3);
+}
+
+/* ---- The start page (Home.vue) ---- */
+
+.fx-home {
+  --fx-wide: 1200px;
+}
+
+.fx-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--fx-ink);
+  color: #f3eee2;
+  border-bottom: 1px solid #2a251d;
+}
+
+.fx-hero__glow {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(600px 320px at 85% 20%, rgba(233, 132, 58, 0.28), transparent 70%),
+    radial-gradient(500px 300px at 10% 110%, rgba(233, 132, 58, 0.12), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(243, 238, 226, 0.07) 1px, transparent 0) 0 0 / 24px 24px;
+  pointer-events: none;
+}
+
+.fx-hero__inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 56px;
+  align-items: center;
+  max-width: var(--fx-wide);
+  margin: 0 auto;
+  padding: 72px 32px 80px;
+}
+
+.fx-eyebrow {
+  margin: 0 0 16px;
+  color: var(--fx-ember);
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.fx-hero__title {
+  margin: 0;
+  font-family: var(--fx-display);
+  font-size: 52px;
+  line-height: 1.08;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  color: #fbf8f2;
+}
+
+.fx-hero__lead {
+  margin: 20px 0 32px;
+  max-width: 560px;
+  color: #c9c0b0;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.fx-hero__search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 520px;
+  height: 52px;
+  padding: 0 16px;
+  border: 1px solid #3a332a;
+  border-radius: 12px;
+  background: rgba(30, 27, 20, 0.9);
+  color: #b9b0a0;
+  font-size: 16px;
+  cursor: pointer;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  transition: border-color 0.2s;
+}
+
+.fx-hero__search:hover {
+  border-color: var(--fx-ember);
+}
+
+.fx-hero__search > span:first-child {
+  display: flex;
+  color: var(--fx-ember);
+}
+
+.fx-hero__search-text {
+  flex: 1;
+  text-align: left;
+}
+
+.fx-hero__search kbd {
+  padding: 2px 8px;
+  border: 1px solid #3a332a;
+  border-radius: 6px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+  color: #8a8171;
+}
+
+.fx-popular {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 18px;
+  font-size: 14px;
+}
+
+.fx-popular__label {
+  color: #8a8171;
+}
+
+.fx-popular a {
+  padding: 4px 12px;
+  border: 1px solid #3a332a;
+  border-radius: 999px;
+  color: #e6dfd3;
+  text-decoration: none;
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.fx-popular a:hover {
+  border-color: var(--fx-ember);
+  color: #fff;
+}
+
+.fx-terminal {
+  border: 1px solid #3a332a;
+  border-radius: 14px;
+  background: #0e0c09;
+  box-shadow: 0 30px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(233, 132, 58, 0.06);
+  overflow: hidden;
+}
+
+.fx-terminal__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #241f18;
+  background: #15130e;
+}
+
+.fx-terminal__dots {
+  display: flex;
+  gap: 6px;
+}
+
+.fx-terminal__dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #3a332a;
+}
+
+.fx-terminal__title {
+  color: #8a8171;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+}
+
+.fx-terminal__body {
+  padding: 18px 18px 6px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13.5px;
+}
+
+.fx-terminal__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: #ece6da;
+}
+
+.fx-terminal__line code {
+  flex: 1;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-family: inherit;
+  background: none;
+  color: inherit;
+}
+
+.fx-terminal__prompt {
+  color: var(--fx-ember);
+  user-select: none;
+}
+
+.fx-terminal__copy {
+  display: flex;
+  padding: 6px;
+  border: 1px solid #2a251d;
+  border-radius: 6px;
+  color: #b9b0a0;
+  cursor: pointer;
+}
+
+.fx-terminal__copy:hover {
+  border-color: var(--fx-ember);
+  color: #fff;
+}
+
+.fx-terminal__note {
+  margin: 10px 0 12px;
+  color: #8a8171;
+  font-family: var(--vp-font-family-base);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.fx-terminal__link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 18px;
+  border-top: 1px solid #241f18;
+  color: var(--fx-ember);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fx-terminal__link span {
+  display: flex;
+  transition: transform 0.2s;
+}
+
+.fx-terminal__link:hover span {
+  transform: translateX(3px);
+}
+
+.fx-home__body {
+  max-width: var(--fx-wide);
+  margin: 0 auto;
+  padding: 24px 32px 96px;
+}
+
+.fx-block {
+  margin-top: 56px;
+}
+
+.fx-block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.fx-block__title {
+  margin: 0 0 20px;
+  font-family: var(--fx-display);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.fx-block__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vp-c-brand-1);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.fx-block__more span {
+  display: flex;
+}
+
+.fx-paths {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.fx-path {
+  --tone: #a85410;
+  --tone-soft: rgba(233, 132, 58, 0.13);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 14px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+
+.fx-path.tone-indigo { --tone: #524ce3; --tone-soft: rgba(82, 76, 227, 0.1); }
+.fx-path.tone-teal { --tone: #2f7a6c; --tone-soft: rgba(47, 122, 108, 0.11); }
+.fx-path.tone-plum { --tone: #8f6295; --tone-soft: rgba(143, 98, 149, 0.12); }
+
+.dark .fx-path { --tone: #f0954f; }
+.dark .fx-path.tone-indigo { --tone: #96a2fc; --tone-soft: rgba(150, 162, 252, 0.12); }
+.dark .fx-path.tone-teal { --tone: #7cc2b2; --tone-soft: rgba(124, 194, 178, 0.12); }
+.dark .fx-path.tone-plum { --tone: #d0acd5; --tone-soft: rgba(208, 172, 213, 0.12); }
+
+.fx-path:hover {
+  border-color: var(--tone);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(34, 31, 26, 0.08);
+}
+
+.fx-path__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: var(--tone-soft);
+  color: var(--tone);
+}
+
+.fx-path strong {
+  color: var(--vp-c-text-1);
+  font-family: var(--fx-display);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.fx-path__text {
+  flex: 1;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.fx-path__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--tone);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fx-path__cta span {
+  display: flex;
+  transition: transform 0.2s;
+}
+
+.fx-path:hover .fx-path__cta span {
+  transform: translateX(3px);
+}
+
+.fx-apps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fx-app {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 14px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.fx-app:hover {
+  border-color: var(--app, var(--vp-c-brand-1));
+  background: color-mix(in srgb, var(--app, #e9843a) 5%, var(--vp-c-bg));
+}
+
+.dark .fx-app:hover {
+  border-color: var(--app-dark, var(--vp-c-brand-1));
+}
+
+.fx-app__mark {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--app, #e9843a) 14%, var(--vp-c-bg));
+}
+
+.fx-app__mark img {
+  width: 36px;
+  height: 36px;
+}
+
+.fx-app__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.fx-app__text strong {
+  color: var(--vp-c-text-1);
+  font-family: var(--fx-display);
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.fx-deeper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.fx-deep {
+  display: flex;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--vp-c-bg-soft);
+  color: var(--vp-c-text-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+  text-decoration: none;
+  transition: background-color 0.2s;
+}
+
+.fx-deep:hover {
+  background: color-mix(in srgb, var(--fx-ember) 10%, var(--vp-c-bg-soft));
+}
+
+.fx-deep > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fx-deep strong {
+  color: var(--vp-c-text-1);
+  font-family: var(--fx-display);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.fx-deep__icon {
+  display: flex;
+  color: var(--vp-c-brand-1);
+}
+
+@media (max-width: 1100px) {
+  .fx-paths,
+  .fx-apps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .fx-hero__inner {
+    grid-template-columns: 1fr;
+    gap: 40px;
+    padding: 48px 20px 56px;
+  }
+
+  .fx-hero__title {
+    font-size: 38px;
+  }
+
+  .fx-home__body {
+    padding: 8px 20px 72px;
+  }
+
+  .fx-deeper {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .fx-paths,
+  .fx-apps {
+    grid-template-columns: 1fr;
+  }
+
+  .fx-hero__title {
+    font-size: 32px;
+  }
+}
+
+/* The footer, on the pages that have one. */
+.VPFooter {
+  border-top: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-alt);
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "pages": [{ "id": "feedback", "title": "Your experience" }],
+  "fields": [
+    { "id": "rating", "key": "rating", "type": "rating", "label": "How would you rate your experience?", "pageId": "feedback", "required": true, "scale": { "min": 1, "max": 5, "minLabel": "Poor", "maxLabel": "Excellent" } },
+    { "id": "improvement", "key": "improvement", "type": "long_text", "label": "What could we have done better?", "pageId": "feedback", "hiddenByDefault": true, "validation": { "minLength": 10, "maxLength": 2000 } },
+    { "id": "worked_well", "key": "worked_well", "type": "long_text", "label": "What worked well?", "pageId": "feedback", "validation": { "maxLength": 2000 } },
+    { "id": "recommendation", "key": "recommendation", "type": "short_text", "label": "What should we improve next?", "pageId": "feedback", "validation": { "maxLength": 300 } },
+    { "id": "contact_ok", "key": "contact_ok", "type": "yes_no", "label": "May we contact you about this feedback?", "pageId": "feedback", "required": true }
+  ],
+  "logic": [
+    { "id": "low-rating-follow-up", "when": { "all": [{ "source": "field:rating", "operator": "lte", "value": 3 }] }, "then": [
+      { "action": "show", "fieldId": "improvement" },
+      { "action": "require", "fieldId": "improvement" }
+    ] }
+  ],
+  "variables": [],
+  "hiddenFields": [],
+  "screens": {
+    "welcome": { "title": "Share your feedback", "message": "A short, specific answer helps the team decide what to improve." },
+    "thankYou": { "title": "Thanks for the feedback.", "message": "We’ve recorded your @{field.rating|chosen} out of 5 rating." }
+  },
+  "layout": "focus",
+  "theme": { "presetId": "minimal", "density": "compact" },
+  "settings": { "privacy": {}, "captureUtm": false, "locale": "en" }
+}

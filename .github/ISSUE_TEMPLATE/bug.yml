@@ -1,0 +1,35 @@
+name: Bug
+description: Something in a Foxden product does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: A security problem never goes in an issue. Follow SECURITY.md instead.
+  - type: dropdown
+    id: product
+    attributes:
+      label: Product
+      options: [Admin, Fennec, Arctic, Corsac, Pampas, Culpeo, Cape, Vulpes, The foxden CLI, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `foxden version`, or the build shown in the product's settings.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: Steps to reproduce, with invented data only.
+    validations:
+      required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: Did an agent help write this report?
+      options: ["No", "Yes, in part", "Yes, all of it"]
+    validations:
+      required: true

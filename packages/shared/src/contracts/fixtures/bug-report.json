@@ -1,0 +1,70 @@
+{
+  "$comment": "Golden wire fixture for bug.reported. Both ends read this file: packages/shared/tests/contracts.test.ts pins what buildBugReported emits, and products/pulse/apps/api/test/bug-report-contract.spec.ts proves Pulse's mirrored receiver schema parses the same bytes. Pulse's receiver schema lives in @pulse/shared, which does not import @codefox/shared, so the contract crosses that boundary as data. Changing a field here means changing both sides in the same PR.",
+  "reported": {
+    "v": 2,
+    "source": "fennec",
+    "type": "bug.reported",
+    "orgId": "org_codefox_ai",
+    "emittedAt": "2026-09-09T11:04:12.000Z",
+    "id": "bug_01J9Z2QK7C",
+    "kind": "bug",
+    "severity": "high",
+    "title": "Saving a deal clears the owner",
+    "description": "Saving a deal clears the owner.\nHappens every time on the deal edit screen — pick an owner, hit save, come back and the field is empty.",
+    "reporter": {
+      "email": "operator@codefox.ai",
+      "name": "Operator"
+    },
+    "context": {
+      "pageUrl": "https://crm.codefox.ai/deals/dl_1/edit",
+      "route": "Deals",
+      "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/141.0 Safari/537.36",
+      "viewport": "1440x900",
+      "release": "42539d3",
+      "requests": [
+        { "method": "GET", "path": "/api/deals/dl_1", "status": 200, "durationMs": 84 },
+        { "method": "PATCH", "path": "/api/deals/dl_1", "status": 500, "durationMs": 1203 }
+      ],
+      "errors": [
+        { "kind": "unhandledrejection", "message": "TypeError: Cannot read properties of null (reading 'id')" }
+      ],
+      "capturedAt": "2026-09-09T11:04:09.000Z"
+    },
+    "attachments": [
+      {
+        "objectId": "6f1c9a7e-4d2b-4a19-9c31-8f0b2d5a7e44",
+        "filename": "page-capture-1757415849.png",
+        "contentType": "image/png",
+        "bytes": 184320,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    ]
+  },
+  "minimal": {
+    "v": 2,
+    "source": "management",
+    "type": "bug.reported",
+    "orgId": "org_codefox_ai",
+    "emittedAt": "2026-09-09T11:10:00.000Z",
+    "id": "bug_01J9Z2QK7D",
+    "kind": "feature",
+    "severity": "low",
+    "title": "A dark theme for the console would help",
+    "description": "A dark theme for the console would help — I read this thing at night.",
+    "reporter": {
+      "email": "operator@codefox.ai",
+      "name": null
+    },
+    "context": {
+      "pageUrl": null,
+      "route": null,
+      "userAgent": null,
+      "viewport": null,
+      "release": null,
+      "requests": [],
+      "errors": [],
+      "capturedAt": "2026-09-09T11:09:58.000Z"
+    },
+    "attachments": []
+  }
+}

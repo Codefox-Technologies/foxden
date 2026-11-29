@@ -1,0 +1,36 @@
+/* A template's page (TemplateView). Every colour is a chassis or person-hue
+   token; nothing here is hand-typed. */
+
+/* A field on the preview, in its role's hue: the builder's field box, still. */
+.field {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 1.5px solid var(--field-mark);
+  border-radius: 3px;
+  background: var(--field-soft);
+  color: var(--field-ink);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* Optional, as the builder draws it. */
+.optional {
+  border-style: dashed;
+}
+
+.roles {
+  display: grid;
+  gap: var(--fx-space-3);
+}
+
+/* The use-template form under its dialog's description. */
+.useForm {
+  margin-top: var(--fx-space-5);
+}

@@ -1,0 +1,20 @@
+/* An empty page's ways to begin (PageStarter.tsx). Layout and chassis roles only. */
+.starter { display: grid; gap: var(--fx-space-3); max-width: 880px; }
+/* One line to ask for a draft: what the page is for, and the button. */
+.draft { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--fx-space-2); }
+.lead { margin: var(--fx-space-3) 0 0; font-family: inherit; font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); letter-spacing: 0; color: var(--fx-muted); }
+.note { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.choice { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: var(--fx-space-3); align-items: center; width: 100%; height: 100%; padding: var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-ink); font: inherit; font-size: var(--fx-text-ui); text-align: left; cursor: pointer; transition: border-color var(--fx-motion) var(--fx-ease), background var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease); }
+.choice:hover:not(:disabled) { border-color: var(--fx-line-strong); background: var(--fx-surface-2); transform: translateY(-1px); }
+.choice:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 1px; }
+.choice:disabled { cursor: default; opacity: 0.6; }
+.tile { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--fx-radius); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+.choice b { font-weight: var(--fx-weight-label); align-self: end; }
+.choice > span:last-child { color: var(--fx-muted); font-size: var(--fx-text-sm); align-self: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.said { margin: 0; color: var(--fx-danger, var(--fx-ink)); font-size: var(--fx-text-sm); }
+@media (max-width: 639px) {
+  .draft { grid-template-columns: minmax(0, 1fr); }
+  .choices { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .choice { transition: none; } .choice:hover:not(:disabled) { transform: none; } }

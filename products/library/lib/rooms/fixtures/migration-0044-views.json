@@ -1,0 +1,410 @@
+{
+  "apex: no steps": {
+    "willem@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "locked"
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "locked"
+      },
+      "deck": {
+        "state": "open",
+        "cut": "locked",
+        "page": "deck-locked.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    },
+    "zia@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "locked"
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "locked"
+      },
+      "deck": {
+        "state": "open",
+        "cut": "locked",
+        "page": "deck-locked.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    }
+  },
+  "apex: the NDA signed": {
+    "willem@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "open",
+        "cut": "open",
+        "page": "Our work",
+        "kind": "doc",
+        "version": 1
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "open",
+        "cut": "open",
+        "page": "References",
+        "kind": "doc",
+        "version": 1
+      },
+      "deck": {
+        "state": "open",
+        "cut": "open",
+        "page": "deck-open.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    },
+    "zia@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "open",
+        "cut": "open",
+        "page": "Our work",
+        "kind": "doc",
+        "version": 1
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "open",
+        "cut": "open",
+        "page": "References",
+        "kind": "doc",
+        "version": 1
+      },
+      "deck": {
+        "state": "open",
+        "cut": "open",
+        "page": "deck-open.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    }
+  },
+  "apex: the NDA not signed": {
+    "willem@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "locked"
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "locked"
+      },
+      "deck": {
+        "state": "open",
+        "cut": "locked",
+        "page": "deck-locked.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    },
+    "zia@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "locked"
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "locked"
+      },
+      "deck": {
+        "state": "open",
+        "cut": "locked",
+        "page": "deck-locked.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    }
+  },
+  "apex: the step removed": {
+    "willem@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "locked"
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "locked"
+      },
+      "deck": {
+        "state": "open",
+        "cut": "locked",
+        "page": "deck-locked.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    },
+    "zia@apex.test": {
+      "home": {
+        "state": "open",
+        "cut": "open",
+        "page": "Room home",
+        "kind": "artifact",
+        "version": 1
+      },
+      "for-apex": {
+        "state": "open",
+        "cut": "open",
+        "page": "Own the customer, keep the margin",
+        "kind": "doc",
+        "version": 1
+      },
+      "our-work": {
+        "state": "locked"
+      },
+      "working-with-us": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      },
+      "security": {
+        "state": "open",
+        "cut": "open",
+        "page": "Security",
+        "kind": "doc",
+        "version": 1
+      },
+      "references": {
+        "state": "locked"
+      },
+      "deck": {
+        "state": "open",
+        "cut": "locked",
+        "page": "deck-locked.pdf",
+        "kind": "file",
+        "version": 1
+      }
+    }
+  },
+  "demo: nobody accepted": {
+    "willem@apex.test": {
+      "the-proposal": {
+        "state": "open",
+        "cut": "locked",
+        "page": "The proposal, in short",
+        "kind": "doc",
+        "version": 1
+      }
+    },
+    "zia@apex.test": {
+      "the-proposal": {
+        "state": "open",
+        "cut": "locked",
+        "page": "The proposal, in short",
+        "kind": "doc",
+        "version": 1
+      }
+    }
+  },
+  "demo: one accepted": {
+    "willem@apex.test": {
+      "the-proposal": {
+        "state": "open",
+        "cut": "open",
+        "page": "Working with us",
+        "kind": "doc",
+        "version": 1
+      }
+    },
+    "zia@apex.test": {
+      "the-proposal": {
+        "state": "open",
+        "cut": "locked",
+        "page": "The proposal, in short",
+        "kind": "doc",
+        "version": 1
+      }
+    }
+  }
+}

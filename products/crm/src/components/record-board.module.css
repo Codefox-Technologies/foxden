@@ -1,0 +1,11 @@
+/* A list's board (Corwin) takes what the list's table took: the rest of
+   the screen under the tabs (`fit-view`), its columns the board's full height,
+   each scrolling under its own head, as on Opportunities. From the shell's
+   900px; a phone keeps one page scroll. */
+@media (min-width: 900px) {
+  :global(.fit-view) > .host { display: flex; flex: 1 1 0; flex-direction: column; min-height: 12rem; }
+  .host > * { flex-shrink: 0; }
+  .host > :global(.fx-board-frame) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+  .host :global(.fx-board) { flex: 1 1 0; min-height: 0; max-height: none; }
+  .host :global(.fx-board-column) { max-height: none; }
+}

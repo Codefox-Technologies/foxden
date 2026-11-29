@@ -1,0 +1,180 @@
+/* Settings, Notifications and Company's defaults (components/settings/NotificationChoices.tsx,
+   components/watches/WatchingList.tsx). Layout only, in chassis tokens. */
+
+/* The form is a column of sections at the page's width, so a topic's sentence has room beside its two controls. */
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 860px;
+}
+
+/* The topics' section runs the form's width, its heading above the table: a topic's sentence stays on a line or two. */
+.wide.wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fx-space-4);
+}
+
+.wide :global(.fx-form-section-description) {
+  max-width: none;
+}
+
+/* The topics: one card, its two columns headed once, a row per topic. */
+.topics {
+  --topic-columns: minmax(0, 1fr) 4.5rem 13rem;
+}
+
+.topicHead,
+.topic {
+  display: grid;
+  grid-template-columns: var(--topic-columns);
+  align-items: center;
+  gap: var(--fx-space-2) var(--fx-space-5);
+  padding: var(--fx-space-3) var(--fx-space-4);
+}
+
+.topicHead {
+  padding-block: var(--fx-space-2);
+  border-bottom: 1px solid var(--fx-line);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  font-weight: var(--fx-weight-label);
+}
+
+.topicRows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.topic + .topic {
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.topicWhat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topicLabel {
+  font-weight: var(--fx-weight-label);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.choice input {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: var(--fx-accent);
+  margin: 0;
+}
+
+.email {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  min-width: 0;
+}
+
+.email > :global(.fx-label) {
+  flex: none;
+  margin: 0;
+}
+
+.email > :not(:global(.fx-label)) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The column heads say Inbox and Email on a desk; on a phone each control says its own. */
+.phoneOnly {
+  display: none;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--fx-space-4);
+  align-items: start;
+}
+
+.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+  margin: 0;
+}
+
+.watching {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.watched {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-2) var(--fx-space-4);
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.watched:first-child {
+  border-top: 0;
+}
+
+/* A watched page's name reads as a row's title everywhere else does: ink, underlined only under the pointer. */
+.watchedWhat a {
+  color: var(--fx-ink);
+  font-weight: var(--fx-weight-label);
+  text-decoration: none;
+}
+
+.watchedWhat a:hover {
+  text-decoration: underline;
+}
+
+.watchedWhat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .topicHead {
+    display: none;
+  }
+
+  .topic {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .topicWhat {
+    grid-column: 1 / -1;
+  }
+
+  .phoneOnly {
+    display: inline;
+  }
+
+  .email {
+    justify-content: flex-end;
+  }
+
+  /* A page's name is a thumb's target here. */
+  .watchedWhat a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

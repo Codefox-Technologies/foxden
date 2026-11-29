@@ -1,0 +1,13 @@
+/* Stage 5d review I5 on call detail: a recording held for review, its reason in words, and an admin's release — in the
+   danger role only on its mark and the line that says why (never colour alone). Chassis roles only. Review 7c M-9: the
+   recording deck's own bottom margin (the page's --gap) under it too, so it never sits flush against the next section. */
+.panel { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 0 0 var(--gap, 24px); padding: 12px 16px;
+  border-radius: var(--fx-radius-lg); border: 1px solid color-mix(in srgb, var(--fx-danger) 35%, var(--fx-line)); background: var(--fx-danger-soft); min-width: 0; }
+.why { display: flex; align-items: flex-start; gap: 8px; margin: 0; flex: 1 1 320px; min-width: 0; font-size: 14px; color: var(--fx-ink); line-height: var(--fx-leading-body); }
+.why svg { flex: none; margin-top: 2px; color: var(--fx-danger); }
+.form { display: grid; gap: 8px; flex: 1 1 100%; min-width: 0; }
+.field { display: grid; gap: 4px; font-size: 13.5px; font-weight: 600; }
+.field textarea, .field input { font-weight: 400; }
+.small { margin: 0; font-size: 12.5px; color: var(--fx-muted); }
+.problem { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--fx-danger); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }

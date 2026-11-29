@@ -1,0 +1,45 @@
+{
+  "families": {
+    "machine": {
+      "ink": "#050505", "tile": "#0A0908", "accent": "#E9843A", "accentInk": "#A85410",
+      "line": "#27272A", "printTeal": "#0F4761", "foreground": "#FAFAFA"
+    },
+    "den": {
+      "groundLight": "#FAF8F5", "groundDark": "#15130E",
+      "surfaceLight": "#FFFFFF", "surfaceDark": "#1E1B14",
+      "inkLight": "#221F1A", "inkDark": "#F3EEE2",
+      "borderLight": "#E6E1D8", "borderDark": "#2C2721"
+    }
+  },
+  "semantic": { "success": "#2F7B68", "danger": "#C0362C", "warning": "#766200" },
+  "type": {
+    "display": "Sora", "body": "Source Sans 3", "mono": "Fragment Mono"
+  },
+  "v9": {
+    "paper": "#ffffff", "onFill": "#ffffff",
+    "success": { "ink": "#307c40", "soft": "#eaf9ec", "solid": "#348144" },
+    "warning": { "ink": "#885d21", "soft": "#f9f0de", "solid": "#aa792c" },
+    "danger": { "ink": "#b53a43", "soft": "#fbedef", "solid": "#bd4148" },
+    "info": { "ink": "#267492", "soft": "#eaf6fd", "solid": "#2b7f9f" },
+    "urgent": { "cardEdge": "#ce6a6b", "rowWash": "#fdf7f8" },
+    "attention": { "edge": "#af8839", "wash": "#fcf6e7" },
+    "gaugeLine": "#888390",
+    "person": {
+      "azure": { "ink": "#25658b", "mark": "#2b7097", "soft": "#e5f1f8" },
+      "jade": { "ink": "#247263", "mark": "#297c6c", "soft": "#e6f8f3" },
+      "rose": { "ink": "#9b3b63", "mark": "#a5456d", "soft": "#f9eaf0" },
+      "bronze": { "ink": "#865727", "mark": "#93632f", "soft": "#f9eee5" },
+      "green": { "ink": "#2f734b", "mark": "#367d53", "soft": "#e7f3eb" }
+    },
+    "tag": {
+      "blue": { "soft": "#e9eff9", "ink": "#3860a3", "mark": "#4067aa" },
+      "teal": { "soft": "#e4f2f1", "ink": "#29726e", "mark": "#2d7874" },
+      "purple": { "soft": "#f1edf8", "ink": "#6d539e", "mark": "#745aa6" },
+      "orange": { "soft": "#faeee5", "ink": "#9b542c", "mark": "#a55f34" },
+      "pink": { "soft": "#f9ebf1", "ink": "#9b466d", "mark": "#a44e76" },
+      "green": { "soft": "#e7f3eb", "ink": "#2f734b", "mark": "#367d53" },
+      "yellow": { "soft": "#f6f0df", "ink": "#7b6421", "mark": "#886e25" },
+      "red": { "soft": "#fbedec", "ink": "#a94442", "mark": "#b24c4b" }
+    }
+  }
+}

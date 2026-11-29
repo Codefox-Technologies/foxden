@@ -1,0 +1,31 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+
+.env
+.env.local
+.env*.local
+
+*.tsbuildinfo
+next-env.d.ts
+
+.DS_Store
+*.pem
+__pycache__/
+*.pyc
+
+/data/
+/uploads/
+.claude/
+
+# Local, untracked daily work-log (built via /snapdoc, sent out-of-band — never committed)
+docs/*-crm-work-log.md
+docs/*-crm-work-log.pdf
+docs/screenshots/*-crm-work-log-*.png
+
+# Browser checks (scripts/e2e.sh): Playwright output and the saved sign-in
+/test-results/
+/playwright-report/
+/e2e/.auth/

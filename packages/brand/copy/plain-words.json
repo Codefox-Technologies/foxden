@@ -1,0 +1,98 @@
+{
+  "about": "G4, plain words: what never reaches a member-facing screen, which is anything a member without an admin role, or a visitor, can open. Each entry is matched case-insensitively against the screen's text. A name the organisation configured (a deal stage it calls Proposal) is its own word and never on this list. A screen for whoever runs the instance (instance settings, foxden doctor, the boot log) may name a variable beside the plain line.",
+  "howToAdd": "A word the suite should never show goes in suite. A word only one product misuses goes in products.<token id> (tokens/products.json: library, fennec, corsac...). A product with words of its own it does not want here passes them as extra to the kit's plainWords and to grepPlainWords. Each entry names the word as a member would see it (term), the pattern that finds it (match, a regular expression), why it is wrong (why), what to say instead (instead, null where there is no one word), where a review saw it (seen), and exact: true where the match is case-sensitive (an identifier).",
+  "suite": [
+    {
+      "term": "MCP",
+      "match": "\\bMCP\\b",
+      "why": "A protocol, not an author.",
+      "instead": "Who wrote it, for whom: \"Written by Claude for Bea\"",
+      "seen": "Vulpes history, \"AI (MCP)\" (clarity audit V13)"
+    },
+    {
+      "term": "AI write",
+      "match": "\\bAI writes?\\b(?! directly)",
+      "why": "Names the channel, not what happened.",
+      "instead": "Who wrote it, for whom: \"Written by Claude for Bea\"",
+      "seen": "Vulpes history chip (clarity audit V13)"
+    },
+    {
+      "term": "Session key_...",
+      "match": "\\bsession key_",
+      "why": "An internal id.",
+      "instead": "The key's own label (\"Claude Code (audit)\"), or nothing",
+      "seen": "Vulpes history (clarity audit V13)"
+    }
+  ],
+  "identifiers": [
+    {
+      "term": "a variable name",
+      "match": "\\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+(?![a-z0-9])",
+      "why": "Configuration a member cannot change.",
+      "instead": "What is off and who can change it: \"AI is off on this instance. Whoever runs it can turn it on.\"",
+      "seen": "Vulpes Ask setting, ANTHROPIC_API_KEY (UX, round 2)",
+      "exact": true
+    },
+    {
+      "term": "a key or record id",
+      "match": "\\b(?:key|usr|idn|spt|pge|rom|wbh|org)_[A-Za-z0-9]{8,}\\b",
+      "why": "An internal id.",
+      "instead": "The thing's own name or label, or nothing",
+      "seen": "Vulpes history (clarity audit V13)",
+      "exact": true
+    },
+    {
+      "term": "an address in a git author",
+      "match": "<[^<>\\s@]+@[^<>\\s@]+>",
+      "why": "Raw data, and an address on screen.",
+      "instead": "The person's name",
+      "seen": "Vulpes history, \"quietfox42 <hugo@codefox.ai>\" (director, round 1)"
+    }
+  ],
+  "products": {
+    "library": [
+      {
+        "term": "Import (for a version from git)",
+        "match": "\\bImport\\b(?= ·| by )",
+        "why": "Says how, not where from.",
+        "instead": "From git",
+        "seen": "Vulpes history (clarity audit V4)"
+      },
+      {
+        "term": "mirrored",
+        "match": "\\bmirror(?:ed|s|ing)?\\b",
+        "why": "Engineering's word for a copy kept in step.",
+        "instead": "\"From git\"; for its readers, \"Let them read it here\"",
+        "seen": "Vulpes New space and a mirror's readers"
+      },
+      {
+        "term": "artifact",
+        "match": "\\bartifacts?\\b",
+        "why": "An AI term.",
+        "instead": "What it is: \"interactive page\", or its own name (a calculator, a deck)",
+        "seen": "Vulpes space head, \"New artifact\" (director, round 1)"
+      },
+      {
+        "term": "propose, proposal",
+        "match": "\\bpropos(?:e|ed|es|al|als)\\b",
+        "why": "A second word for what the editor calls Suggest.",
+        "instead": "suggest, suggestion",
+        "seen": "Vulpes space settings (clarity audit V14) and a file's history"
+      },
+      {
+        "term": "locked cut",
+        "match": "\\blocked cuts?\\b",
+        "why": "How a room works, not what its visitor sees.",
+        "instead": "Shown while locked",
+        "seen": "Vulpes room items, and the data room's import report (quality bar run, 3 Nov 2026)"
+      },
+      {
+        "term": "AI writes directly",
+        "match": "\\bAI writes directly\\b",
+        "why": "Names the mechanism.",
+        "instead": "What happens: \"AI edits save at once\" (off: \"AI edits wait as suggestions\")",
+        "seen": "Vulpes space settings"
+      }
+    ]
+  }
+}

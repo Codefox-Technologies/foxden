@@ -1,0 +1,184 @@
+{
+  "about": "Made by running the old data room (sales/data-room, tools/data-room/lib/app.mjs) over one visit: each event is what Library sends for it, made from the old room's own rows; each note and task is the old room's noteBody and question task for it. Never edit by hand.",
+  "zone": "Africa/Johannesburg",
+  "reading": {
+    "event": {
+      "v": 1,
+      "source": "library",
+      "orgId": "org_codefox_test",
+      "id": "evt_visit_reading",
+      "emittedAt": "2026-10-05T12:02:40.000Z",
+      "type": "library.room.visit",
+      "room": {
+        "id": "rom_apex",
+        "name": "Apex data room",
+        "preparedFor": "Apex Rigging Technologies",
+        "dealId": "dl_apex"
+      },
+      "invitee": {
+        "id": "inv_willem",
+        "name": "Willem Steyn",
+        "email": "willem@apex.example",
+        "fennecContactId": "cnt_willem"
+      },
+      "visit": {
+        "id": "vis_ay6FCMTkHK6ofIhRWRZVRw",
+        "ref": "dr-ay6FCMTkHK",
+        "startedAt": "2026-10-05T12:00:00.000Z",
+        "lastBeatAt": "2026-10-05T12:02:40.000Z",
+        "endedAt": null,
+        "browser": "Safari on macOS",
+        "firstItem": "Who we are",
+        "items": [
+          {
+            "title": "Who we are",
+            "seconds": 110,
+            "depth": 0.8,
+            "parts": {
+              "reached": 2,
+              "of": 3,
+              "unit": "section"
+            },
+            "most": [
+              "What we do",
+              "Introduction"
+            ]
+          },
+          {
+            "title": "Security and data",
+            "seconds": 45,
+            "depth": 1,
+            "parts": {
+              "reached": 1,
+              "of": 1,
+              "unit": "section"
+            },
+            "most": [
+              "Access"
+            ]
+          }
+        ],
+        "downloads": [
+          {
+            "title": "The deck",
+            "pdf": true
+          }
+        ],
+        "questions": [
+          {
+            "body": "Do you work with firms our size?",
+            "on": "Who we are › The company"
+          }
+        ]
+      }
+    },
+    "note": "Data room · Willem Steyn · reading now\n\nOpened the Apex Rigging Technologies data room at 14:00 SAST on Mon, 5 Oct 2026 (Safari on macOS), starting on Who we are. Ref dr-ay6FCMTkHK.\nSo far, as of 14:02: 3 min across 2 pages:\n- Who we are: 2 min, 2 of 3 sections, 80% down the page (most on: What we do; Introduction)\n- Security and data: 45 s, 1 of 1 sections, 100% down the page (most on: Access)\nDownloaded: The deck (PDF)\n\nQuestions asked:\n- \"Do you work with firms our size?\" (on Who we are › The company)\n\nFull activity: the data room dashboard."
+  },
+  "ended": {
+    "event": {
+      "v": 1,
+      "source": "library",
+      "orgId": "org_codefox_test",
+      "id": "evt_visit_ended",
+      "emittedAt": "2026-10-05T12:13:40.000Z",
+      "type": "library.room.visit",
+      "room": {
+        "id": "rom_apex",
+        "name": "Apex data room",
+        "preparedFor": "Apex Rigging Technologies",
+        "dealId": "dl_apex"
+      },
+      "invitee": {
+        "id": "inv_willem",
+        "name": "Willem Steyn",
+        "email": "willem@apex.example",
+        "fennecContactId": "cnt_willem"
+      },
+      "visit": {
+        "id": "vis_ay6FCMTkHK6ofIhRWRZVRw",
+        "ref": "dr-ay6FCMTkHK",
+        "startedAt": "2026-10-05T12:00:00.000Z",
+        "lastBeatAt": "2026-10-05T12:02:40.000Z",
+        "endedAt": "2026-10-05T12:13:40.000Z",
+        "browser": "Safari on macOS",
+        "firstItem": "Who we are",
+        "items": [
+          {
+            "title": "Who we are",
+            "seconds": 110,
+            "depth": 0.8,
+            "parts": {
+              "reached": 2,
+              "of": 3,
+              "unit": "section"
+            },
+            "most": [
+              "What we do",
+              "Introduction"
+            ]
+          },
+          {
+            "title": "Security and data",
+            "seconds": 45,
+            "depth": 1,
+            "parts": {
+              "reached": 1,
+              "of": 1,
+              "unit": "section"
+            },
+            "most": [
+              "Access"
+            ]
+          }
+        ],
+        "downloads": [
+          {
+            "title": "The deck",
+            "pdf": true
+          }
+        ],
+        "questions": [
+          {
+            "body": "Do you work with firms our size?",
+            "on": "Who we are › The company"
+          }
+        ]
+      }
+    },
+    "note": "Data room · Willem Steyn · 3 min read\n\nMon, 5 Oct 2026, 14:00 to 14:02 SAST (Safari on macOS). Ref dr-ay6FCMTkHK.\nRead for 3 min across 2 pages:\n- Who we are: 2 min, 2 of 3 sections, 80% down the page (most on: What we do; Introduction)\n- Security and data: 45 s, 1 of 1 sections, 100% down the page (most on: Access)\nDownloaded: The deck (PDF)\n\nQuestions asked:\n- \"Do you work with firms our size?\" (on Who we are › The company)\n\nFull activity: the data room dashboard."
+  },
+  "question": {
+    "event": {
+      "v": 1,
+      "source": "library",
+      "orgId": "org_codefox_test",
+      "id": "evt_question",
+      "emittedAt": "2026-10-05T12:02:40.000Z",
+      "type": "library.room.question",
+      "room": {
+        "id": "rom_apex",
+        "name": "Apex data room",
+        "preparedFor": "Apex Rigging Technologies",
+        "dealId": "dl_apex"
+      },
+      "invitee": {
+        "id": "inv_willem",
+        "name": "Willem Steyn",
+        "email": "willem@apex.example",
+        "fennecContactId": "cnt_willem"
+      },
+      "question": {
+        "id": "rq_1",
+        "ref": "dr-ay6FCMTkHK-q1",
+        "body": "Do you work with firms our size?",
+        "on": "Who we are › The company",
+        "askedAt": "2026-10-05T12:02:40.000Z"
+      }
+    },
+    "task": {
+      "title": "Data room question from Willem Steyn",
+      "body": "\"Do you work with firms our size?\"\n\nAsked on Who we are › The company at 14:02 SAST, Mon, 5 Oct 2026. Reply to willem@apex.example.\nRef dr-ay6FCMTkHK-q1.",
+      "dueOn": "2026-10-05"
+    }
+  }
+}

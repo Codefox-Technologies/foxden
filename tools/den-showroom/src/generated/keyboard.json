@@ -1,0 +1,2147 @@
+{
+  "Combobox/Combobox": {
+    "source": [
+      {
+        "fn": "comboboxKey",
+        "module": "react/combobox-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Combobox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next enabled option, wrapping from the last to the first; opens the list when it is closed"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous enabled option, wrapping from the first to the last; opens the list when it is closed"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first option in the open list"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last option in the open list"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ]
+        ],
+        "does": "Chooses the active option and closes the list"
+      },
+      {
+        "keys": [
+          [
+            "Escape"
+          ]
+        ],
+        "does": "Closes the list; with the list already closed, clears the value"
+      }
+    ]
+  },
+  "TagInput/TagInput": {
+    "source": [
+      {
+        "fn": "comboboxKey",
+        "module": "react/combobox-state.ts"
+      },
+      {
+        "fn": "tagKey",
+        "module": "react/combobox-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Combobox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next enabled option, wrapping from the last to the first; opens the list when it is closed"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous enabled option, wrapping from the first to the last; opens the list when it is closed"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first option in the open list"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last option in the open list"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ]
+        ],
+        "does": "Adds the active option as a token; the list stays open for the next. With custom values allowed, adds the typed text as a token when no option is active"
+      },
+      {
+        "keys": [
+          [
+            "Escape"
+          ]
+        ],
+        "does": "Closes the list; with the list already closed, clears the typed text"
+      },
+      {
+        "keys": [
+          [
+            "Backspace"
+          ]
+        ],
+        "does": "Removes the last token when the text is empty"
+      },
+      {
+        "keys": [
+          [
+            ","
+          ]
+        ],
+        "does": "With custom values allowed, adds the typed text as a token"
+      }
+    ]
+  },
+  "TagInput/MultiSelect": {
+    "source": [
+      {
+        "fn": "comboboxKey",
+        "module": "react/combobox-state.ts"
+      },
+      {
+        "fn": "tagKey",
+        "module": "react/combobox-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Combobox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next enabled option, wrapping from the last to the first; opens the list when it is closed"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous enabled option, wrapping from the first to the last; opens the list when it is closed"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first option in the open list"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last option in the open list"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ]
+        ],
+        "does": "Adds the active option as a token; the list stays open for the next. With custom values allowed, adds the typed text as a token when no option is active"
+      },
+      {
+        "keys": [
+          [
+            "Escape"
+          ]
+        ],
+        "does": "Closes the list; with the list already closed, clears the typed text"
+      },
+      {
+        "keys": [
+          [
+            "Backspace"
+          ]
+        ],
+        "does": "Removes the last token when the text is empty"
+      },
+      {
+        "keys": [
+          [
+            ","
+          ]
+        ],
+        "does": "With custom values allowed, adds the typed text as a token"
+      }
+    ]
+  },
+  "Mentions/MentionsTextarea": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Combobox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next person, wrapping from the last to the first, while the list is open"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous person, wrapping from the first to the last, while the list is open"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first person, while the list is open"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last person, while the list is open"
+      }
+    ]
+  },
+  "CommandPalette/CommandPalette": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Combobox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next result, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous result, wrapping from the first to the last"
+      }
+    ]
+  },
+  "CommandPalette/SuiteKeys": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      },
+      {
+        "fn": "goStep",
+        "module": "react/keys.ts"
+      }
+    ],
+    "apg": {
+      "name": "Combobox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    },
+    "notes": [
+      "G arms go to: under v9 the rail lights its letters and \"Go to…\" appears. A page's letter within 2 seconds goes there; Escape, any other key or the pause leaves it, and Escape still closes what it closes. G never arms while typing, in a menu or under a modal."
+    ],
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next result, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous result, wrapping from the first to the last"
+      }
+    ]
+  },
+  "Tree/Tree": {
+    "source": [
+      {
+        "fn": "treeKey",
+        "module": "react/tree-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Tree view",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/treeview/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next visible item, stopping at the last"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous visible item, stopping at the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Opens a closed item; on an open item, moves to its first child"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Closes an open item; otherwise moves to its parent"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first item"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last visible item"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ],
+          [
+            "Space"
+          ]
+        ],
+        "does": "Activates the item: follows its link, or selects it"
+      },
+      {
+        "keys": [
+          [
+            "*"
+          ]
+        ],
+        "does": "Opens every closed item at the same level"
+      },
+      {
+        "keys": [
+          [
+            "Letter"
+          ]
+        ],
+        "does": "Moves to the next item whose name starts with the letter; typing quickly matches more of the name; repeating a letter cycles through the matches"
+      }
+    ]
+  },
+  "Tabs/Tabs": {
+    "source": [
+      {
+        "fn": "tabKey",
+        "module": "react/tabs-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Tabs",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/tabs/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next tab, wrapping from the last to the first, and selects it; right-to-left text reverses the arrows"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous tab, skipping disabled tabs, wrapping from the first to the last, and selects it; right-to-left text reverses the arrows"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first tab, and selects it"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last tab, and selects it"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ],
+          [
+            "Space"
+          ]
+        ],
+        "does": "Selects the focused tab (with `activation=\"manual\"`, the arrows only move focus and this selects)"
+      }
+    ]
+  },
+  "Notifications/NotificationPanel": {
+    "source": [
+      {
+        "fn": "tabKey",
+        "module": "react/tabs-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Tabs",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/tabs/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next tab, wrapping from the last to the first, and selects it; right-to-left text reverses the arrows"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous tab, skipping disabled tabs, wrapping from the first to the last, and selects it; right-to-left text reverses the arrows"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first tab, and selects it"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last tab, and selects it"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ],
+          [
+            "Space"
+          ]
+        ],
+        "does": "Selects the focused tab (with `activation=\"manual\"`, the arrows only move focus and this selects)"
+      }
+    ]
+  },
+  "Popover/Menu": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      },
+      {
+        "fn": "menuTypeahead",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Menu button",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next item, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous item, wrapping from the first to the last"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first item"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last item"
+      },
+      {
+        "keys": [
+          [
+            "Letter"
+          ]
+        ],
+        "does": "Moves to the next item whose name starts with the letter; typing quickly matches more of the name; repeating a letter cycles through the matches"
+      }
+    ]
+  },
+  "Popover/MenuButton": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      },
+      {
+        "fn": "menuTypeahead",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Menu button",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next item, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous item, wrapping from the first to the last"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first item"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last item"
+      },
+      {
+        "keys": [
+          [
+            "Letter"
+          ]
+        ],
+        "does": "Moves to the next item whose name starts with the letter; typing quickly matches more of the name; repeating a letter cycles through the matches"
+      }
+    ]
+  },
+  "Popover/MenuContent": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      },
+      {
+        "fn": "menuTypeahead",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Menu button",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next item, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous item, wrapping from the first to the last"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first item"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last item"
+      },
+      {
+        "keys": [
+          [
+            "Letter"
+          ]
+        ],
+        "does": "Moves to the next item whose name starts with the letter; typing quickly matches more of the name; repeating a letter cycles through the matches"
+      }
+    ]
+  },
+  "ContextMenu/ContextMenu": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      },
+      {
+        "fn": "menuTypeahead",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Menu button",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next item, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous item, wrapping from the first to the last"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first item"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last item"
+      },
+      {
+        "keys": [
+          [
+            "Letter"
+          ]
+        ],
+        "does": "Moves to the next item whose name starts with the letter; typing quickly matches more of the name; repeating a letter cycles through the matches"
+      }
+    ]
+  },
+  "List/List": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      },
+      {
+        "fn": "menuTypeahead",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": null,
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next row, stopping at the last"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous row, stopping at the first"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first row"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last row"
+      },
+      {
+        "keys": [
+          [
+            "Letter"
+          ]
+        ],
+        "does": "Moves to the next row whose name starts with the letter; typing quickly matches more of the name; repeating a letter cycles through the matches"
+      }
+    ]
+  },
+  "Filter/FilterPicker": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      },
+      {
+        "fn": "menuSeek",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Listbox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/listbox/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next option, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous option, wrapping from the first to the last"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first option"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last option"
+      },
+      {
+        "keys": [
+          [
+            "Letter"
+          ]
+        ],
+        "does": "Moves to the next option whose name starts with the letter"
+      }
+    ]
+  },
+  "Filter/Segmented": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Radio group",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/radio/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ],
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next segment, wrapping from the last to the first, and chooses it"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ],
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous segment, wrapping from the first to the last, and chooses it"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first segment, and chooses it"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last segment, and chooses it"
+      }
+    ]
+  },
+  "Toggle/ToggleGroup": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": {
+      "name": "Toolbar",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/toolbar/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ],
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next button, wrapping from the last to the first"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ],
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous button, wrapping from the first to the last"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first button"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last button"
+      }
+    ]
+  },
+  "ChartTip/ChartTip": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": null,
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ],
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next reading, stopping at the last"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ],
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous reading, stopping at the first"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first reading"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last reading"
+      }
+    ]
+  },
+  "Rail/Rail": {
+    "source": [
+      {
+        "fn": "rove",
+        "module": "react/overlay.ts"
+      }
+    ],
+    "apg": null,
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the next row, stopping at the last"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the previous row, stopping at the first"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the first row"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the last row"
+      }
+    ]
+  },
+  "Calendar/Calendar": {
+    "source": [
+      {
+        "fn": "moveDate",
+        "module": "react/calendar-grid.ts"
+      }
+    ],
+    "apg": {
+      "name": "Date picker dialog",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/"
+    },
+    "notes": [
+      "Movement stops at the earliest and latest allowed dates."
+    ],
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the same day next week"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the same day last week"
+      },
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next day"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous day"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first day of the week"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last day of the week"
+      },
+      {
+        "keys": [
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the same day last month"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the same day last year"
+      },
+      {
+        "keys": [
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the same day next month"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the same day next year"
+      }
+    ]
+  },
+  "DateField/DatePicker": {
+    "source": [
+      {
+        "fn": "moveDate",
+        "module": "react/calendar-grid.ts"
+      }
+    ],
+    "apg": {
+      "name": "Date picker dialog",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/"
+    },
+    "notes": [
+      "Movement stops at the earliest and latest allowed dates."
+    ],
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the same day next week"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the same day last week"
+      },
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next day"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous day"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first day of the week"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last day of the week"
+      },
+      {
+        "keys": [
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the same day last month"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the same day last year"
+      },
+      {
+        "keys": [
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the same day next month"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the same day next year"
+      }
+    ]
+  },
+  "DateField/DateRangePicker": {
+    "source": [
+      {
+        "fn": "moveDate",
+        "module": "react/calendar-grid.ts"
+      }
+    ],
+    "apg": {
+      "name": "Date picker dialog",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/"
+    },
+    "notes": [
+      "Movement stops at the earliest and latest allowed dates."
+    ],
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves to the same day next week"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves to the same day last week"
+      },
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next day"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous day"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first day of the week"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last day of the week"
+      },
+      {
+        "keys": [
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the same day last month"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "PageUp"
+          ]
+        ],
+        "does": "Moves to the same day last year"
+      },
+      {
+        "keys": [
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the same day next month"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "PageDown"
+          ]
+        ],
+        "does": "Moves to the same day next year"
+      }
+    ]
+  },
+  "Board/Board": {
+    "source": [
+      {
+        "fn": "boardKeyMove",
+        "module": "react/board-state.ts"
+      }
+    ],
+    "apg": null,
+    "keys": [
+      {
+        "keys": [
+          [
+            "Alt",
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves the card down one place in its column"
+      },
+      {
+        "keys": [
+          [
+            "Alt",
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves the card up one place in its column"
+      },
+      {
+        "keys": [
+          [
+            "Alt",
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves the card to the end of the next column"
+      },
+      {
+        "keys": [
+          [
+            "Alt",
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves the card to the end of the previous column"
+      }
+    ]
+  },
+  "SortableList/SortableList": {
+    "source": [
+      {
+        "fn": "reorderKey",
+        "module": "react/sortable-state.ts"
+      }
+    ],
+    "apg": null,
+    "keys": [
+      {
+        "keys": [
+          [
+            "Alt",
+            "ArrowDown"
+          ]
+        ],
+        "does": "Moves the item down one place, and announces its new position"
+      },
+      {
+        "keys": [
+          [
+            "Alt",
+            "ArrowUp"
+          ]
+        ],
+        "does": "Moves the item up one place, and announces its new position"
+      }
+    ]
+  },
+  "PinInput/PinInput": {
+    "source": [
+      {
+        "fn": "pinKey",
+        "module": "react/pin-state.ts"
+      }
+    ],
+    "apg": null,
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Moves to the next box"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Moves to the previous box"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Moves to the first box"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Moves to the last box"
+      },
+      {
+        "keys": [
+          [
+            "Backspace"
+          ]
+        ],
+        "does": "Clears the digit; in an empty box, moves back and clears the one before"
+      },
+      {
+        "keys": [
+          [
+            "Delete"
+          ]
+        ],
+        "does": "Clears the digit and stays in the box"
+      }
+    ]
+  },
+  "inputs/NumberInput": {
+    "source": [
+      {
+        "fn": "numberKey",
+        "module": "react/number-input.ts"
+      }
+    ],
+    "apg": {
+      "name": "Spinbutton",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ]
+        ],
+        "does": "Decreases the value by one step, within the minimum and maximum"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowDown"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Decreases the value by 10 steps, within the minimum and maximum"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ]
+        ],
+        "does": "Increases the value by one step, within the minimum and maximum"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowUp"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Increases the value by 10 steps, within the minimum and maximum"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Sets the minimum, when there is one"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Sets the maximum, when there is one"
+      }
+    ]
+  },
+  "AudioPlayer/AudioPlayer": {
+    "source": [
+      {
+        "fn": "seekKey",
+        "module": "react/media-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Slider",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ],
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Seeks back 5 seconds"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowDown"
+          ]
+        ],
+        "does": "Seeks back 30 seconds"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ],
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Seeks forward 5 seconds"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowUp"
+          ]
+        ],
+        "does": "Seeks forward 30 seconds"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Seeks to the start"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Seeks to the end"
+      }
+    ]
+  },
+  "AudioPlayer/Waveform": {
+    "source": [
+      {
+        "fn": "seekKey",
+        "module": "react/media-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Slider",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/"
+    },
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowDown"
+          ],
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Seeks back 5 seconds"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowDown"
+          ]
+        ],
+        "does": "Seeks back 30 seconds"
+      },
+      {
+        "keys": [
+          [
+            "ArrowUp"
+          ],
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Seeks forward 5 seconds"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowUp"
+          ]
+        ],
+        "does": "Seeks forward 30 seconds"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Seeks to the start"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Seeks to the end"
+      }
+    ]
+  },
+  "PdfPages/PdfPages": {
+    "source": [
+      {
+        "fn": "pageFromKey",
+        "module": "react/pdf-layout.ts"
+      }
+    ],
+    "apg": null,
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ],
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Goes to the next page"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ],
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Goes to the previous page"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Goes to the first page"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Goes to the last page"
+      }
+    ]
+  },
+  "PaneHandle/PaneHandle": {
+    "source": [
+      {
+        "fn": "paneKeyStep",
+        "module": "react/rail-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Window splitter",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/"
+    },
+    "notes": [
+      "A handle on a pane that opens to the left swaps the arrows, so each arrow moves the edge the way it points."
+    ],
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Widens the pane by 16px; reopens it when collapsed"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowRight"
+          ]
+        ],
+        "does": "Widens the pane by 48px; reopens it when collapsed"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Narrows the pane by 16px; past its minimum, collapses it when it can collapse"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Narrows the pane by 48px; past its minimum, collapses it when it can collapse"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Narrows the pane to its minimum"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Widens the pane to its maximum"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ],
+          [
+            "Space"
+          ]
+        ],
+        "does": "Collapses or reopens the pane, when it can collapse"
+      }
+    ]
+  },
+  "SplitPane/SplitPane": {
+    "source": [
+      {
+        "fn": "paneKeyStep",
+        "module": "react/rail-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Window splitter",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/"
+    },
+    "notes": [
+      "A handle on a pane that opens to the left swaps the arrows, so each arrow moves the edge the way it points."
+    ],
+    "keys": [
+      {
+        "keys": [
+          [
+            "ArrowRight"
+          ]
+        ],
+        "does": "Widens the pane by 16px; reopens it when collapsed"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowRight"
+          ]
+        ],
+        "does": "Widens the pane by 48px; reopens it when collapsed"
+      },
+      {
+        "keys": [
+          [
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Narrows the pane by 16px; past its minimum, collapses it when it can collapse"
+      },
+      {
+        "keys": [
+          [
+            "Shift",
+            "ArrowLeft"
+          ]
+        ],
+        "does": "Narrows the pane by 48px; past its minimum, collapses it when it can collapse"
+      },
+      {
+        "keys": [
+          [
+            "Home"
+          ]
+        ],
+        "does": "Narrows the pane to its minimum"
+      },
+      {
+        "keys": [
+          [
+            "End"
+          ]
+        ],
+        "does": "Widens the pane to its maximum"
+      },
+      {
+        "keys": [
+          [
+            "Enter"
+          ],
+          [
+            "Space"
+          ]
+        ],
+        "does": "Collapses or reopens the pane, when it can collapse"
+      }
+    ]
+  },
+  "Slider/Slider": {
+    "source": [
+      {
+        "fn": "sliderKey",
+        "module": "react/slider-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Slider",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/slider/"
+    },
+    "native": "A native range input: the arrow keys move one step, and Home and End go to the ends.",
+    "keys": [
+      {
+        "keys": [
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Increases the value by 10 steps"
+      },
+      {
+        "keys": [
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Decreases the value by 10 steps"
+      }
+    ]
+  },
+  "Slider/RangeSlider": {
+    "source": [
+      {
+        "fn": "sliderKey",
+        "module": "react/slider-state.ts"
+      }
+    ],
+    "apg": {
+      "name": "Multi-thumb slider",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/slider-multithumb/"
+    },
+    "native": "A native range input: the arrow keys move one step, and Home and End go to the ends.",
+    "keys": [
+      {
+        "keys": [
+          [
+            "PageUp"
+          ]
+        ],
+        "does": "Increases the value by 10 steps"
+      },
+      {
+        "keys": [
+          [
+            "PageDown"
+          ]
+        ],
+        "does": "Decreases the value by 10 steps"
+      }
+    ]
+  },
+  "Dialog/Dialog": {
+    "source": [],
+    "apg": {
+      "name": "Dialog (modal)",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/"
+    },
+    "native": "A native `<dialog>` opened with `showModal()`: the browser closes it on Escape and keeps focus inside while it is open.",
+    "keys": []
+  },
+  "Dialog/Drawer": {
+    "source": [],
+    "apg": {
+      "name": "Dialog (modal)",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/"
+    },
+    "native": "A native `<dialog>` opened with `showModal()`: the browser closes it on Escape and keeps focus inside while it is open.",
+    "keys": []
+  },
+  "Dialog/ConfirmDialog": {
+    "source": [],
+    "apg": {
+      "name": "Dialog (modal)",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/"
+    },
+    "native": "A native `<dialog>` opened with `showModal()`: the browser closes it on Escape and keeps focus inside while it is open.",
+    "keys": []
+  },
+  "Navigation/Accordion": {
+    "source": [],
+    "apg": {
+      "name": "Accordion",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/accordion/"
+    },
+    "native": "Native `<details>`: Enter or Space on a heading opens or closes its panel.",
+    "keys": []
+  },
+  "Choice/Checkbox": {
+    "source": [],
+    "apg": {
+      "name": "Checkbox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/"
+    },
+    "native": "A native checkbox: Space checks or unchecks it.",
+    "keys": []
+  },
+  "Choice/CheckboxGroup": {
+    "source": [],
+    "apg": {
+      "name": "Checkbox",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/checkbox/"
+    },
+    "native": "A native checkbox: Space checks or unchecks it.",
+    "keys": []
+  },
+  "Choice/RadioGroup": {
+    "source": [],
+    "apg": {
+      "name": "Radio group",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/radio/"
+    },
+    "native": "Native radio buttons: the arrow keys move to and choose the next or previous option, and Tab leaves the group.",
+    "keys": []
+  },
+  "Choice/RadioCards": {
+    "source": [],
+    "apg": {
+      "name": "Radio group",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/radio/"
+    },
+    "native": "Native radio buttons: the arrow keys move to and choose the next or previous option, and Tab leaves the group.",
+    "keys": []
+  },
+  "Choice/Switch": {
+    "source": [],
+    "apg": {
+      "name": "Switch",
+      "href": "https://www.w3.org/WAI/ARIA/apg/patterns/switch/"
+    },
+    "native": "A native checkbox with the switch role: Space turns it on or off.",
+    "keys": []
+  }
+}

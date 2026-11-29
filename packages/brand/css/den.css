@@ -1,0 +1,317 @@
+/* The den chassis — one semantic layer for every den-family product.
+ *
+ * Fennec, Arctic, Corsac and Pampas are one suite wearing four species
+ * accents, and until this file each of them re-derived the same paper
+ * ground, the same ink, the same border and the same focus recipe by hand.
+ * They drifted: Pampas' ground was #faf7f0 against the brand's #FAF8F5, its
+ * accent #a06a49 against the ruled #A4604E, and its controls rounded to 6px
+ * where Corsac's rounded to 8. None of that difference meant anything.
+ *
+ * What a product still chooses for itself is its accent — that is the whole
+ * point of the species system. Everything else below is the suite.
+ *
+ * Import order matters: core.css (families) and product-<id>.css (accent)
+ * first, then this file, which reads --brand-* and names the roles.
+ *
+ * Literal hex appears here only where a value is a DOCUMENTED COPY of a
+ * brand token or a measured derivation between two of them; tests/chassis
+ * .test.mjs re-checks every one of them against tokens/ and the 4.5:1 floor,
+ * so a token that moves fails the build rather than drifting quietly.
+ */
+
+/* The texture: a faint grid of the accent's dots, the paper every den page
+   sits on (the sign-in screen's, every page's since
+   the product owner wants no bare white ground). One layer, so
+   a ground is `background: var(--fx-texture), var(--fx-ground)` and never a
+   copy of the recipe. Declared on [data-product] too, so a subtree that
+   names its own accent recomputes the dots in it. Surfaces (cards, the
+   rail, tables, inputs) stay solid: the dots show only where nothing is. */
+:root,
+[data-product] {
+  --fx-texture: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--fx-accent) 16%, transparent) 1px, transparent 1.6px) 0 0 / 22px 22px;
+}
+
+:root {
+  /* Paper. ground/surface/ink/line are the den tokens; surface-2 and
+     line-strong are the measured steps between them (Arctic's, proven in
+     products/arctic/app/globals.css). */
+  --fx-ground: #faf8f5;        /* --brand-den-ground-light */
+  --fx-surface: #ffffff;       /* --brand-den-surface-light */
+  --fx-surface-2: #f0ede8;     /* derived: one step off ground */
+  --fx-ink: #221f1a;           /* --brand-den-ink-light (15.5:1 on ground) */
+  --fx-line: #e6e1d8;          /* --brand-den-border-light */
+  --fx-line-soft: #ede9e1;     /* derived: a divider INSIDE a surface */
+  --fx-line-strong: #d8d2c6;   /* derived: the line under a control */
+
+  /* Two greys, and the difference between them is a rule, not a shade.
+     --fx-muted is secondary READING text and clears 4.5:1 on every surface
+     above (floor 6.03:1, on surface-2). --fx-muted-soft is placeholder and
+     metadata: 4.88:1 on white, 4.18:1 on surface-2 — so it is never the
+     colour of a sentence that sits on a tinted row. */
+  --fx-muted: #5e584f;
+  --fx-muted-soft: #777068;
+
+  /* Species accent, in its four roles. The accent itself is a graphic
+     colour; accent-ink is the accent AS TEXT on paper (the 4.5:1 gate);
+     accent-fill is what a primary button is filled with, which is the accent
+     only where the accent holds white at AA — Corsac's does not (3.32:1) and
+     carries a gated darker cut, per DESIGN.md's per-product ruling. */
+  --fx-accent: var(--brand-accent);
+  --fx-accent-ink: var(--brand-accent-ink);
+  --fx-accent-soft: color-mix(in srgb, var(--brand-accent) 12%, var(--fx-surface));
+  --fx-accent-fill: var(--brand-accent-fill);
+  --fx-accent-fill-ink: #ffffff; /* founder ruling: white, always */
+  --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 85%, var(--fx-ink));
+
+  /* Semantic. --fx-danger is danger as TEXT (5.21:1 on ground) and the ink
+     canvas lifts it; --fx-danger-fill is the ground under white and is
+     theme-invariant for the same reason the accent fill is — the lifted cut
+     cannot carry white (2.93:1), so a destructive banner that followed the
+     theme would go unreadable in the dark. */
+  --fx-danger: #c0362c;        /* --brand-danger */
+  --fx-danger-soft: #fdf5f4;   /* derived: the danger hover ground */
+  --fx-danger-fill: #c0362c;   /* --brand-danger, both themes */
+  --fx-danger-fill-ink: #ffffff;
+  --fx-danger-ink: #ffffff;
+  --fx-success: #2f7b68;       /* --brand-success */
+  /* --fx-warn is warning as TEXT: a yellow-gold at oklch(0.50 0.10 95),
+     hue-distanced from the parent orange (~53°), Fennec's sand (~72°) and the
+     retired ambers (60–75°), so a warn chip never reads as a fourth accent.
+     5.63:1 on ground, 5.97:1 on surface, 5.11:1 on surface-2. Arctic's
+     derivation, promoted to the fleet token. */
+  --fx-warn: #766200;          /* --brand-warning */
+
+  /* One focus recipe for the suite: the accent-ink cut, which is the one
+     accent role gated at 4.5:1 on paper, so the ring clears WCAG 1.4.11 on
+     every surface a control can sit on. Never drawn at partial opacity —
+     the browser composites it against the surface and the same token lands
+     below the floor. */
+  --fx-focus: var(--brand-accent-ink);
+  --fx-focus-width: 2px;
+  --fx-focus-offset: 2px;
+
+  /* Control geometry. Corsac's, adopted suite-wide: 36px is the comfortable
+     row height at 14px text, and 8/12 reads as paper rather than as chips. */
+  --fx-radius: 8px;
+  --fx-radius-lg: 12px;
+  --fx-radius-pill: 999px;
+  --fx-control-h: 36px;
+  --fx-control-h-sm: 30px;
+  --fx-control-px: 14px;
+  --fx-control-px-sm: 10px;
+  --fx-text-ui: 14px;
+  --fx-text-sm: 13px;
+  --fx-text-xs: 12px;
+  /* Display steps, for a page that introduces rather than operates (a front
+     door such as the playground's landing). Each is fluid between a phone and
+     a wide screen; an app's own screens stay on the three steps above. */
+  --fx-text-body: 16px;
+  --fx-text-lede: clamp(17px, 0.5vw + 15px, 21px);
+  --fx-text-title: clamp(20px, 0.6vw + 17px, 26px);
+  --fx-text-display: clamp(28px, 1.4vw + 22px, 44px);
+  --fx-text-headline: clamp(36px, 3vw + 24px, 68px);
+  --fx-text-hero: clamp(46px, 5.2vw + 20px, 96px);
+  --fx-weight-label: 600;
+
+  /* Motion. One duration and one curve, so a drawer, a rail and a dialog
+     across two products open at the same speed.
+
+     Press is its own duration and deliberately shorter: a button is touched
+     hundreds of times a day, and at 180ms the acknowledgement outlives the
+     press it is acknowledging — which reads as lag, not as feedback. */
+  --fx-motion: 180ms;
+  --fx-motion-press: 100ms;
+  --fx-motion-slow: 260ms;
+  --fx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fx-motion: 0.01ms;
+    --fx-motion-press: 0.01ms;
+    --fx-motion-slow: 0.01ms;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Motion, materials and type — the Apple half of the chassis.
+ *
+ * Everything above names a colour or a size. Everything below names how the
+ * suite MOVES, how a floating surface is made, and how type is spaced at each
+ * size. Same rule as the rest of the file: a product that needs one of these
+ * reads the var, and a product that hand-rolls its own is drifting.
+ * --------------------------------------------------------------------------- */
+
+:root {
+  /* Two curves, and the difference between them is whether the user threw
+     something. --fx-ease is the critically damped default: it settles, it
+     never overshoots, and it is correct for a panel that simply appeared.
+     --fx-ease-spring overshoots by ~6% and is ONLY for motion that continues
+     a gesture the user started — a drawer released mid-swipe, a sheet
+     flicked home. Overshoot on something the user did not push is a tic. */
+  --fx-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  /* The press. --fx-motion-press above is how LONG it takes; this is how far
+     it goes, and it is a token so that a control shrinks under the finger by
+     the same amount everywhere — "pressed" is one sensation across four
+     products — and so reduced motion has a single place to flatten it. */
+  --fx-press-scale: 0.98;
+
+  /* Elevation. Three steps, and the step is a claim about how far off the
+     page a surface is — not decoration. Expressed against --fx-ink so the
+     ink canvas gets a shadow made of its own dark rather than a black wash
+     that goes invisible on it. Bigger surface, thicker shadow: a menu is
+     lifted, a drawer is carried.
+
+     --fx-shadow-ink is the dark a shadow is made OF, and it is the one value
+     here that cannot follow --fx-ink: on the ink canvas --fx-ink is the pale
+     text colour, and a shadow mixed from it is a glow. It stays the darkest
+     ground in both themes, which the dark file re-points at its own. */
+  --fx-shadow-ink: var(--fx-ink);
+  --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 8%, transparent);
+  --fx-shadow-md: 0 4px 16px color-mix(in srgb, var(--fx-shadow-ink) 12%, transparent);
+  --fx-shadow-lg: 0 12px 40px color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent);
+
+  /* Material. Chrome that floats over content is translucent and content
+     scrolls UNDER it, rather than opaque chrome that eats a strip of the
+     page. Two weights: --fx-material is the light one, for a top bar and a
+     popover; --fx-material-thick is the structural one, for a drawer or a
+     sheet, which is bigger and therefore reads as thicker glass.
+
+     Never stack the light one on the light one — two translucent layers over
+     each other is where legibility collapses. */
+  --fx-material: color-mix(in srgb, var(--fx-surface) 78%, transparent);
+  --fx-material-thick: color-mix(in srgb, var(--fx-surface) 92%, transparent);
+  --fx-material-blur: saturate(180%) blur(20px);
+  --fx-material-blur-thick: saturate(180%) blur(30px);
+  /* The bright top edge: light catching the lip of the material. It is what
+     stops a translucent bar dissolving into whatever is behind it. */
+  --fx-material-edge: color-mix(in srgb, var(--fx-surface) 55%, transparent);
+
+  /* The scrim under a modal task. Dimming is what makes a task BLOCKING;
+     a parallel panel gets translucency and offset and no scrim, so the flow
+     underneath is not interrupted. Mixed from --fx-shadow-ink for the same
+     reason the shadows are. */
+  --fx-scrim: color-mix(in srgb, var(--fx-shadow-ink) 55%, transparent);
+
+  /* Tracking is size-specific — a single letter-spacing is wrong somewhere.
+     Letters read too far apart as type grows, so display tightens; small
+     text and uppercase runs need the opposite. Body stays at 0: the system
+     face is already spaced for it. */
+  --fx-track-display: -0.021em;
+  --fx-track-title: -0.011em;
+  --fx-track-body: 0;
+  --fx-track-caps: 0.06em;
+
+  /* Leading moves inversely to size for the same reason. */
+  --fx-leading-display: 1.06;
+  --fx-leading-title: 1.25;
+  --fx-leading-body: 1.55;
+
+  /* Space: one 4px rhythm. Tight inside a group, generous between groups;
+     a value between two steps is a value nobody chose. */
+  --fx-space-1: 4px;
+  --fx-space-2: 8px;
+  --fx-space-3: 12px;
+  --fx-space-4: 16px;
+  --fx-space-5: 20px;
+  --fx-space-6: 24px;
+  --fx-space-8: 32px;
+  --fx-space-10: 40px;
+  --fx-space-12: 48px;
+
+  /* Density: a data row is 44px for one line and 56px for a title with a
+     second line under it — the height of the text plus 8px above and below,
+     not a card's worth of air. Lists were running 85px a row, which put
+     eight records on a laptop screen where fifteen fit. */
+  --fx-row-h: 44px;
+  --fx-row-h-tall: 56px;
+  --fx-cell-px: 14px;
+  --fx-cell-py: 8px;
+  --fx-head-h: 36px;
+  --fx-page-px: 24px;
+  --fx-page-py: 24px;
+
+  /* Depth: ground < surface < raised. A surface is lifted off the ground by
+     an offset hairline shadow as well as its line, so a card reads as an
+     object rather than a rectangle drawn on the page. The tinted surface
+     carries a trace of the accent into table heads and toolbars, so a
+     screen is not one cream from edge to edge. */
+  --fx-shadow-card: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent),
+    0 2px 8px -2px color-mix(in srgb, var(--fx-shadow-ink) 6%, transparent);
+  --fx-surface-tint: color-mix(in srgb, var(--fx-accent) 5%, var(--fx-surface-2));
+
+  /* Avatar tones: the product accent's hue, rotated in six 60° steps and
+     pinned to one lightness pair, so a face wears the product's colour
+     family and never a status colour. Measured over the whole hue wheel,
+     initials-on-wash floor 5.74:1 (den-dark's pair: 7.07:1). */
+  --fx-avatar-ink-l: 0.45;
+  --fx-avatar-ink-c: 0.09;
+  --fx-avatar-wash-l: 0.93;
+  --fx-avatar-wash-c: 0.035;
+}
+
+/* Reduced motion: the durations above already collapse. The press is a
+   TRANSFORM, though, so it has to be told to stop separately — a scale that
+   lands in 0.01ms is a jump, not a gentler animation. Colour feedback stays;
+   it is what tells the user the control heard them. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fx-press-scale: 1;
+    --fx-ease-spring: var(--fx-ease);
+  }
+}
+
+/* The touch register. Wherever the pointer is a finger — or the screen is a
+   phone's width, whatever the pointer says — a control is at least the 44px
+   target every platform guideline asks for. The default and the sm register
+   meet there: a finger does not shrink because the panel is dense, and 36px
+   under a thumb is the mis-tap that opens the wrong record. Rows keep their
+   44px; only the page gutter tightens, to the 16px a 390px screen can spare.
+   640px is the suite's phone width (the dialog becomes a sheet there too),
+   not the rail's 900px: a tablet in portrait with a mouse keeps the desktop
+   density. */
+@media (pointer: coarse), (max-width: 639px) {
+  :root {
+    --fx-control-h: 44px;
+    --fx-control-h-sm: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --fx-page-px: 16px;
+    --fx-page-py: 16px;
+  }
+}
+
+/* Reduced transparency: the material becomes frosted rather than glass —
+   full opacity, no blur. The layer still reads as chrome because the edge
+   and the shadow survive. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --fx-material: var(--fx-surface);
+    --fx-material-thick: var(--fx-surface);
+    --fx-material-blur: none;
+    --fx-material-blur-thick: none;
+  }
+}
+
+/* More contrast: a floating surface is defined by its EDGE rather than by
+   its blur, so the materials go solid and the lit lip becomes a real border.
+   The metadata grey gives up being a separate register and joins the reading
+   grey, which is the whole point of the preference.
+
+   The --fx-line-* tokens are deliberately left alone. They look like borders
+   and two of them are also GROUNDS (.fx-rail-icon-btn:hover is --fx-line-soft,
+   the .fx-screen-or rule is --fx-line); promoting them to a mid grey to
+   sharpen the borders would put ink on a 2.3:1 ground and lose the reading
+   text this preference exists to protect. */
+@media (prefers-contrast: more) {
+  :root {
+    --fx-material: var(--fx-surface);
+    --fx-material-thick: var(--fx-surface);
+    --fx-material-edge: var(--fx-ink);
+    --fx-muted-soft: var(--fx-muted);
+  }
+}

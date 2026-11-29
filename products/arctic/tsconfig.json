@@ -1,0 +1,69 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@codefox/shared/*": [
+        "./packages/shared/src/*"
+      ],
+      "@brand/*": [
+        "./packages/brand/*"
+      ],
+      // NOT redundant — do not delete. @codefox/shared declares next-auth an
+      // OPTIONAL PEER dependency, which means "resolve to the host app's copy",
+      // and this repo has no root workspace on purpose, so nothing dedupes it
+      // for us. Left unmapped, resolution from packages/shared/src finds the
+      // copy installed for the shared package's own tests, which drags in its
+      // own `next` and makes the two NextAuthConfig types unrelated. Mirrors
+      // the alias in vitest.config.ts and the turbopack alias in
+      // next.config.mjs.
+      "next-auth": [
+        "./node_modules/next-auth"
+      ],
+      "next-auth/*": [
+        "./node_modules/next-auth/*"
+      ],
+      "@node-rs/argon2": [
+        "./node_modules/@node-rs/argon2"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    "./packages/shared/src/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "bot-service",
+    "packages/shared/node_modules",
+    "packages/shared/tests"
+  ]
+}

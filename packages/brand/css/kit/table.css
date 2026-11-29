@@ -1,0 +1,181 @@
+/* List screens: native tables, identity cells and bulk picking. Import via kit.css. */
+@layer components {
+  .fx-table-frame { container: table / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; max-width: 100%;  box-sizing: border-box; }
+  .fx-table-frame[data-embedded] > .fx-table-wrap { border: 0; border-radius: 0; box-shadow: none; }
+  .fx-table-kit-wrap { overflow: hidden; min-width: 0; }
+  /* The card clips for its rounded corners, which cut off a results list opened from its toolbar band (a search's
+     listbox). While one is open the card lets it out, and the band keeps the card's top corners itself. */
+  .fx-table-kit-wrap:has(> .fx-toolbar-band [role="listbox"]) { overflow: visible; }
+  .fx-table-kit-wrap:has(> .fx-toolbar-band [role="listbox"]) > .fx-toolbar-band { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+  .fx-table-scroll {
+    background: linear-gradient(to right, var(--fx-surface) 30%, transparent) left / 32px 100% local no-repeat,
+      linear-gradient(to left, var(--fx-surface) 30%, transparent) right / 32px 100% local no-repeat,
+      linear-gradient(to right, color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent), transparent) left / 12px 100% scroll no-repeat,
+      linear-gradient(to left, color-mix(in srgb, var(--fx-shadow-ink) 18%, transparent), transparent) right / 12px 100% scroll no-repeat;
+ position: relative; overflow: auto; max-width: 100%; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-table-scroll:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -3px; }
+  .fx-table-kit { min-width: 38rem; }
+  .fx-table-kit[data-narrow] { min-width: 22rem; }
+  .fx-table-kit th { height: 40px; box-sizing: border-box; padding: 8px 16px; text-align: start; font: 600 12px/1.35 var(--fx-font-body, system-ui, sans-serif); text-transform: none; letter-spacing: 0; background: var(--fx-panel, var(--fx-surface-2)); color: var(--fx-muted); }
+  .fx-table-kit td { height: 48px; box-sizing: border-box; padding: 5px 16px; font-size: 14px; background: var(--fx-table-row, transparent); font-weight: 400; }
+  .fx-table-kit[data-row-size="compact"] td { height: 40px; padding-block: 1px; }
+  .fx-table-kit tbody tr { --fx-table-row: transparent; --fx-table-fixed-row: var(--fx-surface); }
+  .fx-table-kit tbody tr:hover { --fx-table-row: var(--fx-hover, var(--fx-surface-2)); --fx-table-fixed-row: var(--fx-table-row); }
+  .fx-table-kit tbody :is(tr[data-picked], tr.fx-current) { --fx-table-row: var(--fx-accent-soft); --fx-table-fixed-row: var(--fx-table-row); }
+  .fx-table-kit tbody tr.fx-current > :first-child { box-shadow: inset 3px 0 0 var(--fx-accent); }
+  .fx-table-kit tbody tr.fx-current:dir(rtl) > :first-child { box-shadow: inset -3px 0 0 var(--fx-accent); }
+  .fx-table-kit tr[data-openable] { cursor: pointer; }
+  .fx-table-kit .fx-num { font-variant-numeric: tabular-nums; text-align: end; }
+  /* A cell holding a sentence rather than a value. The row stays one line by
+     default (canon 7.5); this is the deliberate exception, and it clamps rather
+     than letting prose set the row's height. The full text belongs in `title`. */
+  .fx-cell-clamp { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .fx-cell-clamp[data-clamp="3"] { -webkit-line-clamp: 3; line-clamp: 3; }
+  .fx-table-kit a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-table-caption { padding: 12px 16px; text-align: start; font-weight: 600; font-size: 12px; color: var(--fx-muted); }
+  .fx-table-caption-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .fx-table-footer { border-top: 1px solid var(--fx-line); padding: 12px 16px; font-size: 13px; color: var(--fx-muted); }
+  .fx-table-kit-wrap > .fx-toolbar-band { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 60px; box-sizing: border-box; padding: 12px 16px; background: var(--fx-panel, var(--fx-surface-2)); border-bottom: 1px solid var(--fx-line-soft); }
+
+  /* Pin one identity column, or a separate pick column followed by identity.
+     The second offset is measured, never guessed from a product's checkbox. */
+  .fx-table-kit[data-wide] tr > :first-child,
+  .fx-table-kit[data-wide="2"] tr > :nth-child(2) { position: sticky; inset-inline-start: 0; z-index: 2; }
+  .fx-table-kit[data-wide] tbody tr > :first-child,
+  .fx-table-kit[data-wide="2"] tbody tr > :nth-child(2) { background: var(--fx-table-fixed-row, var(--fx-surface)); }
+  .fx-table-kit[data-wide="2"] tr > :nth-child(2) { inset-inline-start: var(--fx-table-first-width, 48px); }
+  .fx-table-kit[data-wide] thead tr > :first-child,
+  .fx-table-kit[data-wide="2"] thead tr > :nth-child(2) { z-index: 3; }
+  .fx-table-scroll[data-scrolled="true"] .fx-table-kit[data-wide="1"] tr > :first-child::after,
+  .fx-table-scroll[data-scrolled="true"] .fx-table-kit[data-wide="2"] tr > :nth-child(2)::after {
+    content: ''; position: absolute; inset-block: 0; inset-inline-end: -8px; width: 8px; pointer-events: none;
+    background: linear-gradient(to right, color-mix(in srgb, var(--fx-muted) 15%, transparent), transparent);
+  }
+  .fx-table-scroll[data-scrolled="true"]:dir(rtl) :is(.fx-table-kit[data-wide="1"] tr > :first-child, .fx-table-kit[data-wide="2"] tr > :nth-child(2))::after { scale: -1 1; }
+
+  .fx-ident { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .fx-ident-lead { display: inline-flex; align-items: center; justify-content: center; flex: none; position: relative; min-width: 30px; min-height: 30px; }
+  .fx-ident-copy { min-width: 0; flex: 1; }
+  .fx-ident-title { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--fx-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* A mark on the name line. The title keeps its ellipsis, so the name gives
+     way before the mark does: the mark is short and the name is not. */
+  .fx-ident-title:has(> .fx-ident-mark) { display: flex; align-items: center; gap: 6px; }
+  .fx-ident-title:has(> .fx-ident-mark) > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-ident-mark { flex: none; display: inline-flex; align-items: center; }
+  .fx-ident-title > a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
+  .fx-ident-title > a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+  .fx-ident-title > a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-ident-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; margin-top: 1px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--fx-muted); font-weight: 400; }
+  .fx-ident-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-ident-sub[data-mono] { font: 400 12px/1.4 var(--fx-font-mono, ui-monospace, monospace); }
+  .fx-ident-flags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+  /* Inline beside the heading, centred over the same 32px column as the row tiles' boxes below it. */
+  .fx-pick-all { display: inline-grid; place-items: center; width: 32px; vertical-align: middle; margin-inline-end: 12px; }
+  .fx-pick-overlay { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; border-radius: var(--fx-radius); background: var(--fx-table-fixed-row, var(--fx-surface)); transition: opacity var(--fx-motion-press) var(--fx-ease); }
+  .fx-pick-box { width: fit-content; }
+  .fx-table-kit tr:hover .fx-pick-overlay,
+  .fx-table-kit tr:focus-within .fx-pick-overlay,
+  .fx-ident:hover .fx-pick-overlay,
+  .fx-ident:focus-within .fx-pick-overlay,
+  .fx-pick-overlay[data-picking] { opacity: 1; }
+  @media (hover: none) {
+    .fx-ident-lead { gap: 8px; }
+    .fx-pick-overlay { position: static; order: -1; opacity: 1; background: transparent; }
+    /* A finger's 44px around each box (the touch register's way, as .fx-toast-close): the box's label grows, its
+       margins giving the room back, so the row and the head keep their footprint and the box its size. */
+    .fx-pick-box { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; margin: -13px; }
+    .fx-pick-all { width: auto; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; margin-inline-end: 0; margin-block: -13px; }
+  }
+  /* The bar mounts with the first selection, so it arrives then: a short rise and fade, no script. Later
+     changes to the count are instant, since the bar is already there. */
+  .fx-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 60px; box-sizing: border-box; padding: 12px 16px; background: var(--fx-panel, var(--fx-surface-2)); color: var(--fx-ink); transition: opacity var(--fx-motion) var(--fx-ease), translate var(--fx-motion) var(--fx-ease); }
+  @starting-style { .fx-bulk-bar { opacity: 0; translate: 0 4px; } }
+  .fx-bulk-count { font-size: 14px; font-weight: 600; white-space: nowrap; }
+  .fx-bulk-note { color: var(--fx-muted); font-size: 13px; overflow-wrap: break-word; }
+  .fx-bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
+  .fx-bulk-actions > .fx-btn { width: fit-content; white-space: nowrap; }
+  .fx-bulk-actions > .fx-btn:disabled { color: var(--fx-muted-soft); background: transparent; border-color: var(--fx-line); box-shadow: none; }
+  .fx-bulk-error { flex-basis: 100%; color: var(--fx-danger); font-size: 13px; }
+
+  /* The frame is the query container. The table never queries its own width.
+     Native table roles are retained explicitly when CSS changes display. */
+  @container table (width < 640px) {
+    .fx-table-kit[data-stack]:not([data-stack="line"]) { display: block; min-width: 0; width: 100%; }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) thead { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); contain: strict; }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody { display: block; }
+    /* One column the row's width, never its widest content's: a long name with a chip beside it ellipsises instead of
+       pushing the record past the card. */
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); padding: 12px 16px; border-bottom: 1px solid var(--fx-line); background: var(--fx-table-row); }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody tr:last-child { border-bottom: 0; }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody tr.fx-current { box-shadow: inset 3px 0 0 var(--fx-accent); }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody tr.fx-current:dir(rtl) { box-shadow: inset -3px 0 0 var(--fx-accent); }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody tr > td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: 12px; position: static; height: auto; min-height: 32px; padding: 4px 0; border: 0; white-space: normal; text-align: start !important; box-shadow: none; }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody td::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody td:first-child,
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody td[colspan] { display: block; padding-bottom: 8px; }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody td:first-child::before,
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody td[colspan]::before { content: none; }
+    .fx-table-kit[data-stack]:not([data-stack="line"]) tbody tr > td::after { content: none !important; }
+    .fx-table-kit[data-stack] tbody tr.fx-current > :first-child { box-shadow: none; }
+
+    /* One line a row (canon 7.5), opted into with stack="line": a phone reads nine rows of a list, not two label
+       cards. The first cell (the tile and the name) takes the 48px line and the end cell sits at its end: the one
+       marked `end` (data-end), else the last (one meta, or the row's action). Every other cell follows on a 13px
+       second line under the name, one after another, a dot after each but the last, so a line that wraps ends in
+       its dot and the next starts clean; one that needs its column's name to make sense (two dates side by side)
+       carries it as its `label`. The second line, and any it wraps to, starts under the name: the row is inset by
+       --fx-table-indent (the leading tile and its gap) and the first cell reaches back over it. The line break is
+       the row's own pseudo-element. */
+    .fx-table-kit[data-stack="line"] { display: block; min-width: 0; width: 100%; }
+    .fx-table-kit[data-stack="line"] thead { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); contain: strict; }
+    .fx-table-kit[data-stack="line"] tbody { display: block; }
+    .fx-table-kit[data-stack="line"] tbody tr { --fx-table-indent: 0px; display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; padding: 0 16px; padding-inline-start: calc(16px + var(--fx-table-indent)); border-bottom: 1px solid var(--fx-line-soft); background: var(--fx-table-row); }
+    .fx-table-kit[data-stack="line"] tbody tr:has(> td:first-child .fx-ident-lead) { --fx-table-indent: 42px; }
+    .fx-table-kit[data-stack="line"] tbody tr:last-child { border-bottom: 0; }
+    .fx-table-kit[data-stack="line"] tbody tr.fx-current { box-shadow: inset 3px 0 0 var(--fx-accent); }
+    .fx-table-kit[data-stack="line"] tbody tr.fx-current:dir(rtl) { box-shadow: inset -3px 0 0 var(--fx-accent); }
+    .fx-table-kit[data-stack="line"] tbody tr::before { content: ""; order: 2; flex-basis: 100%; height: 0; }
+    .fx-table-kit[data-stack="line"] tbody tr > td { display: flex; flex-wrap: wrap; align-items: baseline; position: static; height: auto; min-width: 0; padding: 0; border: 0; box-shadow: none; background: transparent; text-align: start !important; }
+    .fx-table-kit[data-stack="line"] tbody tr > td::before,
+    .fx-table-kit[data-stack="line"] tbody tr > td::after { content: none; }
+    /* Its basis is the indent it reaches back over, so it never takes up less than nothing: with a basis of 0 a deep
+       indent beside a short end cell left the line room for the break too, and the name had what was left (a letter). */
+    .fx-table-kit[data-stack="line"] tbody tr > td:first-child { flex: 1 1 var(--fx-table-indent); align-items: center; min-height: 48px; margin-inline-start: calc(-1 * var(--fx-table-indent)); }
+    .fx-table-kit[data-stack="line"] tbody tr > td:first-child > :only-child { flex: 1 1 auto; min-width: 0; }
+    .fx-table-kit[data-stack="line"] tbody tr > td[colspan] { flex-basis: calc(100% + var(--fx-table-indent)); }
+    /* The second line. */
+    .fx-table-kit[data-stack="line"] tbody tr > td:not(:first-child) { order: 3; flex: 0 1 auto; max-width: 100%; margin: -8px 0 10px; font-size: 13px; line-height: 18px; color: var(--fx-muted); }
+    .fx-table-kit[data-stack="line"] tbody tr > td:not(:first-child) > * { min-width: 0; max-width: 100%; }
+    .fx-table-kit[data-stack="line"] tbody tr > td:not(:first-child):empty { display: none; }
+    .fx-table-kit[data-stack="line"] tbody tr > td:not(:first-child)[data-label]::before { content: attr(data-label) / ""; order: -1; margin-inline-end: 4px; font-weight: 600; }
+    .fx-table-kit[data-stack="line"] tbody tr:has(> td[data-end]) > td:not(:first-child):not([data-end]):not(:empty):has(~ td:not([data-end]):not(:empty))::after,
+    .fx-table-kit[data-stack="line"] tbody tr:not(:has(> td[data-end])) > td:not(:first-child):not(:last-child):not(:empty):has(~ td:not(:last-child):not(:empty))::after {
+      content: "\00B7" / ""; order: 1; margin-inline-start: 6px; color: var(--fx-muted-soft, var(--fx-muted));
+    }
+    /* The end of the first line. */
+    .fx-table-kit[data-stack="line"] tbody tr > td[data-end],
+    .fx-table-kit[data-stack="line"] tbody tr:not(:has(> td[data-end])) > td:last-child:not(:first-child) { order: 1; flex: none; align-items: center; margin: 0 0 0 6px; white-space: nowrap; }
+    .fx-table-kit[data-stack="line"] tbody tr > td[data-end][data-label]::before,
+    .fx-table-kit[data-stack="line"] tbody tr:not(:has(> td[data-end])) > td:last-child:not(:first-child)[data-label]::before { content: none; }
+  }
+
+  /* Server filter figures use the button's pressed recipe, at a specificity
+     above every tile tone. Existing figure props and rules stay untouched. */
+  a.fx-figure[data-filter] { cursor: pointer; transition: background-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease); }
+  :is(.fx-figures, .fx-tiles) > a.fx-figure[data-filter]:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  :is(.fx-figures, .fx-tiles) > a.fx-figure[data-filter]:active,
+  :is(.fx-figures, .fx-tiles) > a.fx-figure[data-filter][aria-current="true"] { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  a.fx-figure[data-filter][aria-current="true"] .fx-figure-cue { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+  a.fx-figure[data-filter]:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-pick-overlay, a.fx-figure[data-filter], .fx-table-kit tbody tr, .fx-bulk-bar { transition: none; animation: none; }
+  }
+  :is(.fx-table-kit, .fx-table-footer, .fx-bulk-bar) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-table-kit a { border-radius: var(--fx-radius-sm, 4px); }
+  .fx-ident-lead > svg { width: 16px; height: 16px; }
+  .fx-ident-title:focus-within { overflow: visible; }
+  .fx-ident-meta svg { width: 14px; height: 14px; }
+
+  .fx-table-kit td:has(> .fx-empty) { padding-inline: 0; }
+  .fx-table-kit td > .fx-empty { position: sticky; inset-inline-start: 0; inline-size: 100cqi; max-inline-size: 100%; box-sizing: border-box; }
+}

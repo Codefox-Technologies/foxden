@@ -1,0 +1,143 @@
+/* Upload document: one card in the middle of the page, on a lapis wash, with
+   two loose sheets of paper behind it and the fox standing on its top edge.
+   Every colour is a chassis role; nothing here is a hex. */
+
+.stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: min(64dvh, 640px);
+  padding: var(--fx-space-12) 0;
+  /* The sheets lean out past the card; never a sideways scroll on a phone. */
+  overflow-x: clip;
+}
+
+/* The wash: the accent's soft step, strongest behind the card, gone by the edges. */
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(closest-side, var(--fx-accent-soft-2, var(--fx-accent-soft)), transparent) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.sheets {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 600px);
+}
+
+/* Two blank sheets under the one you are about to upload. */
+.sheets::before,
+.sheets::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-sm);
+}
+
+.sheets::before {
+  transform: rotate(-2.5deg) translate(-6px, 6px);
+}
+
+.sheets::after {
+  transform: rotate(1.5deg) translate(6px, 10px);
+}
+
+.card {
+  position: relative;
+  box-shadow: var(--fx-shadow-md);
+}
+
+/* Standing on the card's top edge: its feet are 40px down a 72px fox. */
+.fox {
+  position: absolute;
+  top: -40px;
+  right: 40px;
+  z-index: 1;
+}
+
+.body {
+  display: grid;
+  gap: var(--fx-space-5);
+  min-width: 0;
+}
+
+.drop {
+  min-height: 240px;
+  justify-content: center;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-8) var(--fx-space-6);
+  background: var(--fx-ground);
+  cursor: pointer;
+}
+
+/* The ground above replaces the library's, so its states are restated over it. */
+.drop[data-over="true"] {
+  background: var(--fx-accent-soft);
+}
+
+.drop:active:not([aria-disabled="true"]) {
+  background: var(--fx-pressed-ground, var(--fx-accent-soft));
+}
+
+.drop[aria-disabled="true"] {
+  background: transparent;
+  cursor: progress;
+}
+
+/* The upload glyph in a lapis disc, lifting a little while a file is over the zone. */
+.drop > svg:first-child {
+  box-sizing: content-box;
+  width: 24px;
+  height: 24px;
+  padding: 14px;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-ink);
+  transition: transform var(--fx-motion) var(--fx-ease);
+}
+
+.drop[data-over="true"] > svg:first-child {
+  transform: translateY(-4px);
+  background: var(--fx-surface);
+}
+
+.drop > :global(.fx-file-label) {
+  font-size: 18px;
+}
+
+/* The chosen file's name: what you are about to upload, said plainly. */
+.drop > :global(.fx-file-selection) {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fx-ink);
+}
+
+@media (max-width: 720px) {
+  .stage {
+    min-height: 0;
+    padding: var(--fx-space-10) 0 var(--fx-space-8);
+  }
+
+  .drop {
+    min-height: 200px;
+    padding: var(--fx-space-6) var(--fx-space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop > svg:first-child {
+    transition: none;
+  }
+
+  .drop[data-over="true"] > svg:first-child {
+    transform: none;
+  }
+}

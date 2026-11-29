@@ -1,0 +1,42 @@
+/* Waiting for you: a local composition of library parts (AGENTS.md "Library first"). Layout and
+   chassis spacing only: every part drawn is the library's (SectionHead, the card, the Selection parts, chips, buttons). */
+
+/* Its spaces, one under another. */
+.groups { display: grid; gap: var(--fx-space-5); min-width: 0; }
+.all { display: flex; align-items: center; gap: var(--fx-space-3); min-height: var(--fx-control-h); margin-bottom: var(--fx-space-2); padding: 0 var(--fx-space-4); }
+/* A space's label: its name (the way to it) and how many wait there. */
+.space { display: flex; align-items: center; gap: var(--fx-space-2); min-width: 0; padding: 0 var(--fx-space-1); }
+.space > :is(h2, h3) { margin: 0; min-width: 0; font-family: inherit; letter-spacing: normal; overflow: hidden; font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); text-overflow: ellipsis; white-space: nowrap; }
+.space > :is(h2, h3) > a { color: var(--fx-muted); text-decoration: none; }
+.space > :is(h2, h3) > a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.space > :global(.lib-card-link) { margin-left: auto; }
+/* A row's box is always in sight here: the list is a short queue to clear, and several go together. */
+.item :global(.fx-pick-overlay) { position: static; opacity: 1; background: none; }
+
+/* A space's items: the rows of one card, a rule between them. */
+.items { display: grid; min-width: 0; margin: var(--fx-space-2) 0 0; padding: 0; list-style: none; overflow: hidden; }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--fx-space-2) var(--fx-space-3); padding: var(--fx-space-3) var(--fx-space-4); }
+.item + .item { border-top: 1px solid var(--fx-line-soft); }
+.what { display: grid; gap: 2px; min-width: 0; }
+.what > p { margin: 0; }
+.title { margin: 0; font-size: inherit; font-weight: var(--fx-weight-label); line-height: var(--fx-leading-body); }
+.title > a { color: var(--fx-ink); text-decoration: none; }
+.title > a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.from { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+/* What an item would change, in its own words: the line a person decides by. */
+.change { color: var(--fx-ink); font-size: var(--fx-text-ui); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fx-space-2); }
+
+/* Narrow (a phone, or Home's column beside the spaces): the buttons go under the words, in line with them. */
+@container (width < 560px) {
+  .item { grid-template-columns: auto minmax(0, 1fr); }
+  .actions { grid-column: 2; justify-content: flex-start; }
+}
+.groups { container-type: inline-size; }
+.all :global(.lib-pick-solo) { place-items: center; }
+
+/* Under a finger a row's title and its space's name are 44px targets, as every list's rows are on a phone (app/styles/phone.css). */
+@media (pointer: coarse), (max-width: 639px) {
+  .title > a { display: inline-block; min-width: 44px; padding-block: 11px; line-height: 22px; }
+  .space > :is(h2, h3) > a { display: inline-block; min-width: 44px; line-height: 44px; }
+}

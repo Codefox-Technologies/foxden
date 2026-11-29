@@ -1,0 +1,45 @@
+/* The side panel (components/preview): a page read beside whatever is on screen. At a desk, a column of the
+   shell beside its main, held in view while the page scrolls; never modal. Under the shell's breakpoint
+   (900px) there is no room for one, and it is the suite's Drawer as a full-screen sheet. Whatever width the reader
+   dragged it to, the page beside it keeps 420px after the rail (a 1024px window left it 255px, its titles cut to
+   "Handb…"), down to a 320px panel on the narrowest desks. */
+.lib-preview-panel {
+  position: sticky; top: 0; flex: 0 0 min(var(--lib-preview-w, clamp(360px, 36vw, 640px)), max(320px, calc(100vw - var(--fx-rail-w, 248px) - 420px))); box-sizing: border-box; display: flex; flex-direction: column;
+  height: 100dvh; min-width: 0; overflow: hidden;
+  border-left: 1px solid var(--fx-line); background: var(--fx-surface);
+}
+/* Its exit is drawn on the graph alone (graph.css); anywhere else a closed panel goes at once. */
+.fx-shell:not(:has(.lib-graph-screen)) > .lib-preview-panel[data-leaving] { display: none; }
+.lib-preview-panel:focus { outline: none; }
+.lib-preview-panel:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+.lib-preview-panel-head { padding: var(--fx-space-3) var(--fx-space-4); border-bottom: 1px solid var(--fx-line-soft); }
+.lib-preview-panel-path { display: flex; flex-wrap: wrap; gap: 2px; min-height: 1.4em; margin: 0; padding: 0; list-style: none; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.lib-preview-panel-path li + li::before { content: "/"; margin: 0 4px; }
+.lib-preview-panel-path a, .lib-preview-panel-path button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+.lib-preview-panel-path a:hover, .lib-preview-panel-path button:hover { color: var(--fx-ink); text-decoration: underline; }
+.lib-preview-panel-title { margin: 2px 0 var(--fx-space-2); font-family: var(--brand-font-display), sans-serif; font-size: 20px; font-weight: 600; letter-spacing: var(--fx-track-title); line-height: var(--fx-leading-title); overflow-wrap: anywhere; }
+.lib-preview-panel-version { color: var(--fx-muted); font-family: var(--brand-font-body), sans-serif; font-size: var(--fx-text-sm); font-weight: 400; letter-spacing: 0; }
+.lib-preview-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.lib-preview-panel-actions .fx-btn-primary { margin-right: 4px; }
+.lib-preview-panel-close { margin-left: auto; }
+.lib-preview-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--fx-space-4); }
+.lib-preview-panel-body[aria-busy] > :not(.lib-preview-panel-wait) { opacity: 0.6; transition: opacity var(--fx-motion) var(--fx-ease); }
+.lib-preview-panel-body .lib-preview { margin-inline: 0; }
+/* A file's frame or text takes the column's height under the panel's head, not the page's 75vh. */
+.lib-preview-panel-body :is(.lib-view-frame, .lib-view-code, .lib-view-table) { height: auto; max-height: none; }
+.lib-preview-panel-body .lib-view-frame { height: max(360px, calc(100dvh - 260px)); }
+.lib-preview-panel-wait { height: 160px; border-radius: var(--fx-radius); background: linear-gradient(90deg, var(--fx-line-soft), var(--fx-line), var(--fx-line-soft)); }
+.lib-preview-panel-note { margin: 0 0 var(--fx-space-3); color: var(--fx-muted); line-height: var(--fx-leading-body); }
+.lib-preview-panel-note a { color: var(--fx-ink); }
+.lib-preview-panel-inside { margin-top: var(--fx-space-5); }
+.lib-preview-panel-inside h3 { margin: 0 0 var(--fx-space-2); color: var(--fx-muted); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); }
+.lib-preview-panel-inside ul { margin: 0; padding: 0; list-style: none; }
+.lib-preview-panel-inside li { padding: 3px 0; }
+.lib-preview-panel-inside button { padding: 0; border: 0; background: none; color: var(--fx-ink); font: inherit; text-align: left; cursor: pointer; }
+.lib-preview-panel-inside button:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-preview-panel-foot { margin: var(--fx-space-5) 0 0; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+/* Reading wants a solid page, not the drawer's frosted material over what is behind it. */
+.lib-preview-sheet.fx-dialog-drawer { --fx-dialog-w: 100vw; width: 100vw; border-width: 0; background: var(--fx-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* The drag edge on its left, inside the panel (it clips what straddles it). */
+.lib-preview-grip { left: 0; }

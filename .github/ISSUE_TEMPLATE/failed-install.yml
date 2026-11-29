@@ -1,0 +1,43 @@
+name: Failed install
+description: foxden init, foxden update or a product's first start failed.
+labels: [install]
+body:
+  - type: markdown
+    attributes:
+      value: Remove secrets, keys and addresses from anything you paste. A security problem never goes in an issue. Follow SECURITY.md instead.
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: For example `foxden init` or `foxden update`, with the flags you used.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `foxden version`.
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server
+      description: Operating system, CPU architecture and memory.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What it printed
+      description: The last lines before it stopped, and the output of `foxden doctor` if it runs.
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: Did an agent help write this report?
+      options: ["No", "Yes, in part", "Yes, all of it"]
+    validations:
+      required: true

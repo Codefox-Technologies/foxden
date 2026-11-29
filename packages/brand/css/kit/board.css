@@ -1,0 +1,117 @@
+/* Pipeline columns, shared cards and moves. A narrow board scrolls as one region. */
+@layer components {
+  .fx-board-frame { container: board / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; font-family: var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink);  box-sizing: border-box; }
+  .fx-board { display: flex; align-items: flex-start; gap: 12px; overflow-x: auto; padding: 4px 4px 12px; scroll-snap-type: x mandatory; min-width: 0; border-radius: var(--fx-radius); }
+  /* A caption over consecutive columns. Each group grows by its open columns, so every column keeps one width. */
+  .fx-board-group { --fx-board-open: 1; --fx-board-closed: 0; flex: var(--fx-board-open) 0 calc(var(--fx-board-open) * 228px + var(--fx-board-closed) * 48px + (var(--fx-board-open) + var(--fx-board-closed) - 1) * 12px); min-width: 0; display: grid; align-content: start; gap: 8px; }
+  .fx-board-group-caption { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 17px; margin: 0; color: var(--fx-muted); font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); white-space: nowrap; }
+  .fx-board-group-caption::after { content: ""; flex: 1 1 16px; min-width: 16px; border-top: 1px solid var(--fx-line); }
+  .fx-board-group-caption:empty::after { content: none; }
+  .fx-board-group-columns { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+  .fx-board-column { --fx-board-stage: var(--fx-tag-grey-mark, var(--fx-muted)); flex: 1 0 228px; min-width: 0; display: grid; gap: 8px; scroll-snap-align: start; scroll-margin-inline: 4px; }
+  .fx-board-column[data-stage="1"] { --fx-board-stage: var(--fx-stage-1, var(--fx-muted)); }
+  .fx-board-column[data-stage="2"] { --fx-board-stage: var(--fx-stage-2, var(--fx-muted)); }
+  .fx-board-column[data-stage="3"] { --fx-board-stage: var(--fx-stage-3, var(--fx-muted)); }
+  .fx-board-column[data-stage="4"] { --fx-board-stage: var(--fx-stage-4, var(--fx-muted)); }
+  .fx-board-column[data-stage="5"] { --fx-board-stage: var(--fx-stage-5, var(--fx-muted)); }
+  .fx-board-column-head { display: grid; gap: 8px; padding: 12px; background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); box-shadow: var(--fx-shadow-sm); }
+  /* A ghost column holds leads that are not opportunities yet: a dashed edge on no ground. */
+  .fx-board-column[data-ghost] .fx-board-column-head { background: transparent; border-style: dashed; border-color: var(--fx-control-line, var(--fx-line-strong)); box-shadow: none; }
+  .fx-board-column[data-ghost] .fx-board-totals strong { font-weight: 400; color: var(--fx-muted); }
+  .fx-board-column-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .fx-board-column-title h3 { margin: 0; min-width: 0; flex: 1; font: 600 14px/1.3 var(--fx-font-body, "Source Sans 3", sans-serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-board-stage { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--fx-board-stage); }
+  .fx-board-count { flex: none; }
+  .fx-board-count[data-over-limit] { color: var(--fx-warn); background: var(--fx-attention-wash, var(--fx-surface)); border: 1px solid var(--fx-warn); }
+  .fx-board-totals { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; color: var(--fx-muted); }
+  .fx-board-totals strong { font-weight: 600; color: var(--fx-ink); }
+  .fx-board-progress { height: 3px; overflow: hidden; border-radius: var(--fx-radius-pill); background: var(--fx-surface-2); }
+  .fx-board-progress > span { height: 100%; display: block; background: var(--fx-board-stage); }
+  .fx-board-cards { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+  .fx-board-slot { min-width: 0; display: grid; gap: 8px; }
+  .fx-board-record { min-width: 0; position: relative; }
+  .fx-board-record[draggable="true"], .fx-board-record[draggable="true"] .fx-board-card { cursor: grab; }
+  .fx-board-record:has(.fx-board-actions) .fx-board-card-head { padding-inline-end: 24px; }
+  .fx-board-record[data-dragging] { opacity: .45; }
+  .fx-board-card { box-sizing: border-box; display: flex; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; gap: 8px; padding: 12px; text-align: start; color: var(--fx-ink); background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)); text-decoration: none; cursor: pointer; font: 400 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); transition: background-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease); }
+  .fx-board-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .fx-board-card-lead { flex: none; }
+  .fx-board-card-ident { display: grid; min-width: 0; gap: 2px; }
+  /* A figure in a row keeps the row's register, never a strip figure. */
+  .fx-board-card-value { display: flex; align-items: center; gap: 6px; min-width: 0; font: 600 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; }
+  .fx-board-card-tone { display: inline-flex; flex: none; margin-inline-start: auto; }
+  /* A glyph in the footer (the hourglass) centres on its words rather than sitting on their baseline. */
+  .fx-board-card-end { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; color: var(--fx-muted); white-space: nowrap; }
+  .fx-board-card-end > svg { flex: none; width: 14px; height: 14px; }
+  .fx-board-card-title { font-size: 14px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .fx-board-card-meta { font-size: 13px; font-weight: 400; color: var(--fx-muted); overflow-wrap: break-word; }
+  .fx-board-card-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  /* A card with an action of its own: the title is the open target and its stretch covers the card, so a press
+     anywhere opens it; the action sits above the stretch, its own target. The card isolates its layers, so a positioned face cannot rise above the
+     stretch and the Move menu beside the card stays above it. */
+  .fx-board-card[data-action] { position: relative; isolation: isolate; }
+  .fx-board-card-open { display: grid; min-width: 0; margin: 0; padding: 0; border: 0; border-radius: var(--fx-radius-sm, 4px); background: none; color: inherit; font: inherit; text-align: start; text-decoration: none; cursor: inherit; }
+  .fx-board-card-open::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: var(--fx-radius-lg); }
+  .fx-board-card-action { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-self: flex-start; gap: 8px; max-width: 100%; }
+  .fx-board-card-face { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--fx-line); padding-top: 8px; font-size: 13px; font-weight: 400; }
+  /* The card is paper on the board: the same quiet line as its column head, and the card lift. Hover
+     lifts it further (with the rise below); the press settles it into the pressed ground. */
+  .fx-board-card:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--fx-hover, var(--fx-surface-2)); box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)), var(--fx-instrument-lift-hover, var(--fx-shadow-md)); }
+  .fx-board-card:active:not(:disabled):not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  /* Urgent (canon 6): white paper, a softened ruby edge, the ruby value and its glyph. Selection still wins the edge. */
+  .fx-board-card[data-tone="urgent"] { border-color: color-mix(in oklab, var(--fx-danger) 45%, var(--fx-line)); }
+  .fx-board-card[data-tone="urgent"] :is(.fx-board-card-value, .fx-board-card-tone) { color: var(--fx-danger); }
+  .fx-board-card[data-selected] { background: var(--fx-accent-soft); border-color: var(--fx-accent); box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)), inset 0 0 0 .5px var(--fx-accent); }
+  .fx-board-card[data-selected]:hover:not(:disabled):not([aria-disabled="true"]) { background: color-mix(in oklab, var(--fx-accent-soft) 85%, var(--fx-accent) 15%); box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)), var(--fx-instrument-lift-hover, var(--fx-shadow-md)), inset 0 0 0 .5px var(--fx-accent); }
+  /* The action is its own target: under the pointer, and while pressed, the card keeps its rest (no lift, no ground,
+     no press), so only the title's stretch reads as opening it. These restate the rest above, plain and selected. */
+  .fx-board-card[data-action]:not([aria-disabled="true"]):has(.fx-board-card-action:hover) { background: var(--fx-surface); box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)); translate: none; }
+  .fx-board-card[data-action][data-selected]:not([aria-disabled="true"]):has(.fx-board-card-action:hover) { background: var(--fx-accent-soft); box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)), inset 0 0 0 .5px var(--fx-accent); }
+  .fx-board-actions { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; opacity: 0; }
+  .fx-board-record:is(:hover, :focus-within) .fx-board-actions { opacity: 1; }
+  @media (any-pointer: coarse) { .fx-board-actions { opacity: 1; } }
+  .fx-board-action { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: var(--fx-muted); cursor: pointer; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); white-space: nowrap; }
+  .fx-board-action:hover { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  .fx-board-action:active, .fx-board-action:not(.fx-board-collapse)[aria-expanded="true"] {  color: var(--fx-accent-ink); border-color: var(--fx-pressed-edge, var(--fx-accent)); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-board-action[draggable="true"] { cursor: grab; }
+  .fx-board-action:disabled, .fx-board-card:is(:disabled, [aria-disabled="true"]) { color: var(--fx-faint, var(--fx-muted)); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: default; }
+  .fx-board-card[aria-disabled="true"] :is(.fx-board-card-title, .fx-board-card-meta) { color: var(--fx-faint, var(--fx-muted)); }
+  .fx-board-placeholder { box-sizing: border-box; border: 1px dashed var(--fx-accent); background: var(--fx-accent-soft); border-radius: var(--fx-radius-lg); list-style: none; }
+  .fx-board-empty { margin: 0; padding: 20px 12px; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  /* A column loaded in part says, under its cards, how many its head counts that it does not hold. */
+  .fx-board-more { margin: 8px 0 0; padding-inline: 12px; color: var(--fx-muted); font: 400 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; }
+  .fx-board-column[data-collapsed] { flex: 0 0 48px; }
+  .fx-board-column[data-collapsed] .fx-board-column-head { min-height: 180px; padding: 10px 6px; }
+  .fx-board-column[data-collapsed] .fx-board-column-title { flex-direction: column; }
+  .fx-board-column[data-collapsed] h3 { writing-mode: vertical-rl; flex: none; max-height: 220px; }
+  .fx-board-column[data-collapsed] .fx-board-collapse { order: -1; }
+  .fx-board-card:focus-visible, .fx-board-card-open:focus-visible, .fx-board-action:focus-visible, .fx-board:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-board:focus-visible { outline-offset: -2px; }
+  @container board (max-width: 639px) {
+    .fx-board-group, .fx-board-group-columns { display: contents; }
+    .fx-board-group-caption { display: none; }
+    .fx-board-column, .fx-board-column[data-collapsed] { flex: 0 0 100%; }
+    .fx-board-collapse { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-board-card, .fx-board-record[data-landed] { transition: none; animation: none; }
+  }
+
+  /* The board arrives a step behind the head, a column at a time, and a
+     card lifts under the pointer. The columns move rather than the cards:
+     a card that changes column is mounted again, and must not replay the
+     page's arrival. Movement only, so the selected and pressed edges are
+     untouched. */
+  @keyframes fx-board-rise { from { opacity: 0; translate: 0 10px; } }
+  /* A card moved into another column lands there: it settles the last few pixels into its slot, on the
+     move itself and only on the card that moved. Movement only, so it never dims a card mid-task. */
+  @keyframes fx-board-land { from { translate: 0 6px; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-board-column { animation: fx-board-rise calc(var(--fx-motion-slow) * 2) var(--fx-ease) calc(var(--fx-motion-slow) * 3 / 4) backwards; }
+    .fx-board-column:nth-child(2) { animation-delay: var(--fx-motion-slow); }
+    .fx-board-column:nth-child(n + 3) { animation-delay: calc(var(--fx-motion-slow) * 5 / 4); }
+    .fx-board-card { transition: background-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease), translate var(--fx-motion) var(--fx-ease); }
+    .fx-board-card:hover:not(:disabled, [aria-disabled="true"], :active) { translate: 0 -2px; }
+    .fx-board-record[data-landed] { animation: fx-board-land var(--fx-motion-slow) var(--fx-ease); }
+  }
+}

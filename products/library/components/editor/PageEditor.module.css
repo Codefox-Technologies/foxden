@@ -1,0 +1,698 @@
+/* The page editor on the den chassis: --fx-* roles only, no colour of its own. */
+
+.frame {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fx-space-3);
+}
+
+/* The page's bar, in sight while a long page scrolls: its first row says how the page stands (saved, who is here)
+   and holds what is done to the whole page (comments, suggesting, a version, its Markdown, its details); the row under
+   it is the tools for the text, on a page a person may edit. Nothing in it waits for a pointer to be seen. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--fx-space-3);
+  min-height: var(--fx-control-h-sm);
+  padding: var(--fx-space-1) 0;
+  border-bottom: 1px solid var(--fx-line-soft);
+  background: var(--fx-ground);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+/* Under the phone bar, below the rail's breakpoint. */
+@media (max-width: 899px) {
+  .bar {
+    top: var(--fx-topbar-h, 0px);
+  }
+}
+
+.barStart,
+.barEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  min-width: 0;
+  min-height: 36px;
+}
+
+.barEnd {
+  gap: 2px;
+  margin-left: auto;
+}
+
+.undo {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* A phone's bar has room for the page's own controls only; its keyboard undoes. */
+@media (max-width: 639px) {
+  .undo {
+    display: none;
+  }
+}
+
+/* The handle hangs in the gutter, so the page's text starts on the title's left edge. */
+.body {
+  position: relative;
+  min-width: 0;
+  margin-left: -28px;
+  padding-left: 28px;
+}
+
+/* A phone has no gutter to spare, and no pointer to drag with: the keys still move blocks. */
+@media (max-width: 639px) {
+  .body {
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  .handle {
+    display: none;
+  }
+}
+
+/* The page as its Markdown: the same sheet, in the mono face, with no box of its own (owner: a bordered
+   field inside the sheet read as a box within a box). It grows with what is written, as the page does. */
+.source,
+.source:hover,
+.source:focus,
+.source:focus-visible {
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.source {
+  display: block;
+  width: 100%;
+  min-height: 46vh;
+  margin-top: var(--fx-space-3);
+  padding: 0;
+  resize: none;
+  field-sizing: content;
+  color: var(--fx-ink);
+  font-family: var(--brand-font-mono, ui-monospace), monospace;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.handle {
+  position: absolute;
+  left: 0;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fx-radius);
+  background: transparent;
+  color: var(--fx-muted);
+  font-size: 16px;
+  line-height: 24px;
+  cursor: grab;
+}
+
+.handle:hover {
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-md);
+  z-index: 50;
+}
+
+.floating {
+  position: fixed;
+}
+
+.linkForm {
+  display: flex;
+  flex-direction: column;
+  /* 320px, or the screen less its margins and the box's own edges on a phone narrower than that. */
+  min-width: min(320px, calc(100vw - 26px));
+}
+
+/* A selected image's tools: its width over its alt text. */
+.imageTools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--fx-space-2);
+}
+
+/* An image's alt text: what it is for, said over the line and its Save, which sit side by side. */
+.altForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  min-width: 320px;
+}
+
+.altLabel {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.altRow {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+
+.altRow input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The pages the Link box found, under it. */
+.linkPages {
+  max-height: 14rem;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.linkNone {
+  padding: 6px 10px;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.linkForm input {
+  flex: 1;
+}
+
+.menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 240px;
+  max-height: 22rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-md);
+}
+
+/* The `@` picker: the comment composer's list (app/styles/comments.css), under the caret. */
+.people {
+  position: fixed;
+  z-index: 60;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-4);
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--fx-radius);
+  color: var(--fx-ink);
+  font-size: var(--fx-text-ui);
+  cursor: default;
+}
+
+.menuItem[aria-selected="true"] {
+  background: var(--fx-surface-2);
+}
+
+.menuName {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.menuName > :global(svg) {
+  flex: none;
+  color: var(--fx-muted);
+}
+
+.hint {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-xs);
+  white-space: nowrap;
+}
+
+/* The document, set for reading (owner: a page is read and written at 16px, on a sheet): a measure of
+   about 72 characters for its text, and paragraphs a breath apart. A table takes the page's whole width instead, keeping its own lines, and scrolls
+   inside itself only when even that is too narrow (a phone: ReachableScroll makes it reachable by key). */
+.prose {
+  min-height: 46vh;
+  outline: none;
+  color: var(--fx-ink);
+  font-size: 16px;
+  line-height: 1.65;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+/* A phone reads at 16px, the size its browser never zooms past. */
+@media (max-width: 639px) {
+  .prose {
+    font-size: 16px;
+  }
+}
+
+.prose:focus-visible {
+  outline: none;
+}
+
+/* Paragraphs carry no margin of their own (one in a list item, a quote or a cell sits tight); the page's own
+   blocks are spaced by the rule after it, which outranks this one. */
+.prose :global(:where(p)) {
+  margin: 0;
+}
+
+.prose > * + * {
+  margin-top: 0.8em;
+}
+
+/* A table is the editor's wrapper in a live page and bare in one drawn read only (a share, a room, a comparison):
+   neither takes the measure, so a wide one scrolls inside the screen, not past it. */
+.prose > :global(:not(.tableWrapper, table)) {
+  max-width: 72ch;
+}
+
+.prose :global(h1),
+.prose :global(h2),
+.prose :global(h3),
+.prose :global(h4),
+.prose :global(h5),
+.prose :global(h6) {
+  margin: 1.2em 0 0.3em;
+  line-height: var(--fx-leading-title, 1.25);
+  letter-spacing: var(--fx-track-title, 0);
+}
+
+/* A doc's headings wear the display face at its display weight, as the page title does. A `#`
+   heading is an h2 under the page's own h1 (lib/editor/extensions.ts), so h1 here is only ever pasted HTML. */
+.prose :global(h1),
+.prose :global(h2),
+.prose :global(h3) {
+  font-family: var(--font-sora, inherit), system-ui, sans-serif;
+  font-weight: 600;
+}
+
+/* A page's own headings sit under its 24px title, never level with it: 21, 18, then the reading size in its
+   naming weight. */
+.prose :global(h1),
+.prose :global(h2) { font-size: 21px; }
+.prose :global(h3) { font-size: 18px; }
+.prose :global(h4) { font-size: 16px; font-weight: 600; }
+.prose :global(h5), .prose :global(h6) { font-size: 16px; font-weight: 600; }
+
+/* A heading reached from the outline beside the page stops clear of the page's sticky bar. */
+.prose :global(:is(h1, h2, h3, h4, h5, h6)) {
+  scroll-margin-top: 104px;
+}
+
+.prose > :global(:is(h1, h2, h3, h4, h5, h6):first-child) {
+  margin-top: 0;
+}
+
+.prose :global(ul),
+.prose :global(ol) {
+  margin: 0.25em 0;
+  padding-left: 1.5em;
+}
+
+.prose :global(li > p) {
+  margin: 0;
+}
+
+.prose :global(li[data-checked]) {
+  display: flex;
+  gap: 0.5em;
+  list-style: none;
+  margin-left: -1.5em;
+}
+
+.prose :global(li[data-checked] > label) {
+  flex: none;
+  padding-top: 0.15em;
+}
+
+.prose :global(li[data-checked] > div) {
+  flex: 1;
+  min-width: 0;
+}
+
+.prose :global(li[data-checked][data-checked="true"] > div > p) {
+  color: var(--fx-muted);
+  text-decoration: line-through;
+}
+
+.prose :global(blockquote) {
+  margin: 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--fx-line-strong);
+  color: var(--fx-ink);
+}
+
+.prose :global(aside.lib-callout) {
+  margin: 0;
+  padding: 0.75em 1em;
+  border: 1px solid var(--fx-line);
+  border-left: 4px solid var(--fx-accent, var(--fx-line-strong));
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+}
+
+.prose :global(aside.lib-callout[data-callout="warning"]),
+.prose :global(aside.lib-callout[data-callout="caution"]) {
+  border-left-color: var(--fx-danger);
+}
+
+.prose :global(aside.lib-callout[data-callout="tip"]) {
+  border-left-color: var(--fx-success);
+}
+
+.prose :global(aside.lib-callout)::before {
+  content: attr(aria-label);
+  display: block;
+  margin-bottom: 0.25em;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-xs);
+  font-weight: var(--fx-weight-label, 600);
+  letter-spacing: var(--fx-track-caps, 0.04em);
+  text-transform: uppercase;
+}
+
+.prose :global(pre) {
+  margin: 0;
+  padding: 0.75em 1em;
+  overflow-x: auto;
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+  font-family: var(--brand-font-mono, ui-monospace), monospace;
+  font-size: var(--fx-text-sm);
+}
+
+.prose :global(code) {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--fx-surface-2);
+  font-family: var(--brand-font-mono, ui-monospace), monospace;
+  /* On the type scale (§9, meta), not a fraction of the text around it. */
+  font-size: var(--fx-text-sm);
+}
+
+.prose :global(pre code) {
+  padding: 0;
+  background: none;
+}
+
+.prose :global(pre.lib-raw-block[data-html-comment]) {
+  display: none;
+}
+
+.prose :global(pre.lib-raw-block) {
+  border: 1px dashed var(--fx-line-strong);
+  background: transparent;
+  color: var(--fx-muted);
+}
+
+.prose :global(code.lib-raw) {
+  color: var(--fx-muted);
+}
+
+.prose :global(hr) {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--fx-line-strong);
+}
+
+.prose :global(hr.ProseMirror-selectednode),
+.prose :global(.ProseMirror-selectednode) {
+  outline: 2px solid var(--fx-focus);
+}
+
+.prose :global(a) {
+  color: var(--fx-accent-ink, var(--fx-ink));
+  text-decoration: underline;
+}
+
+/* A person mentioned in the text (lib/editor/mention.ts): their name in the accent, kept on one line. */
+.prose :global(.lib-mention) {
+  color: var(--fx-accent-ink, var(--fx-ink));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.prose :global(.lib-page-link) {
+  color: var(--fx-accent-ink, var(--fx-ink));
+  text-decoration: underline dotted;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.prose :global(img) {
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
+
+/* Images that follow one another keep a little air between them: above and below each, so two that stack do not
+   touch, and after one that another follows on its line (in the editor a separator stands between the two). */
+.prose :global(img:not(.ProseMirror-separator)) {
+  margin-block: var(--fx-space-1);
+}
+
+.prose :global(img:has(+ img:not(.ProseMirror-separator))),
+.prose :global(img:not(.ProseMirror-separator):has(+ img.ProseMirror-separator + img:not(.ProseMirror-separator))) {
+  margin-inline-end: var(--fx-space-2);
+}
+
+/* The width its editor chose (lib/editor/image-size.ts), wherever the page is drawn in this prose: the editor, the
+   read view, history, a room's page. Each is a measure capped at the column, so a small image never overflows a
+   phone and a full one fits it. */
+.prose :global(img[data-size="small"]) {
+  width: min(100%, 16rem);
+}
+
+.prose :global(img[data-size="medium"]) {
+  width: min(100%, 32rem);
+}
+
+.prose :global(img[data-size="full"]) {
+  width: 100%;
+}
+
+.prose :global(img.ProseMirror-selectednode) {
+  outline: 2px solid var(--fx-focus);
+}
+
+/* Another site's image, not loaded until the reader asks (lib/editor/external-images.ts). */
+.prose :global(.lib-external-image) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+  max-width: 100%;
+  padding: var(--fx-space-1) var(--fx-space-2);
+  border: 1px dashed var(--fx-line-strong);
+  border-radius: var(--fx-radius);
+  color: var(--fx-muted);
+  vertical-align: middle;
+}
+
+.prose :global(.lib-external-image-alt) {
+  overflow-wrap: anywhere;
+}
+
+.prose :global(.lib-external-image:has(img)) {
+  display: inline;
+  padding: 0;
+  border: 0;
+}
+
+.prose :global(.lib-external-image.ProseMirror-selectednode) {
+  outline: 2px solid var(--fx-focus);
+}
+
+.prose :global(.tableWrapper) {
+  overflow-x: auto;
+}
+
+/* Columns are not resized by hand (lib/editor/extensions.ts), so each takes what its cells need, from 4em, as the read
+   view's do (page.css), and the wrapper scrolls a table wider than the page. */
+.prose :global(table) {
+  border-collapse: collapse;
+  min-width: 50%;
+  table-layout: auto;
+}
+
+.prose :global(th),
+.prose :global(td) {
+  position: relative;
+  min-width: 4em;
+  padding: 6px 10px;
+  border: 1px solid var(--fx-line);
+  vertical-align: top;
+}
+
+.prose :global(th) {
+  background: var(--fx-surface-2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.prose :global(.selectedCell)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--fx-surface-tint, var(--fx-surface-2));
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.prose :global(p.is-empty)::before,
+.prose :global(:is(h1, h2, h3, h4, h5, h6).is-empty)::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--fx-muted);
+  pointer-events: none;
+}
+
+.prose :global(.ProseMirror-gapcursor) {
+  position: relative;
+}
+
+/* Others' carets and selections, in the person's stored hue (den canon v9, 7.9; 5.11 replaced the accent rotation
+   with the five person hues), so a caret and its face in the presence stack match. The caret and the label's edge are
+   the hue's mark; a caret whose person is not known yet is the neutral grey mark, never a person's hue. */
+.prose :global(.lib-caret) {
+  position: relative;
+  margin: 0 -1px;
+  border-left: 2px solid var(--tone);
+  pointer-events: none;
+  word-break: normal;
+}
+
+.prose :global(.lib-caret-label) {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  padding: 0 6px;
+  border-radius: 4px 4px 4px 0;
+  background: var(--fx-surface);
+  border: 1px solid var(--tone);
+  color: var(--fx-ink);
+  font-size: var(--fx-text-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.prose :global(.lib-remote-selection) {
+  background: color-mix(in srgb, var(--tone) 22%, transparent);
+}
+
+.prose :global(:is(.lib-caret, .lib-remote-selection)) { --tone: var(--fx-grey-mark); }
+.prose :global(:is(.lib-caret, .lib-remote-selection)[data-hue="azure"]) { --tone: var(--fx-person-azure-mark); }
+.prose :global(:is(.lib-caret, .lib-remote-selection)[data-hue="jade"]) { --tone: var(--fx-person-jade-mark); }
+.prose :global(:is(.lib-caret, .lib-remote-selection)[data-hue="rose"]) { --tone: var(--fx-person-rose-mark); }
+.prose :global(:is(.lib-caret, .lib-remote-selection)[data-hue="bronze"]) { --tone: var(--fx-person-bronze-mark); }
+.prose :global(:is(.lib-caret, .lib-remote-selection)[data-hue="green"]) { --tone: var(--fx-person-green-mark); }
+
+/* The page's tools, a row of their own under the status line: the library's toolbar, without its band (the bar is
+   the band). On a phone the row scrolls sideways rather than wrapping into a block. */
+.tools {
+  flex: 1 0 100%;
+  gap: 2px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+@media (max-width: 639px) {
+  .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tools > * {
+    flex: none;
+  }
+}
+
+/* An empty page: its first line keeps one line's height, and its ways to begin follow it. */
+.body[data-empty] .prose {
+  min-height: 3rem;
+}
+
+.starter {
+  margin: var(--fx-space-2) 0 var(--fx-space-6);
+}
+
+.nothing {
+  margin: calc(-1 * var(--fx-space-4)) 0 var(--fx-space-6);
+  color: var(--fx-muted);
+}
+
+/* The Markdown view's pages for a `[[`: a strip that stays in sight under the bar while the source scrolls. */
+.sourcePages {
+  position: sticky;
+  top: 44px;
+  z-index: 4;
+  margin: var(--fx-space-2) 0 0;
+  padding: 4px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-md);
+  list-style: none;
+}
+
+/* The page's blocks a breath apart, whatever they are: a list, a quote, a callout and code each reset their own
+   margin above, so a paragraph ran straight into the box under it (owner's preview). A list keeps
+   closer to the line that introduces it. */
+.prose > :global(:is(aside.lib-callout, pre, blockquote, hr, .tableWrapper)):not(:first-child),
+.prose > :global(:is(aside.lib-callout, pre, blockquote, .tableWrapper)) + * {
+  margin-top: 1em;
+}
+
+.prose > :global(:is(ul, ol)):not(:first-child) {
+  margin-top: 0.5em;
+}
+
+/* The page's last line stands clear of the sheet's foot. */
+.prose {
+  padding-bottom: var(--fx-space-6);
+}
+
+/* Read under its title, a page whose first line is that title again does not say it twice (lib/editor/repeats-title.ts).
+   Only where the page is read: whoever may edit it sees it as written. */
+.body[data-title-repeated] :global(.ProseMirror) > :first-child {
+  display: none;
+}

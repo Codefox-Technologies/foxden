@@ -1,0 +1,19 @@
+{
+  "$comment": "Golden wire fixture for Cape's call.analyzed (stage 9): the transcript and summary of a call whose call.completed Fennec already holds (Cape sends it only after that delivery). The transcript is already redacted by Cape. Read by packages/shared/tests/cape-contract.test.ts and products/crm's receiver test; change both with the schema.",
+  "event": {
+    "v": 2,
+    "source": "cape",
+    "type": "call.analyzed",
+    "orgId": "org_codefox_ai",
+    "emittedAt": "2026-10-15T09:14:02.000Z",
+    "id": "ana_3Wd9Kx2Lp7Qa",
+    "callId": "int_9Kq2RmT4vXa1bC3d",
+    "transcript": "Customer: Hello, this is Jane.\nAgent: Hi Jane, it's Hugo from Codefox, calling about your renewal.\nCustomer: Yes, we'd like a quote for three sites.",
+    "summary": {
+      "tldr": "Jane wants a quote for three sites.\nHugo will send it by Friday.",
+      "actionItems": ["Send Jane a quote for three sites by Friday."],
+      "topics": []
+    },
+    "language": "en"
+  }
+}

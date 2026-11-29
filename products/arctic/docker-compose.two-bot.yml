@@ -1,0 +1,10 @@
+# Personal hosting: two concurrent browsers, one shared transcription service.
+# Selected by foxden's personal tier; the other replicas remain disabled.
+services:
+  bot-service-3:
+    profiles: ["fleet"]
+  bot-service-4:
+    profiles: ["fleet"]
+  app:
+    environment:
+      BOT_SERVICE_URLS: ${BOT_SERVICE_URLS:-http://bot-service:8787,http://bot-service-2:8787}

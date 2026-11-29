@@ -1,0 +1,12 @@
+{
+  // The image's build: src/ compiled to dist/ once, so the container runs
+  // `node dist/boot.js` instead of transpiling through tsx on every start.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src"
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts"]
+}

@@ -1,0 +1,27 @@
+{
+  "format": "library-data-room-map",
+  "version": 1,
+  "source": "old-data-room",
+  "about": "The fixture's old data room (build.json) as an import map, made up as the fixture is: each room's live addresses, the old addresses its MOVED table still redirects, the items behind its NDA, and its one download. Which room in this install each old room becomes is given when the import is run (--room <old>=<room id>). lib/import/data-room.ts says what each field means.",
+  "moved": {
+    "work-acme": "our-work",
+    "how-we-work": "working-with-us",
+    "paper": "working-with-us",
+    "security-and-data": "security",
+    "who-we-are": "",
+    "what-we-do": "",
+    "products": ""
+  },
+  "rooms": {
+    "apex": {
+      "items": ["for-apex", "our-work", "working-with-us", "security", "references"],
+      "gated": ["our-work", "references"],
+      "downloads": { "_deck": { "address": "deck.pdf", "fileName": "Northwind - Apex Rigging Technologies.pdf", "gated": true } }
+    },
+    "bramble": {
+      "items": ["for-bramble", "our-work", "working-with-us", "security", "procurement", "references"],
+      "gated": ["our-work", "references"],
+      "downloads": { "_deck": { "address": "deck.pdf", "fileName": "Northwind - Bramble Holdings.pdf", "gated": true } }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "about": "Library asking Corsac, as the reader, which of three documents linked from a page they may see. The one left out is a no, and Library never learns why.",
+  "app": "corsac",
+  "request": { "v": 1, "op": "may_see", "refs": ["document/doc_Q2n8xK4pL7aB9cD1", "document/doc_Z9y8X7w6V5u4T3s2", "document/doc_M1n2B3v4C5x6Z7a8"] },
+  "answer": {
+    "v": 1,
+    "records": [
+      { "ref": "document/doc_Q2n8xK4pL7aB9cD1", "title": "Apex mutual NDA", "detail": "Signed 28 Oct 2026", "url": "https://sign.example.test/documents/doc_Q2n8xK4pL7aB9cD1", "state": "completed" },
+      { "ref": "document/doc_M1n2B3v4C5x6Z7a8", "title": "Apex order form", "detail": null, "url": "https://sign.example.test/documents/doc_M1n2B3v4C5x6Z7a8", "state": "out" }
+    ]
+  }
+}

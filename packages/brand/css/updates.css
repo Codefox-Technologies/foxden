@@ -1,0 +1,40 @@
+/* The update banner and its product mark. Chassis roles only (css/den.css): the banner sits on the product's own
+   paper, ink and accent in light and dark, with no colour of its own. Self-contained, so a product that has not
+   imported css/kit.css still gets a styled banner; the Notice it wraps (react/Notice.tsx `Banner`) brings structure
+   and the dismiss control. */
+@layer components {
+  .fx-update-banner {
+    /* Below the phone bar where there is one (--fx-topbar-h is set only under 900px, safe area included), as
+       .fx-toaster-top is: over it, the banner covered the menu and the bell until it was dismissed. */
+    position: fixed; inset-inline: 0; top: calc(12px + var(--fx-topbar-h, env(safe-area-inset-top, 0px))); z-index: 50;
+    margin-inline: auto; inline-size: fit-content; max-inline-size: calc(100% - 32px);
+    pointer-events: none;
+  }
+  .fx-update-banner > .fx-banner {
+    pointer-events: auto; display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; box-sizing: border-box;
+    padding: 6px 6px 6px 8px; border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-pill, 999px);
+    background: var(--fx-surface-2, var(--fx-surface)); color: var(--fx-ink);
+    box-shadow: var(--fx-shadow-md);
+    font-size: 13px; line-height: 1.4;
+    animation: fx-update-in var(--fx-motion, 160ms) var(--fx-ease, ease-out);
+  }
+  .fx-update-banner .fx-banner-content { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); }
+  .fx-update-banner .fx-notice-icon { display: inline-flex; padding-top: 0; }
+  .fx-update-banner .fx-update-released { color: var(--fx-muted); }
+  .fx-update-banner .fx-notice-dismiss { color: var(--fx-muted); border-radius: var(--fx-radius-pill, 999px); }
+  .fx-update-banner .fx-notice-dismiss:hover { background: var(--fx-surface); color: var(--fx-ink); }
+
+  /* The product's own logo mark: transparent species art (or Admin's and Pulse's self-grounded tile), so it sits on the
+     banner's surface in light and dark with no tile of its own. */
+  .fx-update-mark { display: inline-block; flex: none; inline-size: 24px; block-size: 24px; object-fit: contain; }
+  .fx-update-mark-fox { display: inline-flex; align-items: center; justify-content: center; }
+
+  /* Phone width: the sentence may take a second line rather than run off the screen. */
+  @media (max-width: 480px) {
+    .fx-update-banner > .fx-banner { border-radius: var(--fx-radius-lg, 14px); align-items: flex-start; padding: 8px; }
+    .fx-update-banner .fx-banner-content { white-space: normal; overflow: visible; }
+  }
+  @keyframes fx-update-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .fx-update-banner > .fx-banner { animation: none; } }
+}

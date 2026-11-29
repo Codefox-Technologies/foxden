@@ -1,0 +1,1 @@
+../../../../docs/portal/reference/agent-tools/admin.md

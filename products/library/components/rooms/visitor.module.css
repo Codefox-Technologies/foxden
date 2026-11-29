@@ -1,0 +1,888 @@
+/*
+ * A room as its visitors see it (design §11.9: phone first). Chassis roles only; the room's own accent
+ * arrives as --room-accent* on the page's root (lib/rooms/look.ts's `accentStyle`, gated for contrast).
+ * The page is white paper, as den canon v9's are (the retired cream ground is gone). A room with a company's
+ * look wears its accent and logo; one without wears the page's own ink, a neutral, never a product's colour
+ * (`accentStyle` sets it, and the fallbacks below are the chassis ink for a page with no room to read, such as
+ * a link that is not active). The page wears den v9 (its ink, muted and lines, Sora heads); only the accent and
+ * the logo come from the room's look.
+ * The bar's contents and the page's column share one measure (--room-measure), so the logo stands over
+ * the first line of what it introduces.
+ */
+
+.page {
+  --ra: var(--room-accent, var(--fx-ink));
+  --ra-ink: var(--room-accent-ink, var(--fx-ink));
+  --ra-fill: var(--room-accent-fill, var(--fx-ink));
+  --ra-band-text: var(--room-band-text, var(--fx-accent-fill-ink));
+  /* What sits on the fill: white, which the fill is cut to hold at 4.5:1 (lib/rooms/look.ts). The band's text is for
+     the accent itself as a band, and on a light client colour it is ink, which the darker fill does not hold. */
+  --ra-on-fill: var(--fx-accent-fill-ink);
+  /* The focus ring in the room's own ink (4.5:1 on the page), not the chassis' retired accent. */
+  --fx-focus: var(--ra-ink);
+  --room-measure: 760px;
+  /* The room's whisper: its own accent over white, for an item's tile and a figure's well. */
+  --ra-whisper: color-mix(in srgb, var(--ra) 6%, var(--fx-surface));
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--fx-surface);
+  color: var(--fx-ink);
+  overflow-x: clip;
+}
+
+.bar {
+  box-sizing: border-box;
+  min-height: 64px;
+  padding: var(--fx-space-2) 16px;
+  border-bottom: 1px solid var(--fx-line-soft);
+  background: var(--fx-surface);
+  border-top: 3px solid var(--ra);
+}
+
+.barInner {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-3);
+  width: 100%;
+  max-width: var(--room-measure);
+  margin: 0 auto;
+}
+
+/*
+ * A wide item (a PDF, an artifact, an image) keeps the bar, the title and the room's own words on the column's
+ * measure, so nothing moves between a doc and a deck (the rooms redesign §2): only its body breaks out
+ * (.breakout), centred on the same axis, up to --room-wide.
+ */
+.pageWide {
+  --room-wide: 1040px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-3);
+  min-width: 0;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+  flex: 1;
+}
+
+.logo {
+  display: block;
+  max-height: 36px;
+  max-width: 160px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  flex: none;
+}
+
+.brandText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.org {
+  font-size: var(--fx-text-xs);
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+
+/* The company's name alone in the bar (the front page, where the room's name is the heading): a wordmark where there is no logo. */
+.orgAlone {
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.25;
+  letter-spacing: var(--fx-track-display);
+  overflow-wrap: anywhere;
+}
+
+/* Beside a logo the name is the logo's caption, not a second mark. */
+.logo + .brandText .orgAlone {
+  font-family: inherit;
+  font-weight: 600;
+  font-size: var(--fx-text-sm);
+  letter-spacing: 0;
+  color: var(--fx-muted);
+}
+
+.roomName {
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.main {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  max-width: calc(var(--room-measure) + 32px);
+  margin: 0 auto;
+  padding: var(--fx-space-6) 16px var(--fx-space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-6);
+}
+
+.wide {
+  max-width: calc(var(--room-measure) + 32px);
+}
+
+.greeting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: var(--fx-text-sm);
+  color: var(--ra-ink);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* The room's name on its front page: the one large line a person meets. */
+.greeting .title {
+  font-size: clamp(1.875rem, 1.2rem + 3vw, 2.75rem);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+/* Heads in the canon's display face (Sora), as every den page's. */
+.title {
+  margin: 0;
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  font-size: 1.75rem;
+  line-height: var(--fx-leading-display);
+  letter-spacing: var(--fx-track-display);
+  overflow-wrap: anywhere;
+}
+
+.lede {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.item {
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--fx-space-4);
+  align-items: flex-start;
+  min-height: 64px;
+  padding: var(--fx-space-4);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color var(--fx-motion) var(--fx-ease),
+    box-shadow var(--fx-motion) var(--fx-ease),
+    transform var(--fx-motion) var(--fx-ease);
+}
+
+a.item:hover {
+  border-color: var(--ra);
+  box-shadow: var(--fx-shadow-sm);
+  transform: translateY(-1px);
+}
+
+a.item:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.item:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+
+.itemIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--fx-radius);
+  background: var(--ra-whisper);
+  color: var(--ra-ink);
+}
+
+.itemText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.itemTitle {
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.itemSummary {
+  color: var(--fx-muted);
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+}
+
+.tags:empty {
+  display: none;
+}
+
+.tag {
+  font-size: var(--fx-text-xs);
+  color: var(--fx-muted);
+}
+
+.tagUpdated {
+  font-size: var(--fx-text-xs);
+  color: var(--ra-ink);
+  font-weight: 600;
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+}
+
+.article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  min-width: 0;
+}
+
+.articleHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fx-space-1);
+  min-height: 44px;
+  margin: calc(var(--fx-space-3) * -1) 0 calc(var(--fx-space-3) * -1) calc(var(--fx-space-1) * -1);
+  color: var(--fx-muted);
+  text-decoration: none;
+  font-size: var(--fx-text-ui);
+  font-weight: 600;
+  align-self: flex-start;
+  transition: color var(--fx-motion) var(--fx-ease);
+}
+
+.back:hover {
+  color: var(--ra-ink);
+}
+
+/* The chevron points the way back, and leans into it on hover. */
+.back svg {
+  transform: rotate(180deg);
+  transition: transform var(--fx-motion) var(--fx-ease);
+}
+
+.back:hover svg {
+  transform: rotate(180deg) translateX(2px);
+}
+
+.back:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+}
+
+.primary {
+  composes: fx-btn fx-btn-touch from global;
+  background: var(--ra-fill);
+  border-color: var(--ra-fill);
+  color: var(--ra-on-fill);
+}
+
+.secondary {
+  composes: fx-btn fx-btn-touch from global;
+}
+
+.body {
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* A doc whose first line is its own title again: the item's heading has said it. */
+.body[data-title-repeated] :global(.lib-delivered) > :first-child {
+  display: none;
+}
+
+.body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.body table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.media {
+  display: block;
+  width: 100%;
+  max-height: 80dvh;
+  border-radius: var(--fx-radius);
+  background: var(--ra-whisper);
+}
+
+.locked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-5);
+  border: 1px dashed var(--fx-line-strong);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+}
+
+.lockedHead {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  margin: 0;
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  font-size: 1.125rem;
+}
+
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--fx-space-3);
+}
+
+.pagerLink {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  min-height: 44px;
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+  transition:
+    border-color var(--fx-motion) var(--fx-ease),
+    box-shadow var(--fx-motion) var(--fx-ease);
+}
+
+.pagerLink:hover {
+  border-color: var(--ra);
+  box-shadow: var(--fx-shadow-sm);
+}
+
+.pagerLink:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+
+.pagerNext {
+  text-align: right;
+  grid-column: 2;
+}
+
+.pagerLabel {
+  font-size: var(--fx-text-xs);
+  color: var(--fx-muted);
+}
+
+.pagerTitle {
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.foot {
+  padding: var(--fx-space-4) 16px var(--fx-space-6);
+  border-top: 1px solid var(--fx-line-soft);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.footLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--fx-space-5);
+}
+
+.footLinks > span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.footCredit {
+  font-size: var(--fx-text-xs);
+}
+
+.foot a {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.card {
+  composes: fx-card from global;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  padding: var(--fx-space-8) var(--fx-space-6) var(--fx-space-6);
+  border-top: 3px solid var(--ra);
+  width: 100%;
+  max-width: 460px;
+  /* A message page is one card: it stands a little down the screen, not against its top edge. */
+  margin: clamp(0px, 8vh, 96px) auto 0;
+}
+
+.prose {
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+}
+
+.prose h2 {
+  font-size: 1.125rem;
+  margin: var(--fx-space-5) 0 var(--fx-space-2);
+}
+
+.prose ul {
+  padding-left: 1.25rem;
+  margin: 0;
+}
+
+/* A link in a visitor's prose (the address to write to) wears the room's ink, underlined, never the browser's blue. */
+.prose a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pdf {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--fx-space-3);
+  width: 100%;
+}
+
+.pdfPage {
+  position: relative;
+  max-width: 100%;
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-sm);
+}
+
+.pdfPage canvas {
+  display: block;
+  max-width: 100%;
+}
+
+.pdfCount {
+  font-size: var(--fx-text-sm);
+  color: var(--fx-muted);
+}
+
+@media print {
+  .noPrint .main,
+  .noPrint .bar {
+    display: none;
+  }
+
+  /* Before the page's foot, which still prints, and about this page: printing is chosen item by item. */
+  .noPrint::before {
+    content: "Printing is turned off for this page.";
+    display: block;
+    padding: 2rem;
+  }
+}
+
+@media (min-width: 900px) {
+  .title {
+    font-size: 2.25rem;
+  }
+
+  .main {
+    padding-top: var(--fx-space-10);
+  }
+}
+
+/* A manager's preview (0044): one quiet band under the bar, the column's measure, never the room's accent. */
+.preview {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: var(--fx-space-2) 16px;
+  border-bottom: 1px solid var(--fx-line-soft);
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+  font-size: var(--fx-text-ui);
+  text-align: center;
+}
+
+/* A wide item's body: as wide as --room-wide, or the screen less its gutters, centred on the column. */
+.breakout {
+  --breakout-w: min(var(--room-wide, 1040px), calc(100vw - 32px));
+  width: var(--breakout-w);
+  max-width: none;
+  margin-inline: calc((100% - var(--breakout-w)) / 2);
+  min-width: 0;
+}
+
+/*
+ * The sender's card on arrival (0044): their note, as a short letter in the room's whisper, signed with their face
+ * and name. With no note it is the signature alone.
+ */
+.sender {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  padding: var(--fx-space-5);
+  border-radius: var(--fx-radius-lg);
+  background: var(--ra-whisper);
+}
+
+/* Who sent it, with no card: no message was written (or, on the owner's page, none yet). */
+.senderPlain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.senderBy {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-3);
+}
+
+.senderName {
+  margin: 0;
+  font-weight: 600;
+}
+
+.senderOrg {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-ui);
+}
+
+.senderNote {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* A shut item's tag on the home's list: when it opens, in the room's ink. */
+.tagShut {
+  font-size: var(--fx-text-xs);
+  color: var(--ra-ink);
+  font-weight: 600;
+}
+
+/*
+ * The standard front page's list (lib/rooms/front-page.ts): every item with a line about it, what kind of thing it
+ * is and whether it is new to this reader, in the sections its owner named. One column at every width, so a
+ * summary keeps its measure; a long room (.itemsDense) closes its rows up.
+ */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+}
+
+.listHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fx-space-1) var(--fx-space-3);
+}
+
+.listCount {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+/* A long room's sections, as links down the page: the touch register, wrapping on a phone. */
+.jump {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+}
+
+.jumpLink {
+  composes: fx-btn fx-btn-touch from global;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-6);
+}
+
+.sectionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  scroll-margin-top: var(--fx-space-6);
+}
+
+.sectionHead {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--fx-space-1) var(--fx-space-2);
+  font-family: var(--fx-font-display);
+  font-weight: 600;
+  font-size: 1.125rem;
+  line-height: var(--fx-leading-display);
+  overflow-wrap: anywhere;
+}
+
+.sectionCount {
+  font-family: var(--fx-font-body, inherit);
+  font-weight: 400;
+  font-size: var(--fx-text-sm);
+  color: var(--fx-muted);
+}
+
+.itemsDense {
+  gap: var(--fx-space-2);
+}
+
+.itemsDense .item {
+  min-height: 56px;
+  padding: var(--fx-space-3);
+}
+
+.itemTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--fx-space-1) var(--fx-space-2);
+}
+
+/* "New" and "Updated": the one filled mark on the list, in the room's own fill under white (4.5:1, lib/rooms/look.ts). */
+.badge {
+  flex: none;
+  padding: 0 var(--fx-space-2);
+  border-radius: var(--fx-radius-pill);
+  background: var(--ra-fill);
+  color: var(--ra-on-fill);
+  font-size: var(--fx-text-xs);
+  font-weight: 600;
+  line-height: 1.7;
+}
+
+/* A line about the item: its summary, or its own opening words, never more than three lines on the list. */
+.itemAbout {
+  color: var(--fx-muted);
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.itemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--fx-space-1) var(--fx-space-3);
+}
+
+.itemMeta:empty {
+  display: none;
+}
+
+.itemGo {
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  color: var(--fx-muted);
+  transition:
+    color var(--fx-motion) var(--fx-ease),
+    transform var(--fx-motion) var(--fx-ease);
+}
+
+.item:hover .itemGo {
+  color: var(--ra-ink);
+  transform: translateX(2px);
+}
+
+/* The credit under a page with no room around it (an arrival, a closed room, a link that is not active). */
+.credit {
+  padding: var(--fx-space-5) 16px var(--fx-space-8);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  text-align: center;
+}
+
+.credit a {
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* A message page (an arrival, a closed room, a link that is not active): its one card, centred on a quiet page. */
+.pageDoor .main {
+  justify-content: flex-start;
+}
+
+/* A step into a custom room this browser has opened: the page stands on the ground that room's page reported
+   (DoorGround.tsx). The card keeps its paper; the credit, the one line on the ground itself, is inked to hold on it. */
+.pageDoor[data-tone] {
+  background: var(--door-ground);
+}
+
+.pageDoor[data-tone="mid"] .credit {
+  color: var(--fx-ink);
+}
+
+.pageDoor[data-tone="dark"] .credit {
+  color: var(--fx-surface);
+}
+
+.doorTitle {
+  composes: title;
+  font-size: 1.5rem;
+  text-wrap: balance;
+}
+
+/*
+ * Arriving: the page's parts come up once, a breath apart, and then stay put. Nothing moves for someone who asked
+ * for less motion, and nothing waits on it: each part is in the document from the first byte.
+ */
+@keyframes roomRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.page .main > * {
+  animation: roomRise 420ms var(--fx-ease) both;
+}
+
+.page .main > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.page .main > :nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.page .main > :nth-child(n + 4) {
+  animation-delay: 180ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page .main > * {
+    animation: none;
+  }
+
+  a.item:hover,
+  .item:hover .itemGo {
+    transform: none;
+  }
+}
+
+@media (min-width: 900px) {
+  .sender {
+    padding: var(--fx-space-6);
+  }
+}
+
+/*
+ * An item opened from a custom room: what is Library's own on the page wears the
+ * room's colour, so the way on and the question read as the room's, not as a template's.
+ */
+.page[data-custom-item] .pagerLink {
+  border-color: color-mix(in srgb, var(--ra) 28%, var(--fx-line));
+  background: var(--ra-whisper);
+}
+
+.page[data-custom-item] .pagerLabel {
+  color: var(--ra-ink);
+  font-weight: 600;
+  letter-spacing: var(--fx-track-caps);
+  text-transform: uppercase;
+}
+
+.page[data-custom-item] .main {
+  padding-top: var(--fx-space-6);
+}
+
+.page[data-custom-item] :global(#ask) {
+  margin-top: 0;
+  border-color: color-mix(in srgb, var(--ra) 28%, var(--fx-line));
+  border-top: 3px solid var(--ra);
+}
+
+.page[data-custom-item] .body a {
+  color: var(--ra-ink);
+}

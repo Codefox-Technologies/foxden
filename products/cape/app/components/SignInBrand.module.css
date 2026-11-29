@@ -1,0 +1,18 @@
+/* Sign-in (design pass phase 7): the mark rings on the SA cadence — 0.4 s on, 0.2 s off, 0.4 s on, 2 s off — twice, then rests. */
+.brand { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.ring { position: relative; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; }
+/* Signal rings behind the card, centred on the mark: the card's own ground covers them inside it. */
+.ring::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 1800px; height: 1800px; margin: -900px 0 0 -900px; border-radius: 50%; pointer-events: none;
+  background: repeating-radial-gradient(circle, transparent 0 71px, color-mix(in srgb, var(--fx-accent) 24%, transparent) 71px 72px);
+  mask-image: radial-gradient(circle, black 0 22%, transparent 60%); }
+.face { position: relative; display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; background: var(--fx-surface);
+  box-shadow: 0 0 0 2px var(--fx-accent), 0 0 0 8px color-mix(in srgb, var(--fx-accent) 16%, transparent), var(--fx-shadow-md); animation: shake 3s linear 0.3s 2; }
+.face img { display: block; }
+.ripple { position: absolute; inset: 8px; border-radius: 50%; border: 2px solid var(--fx-accent); opacity: 0; animation: ripple 3s cubic-bezier(0.2, 0.7, 0.3, 1) 0.3s 2; }
+.ripple + .ripple { animation-delay: 0.9s; }
+@keyframes ripple { 0% { transform: scale(1); opacity: 0.8; } 40% { transform: scale(1.9); opacity: 0; } 100% { opacity: 0; } }
+@keyframes shake { 0%, 13.3%, 20%, 33.3% { transform: rotate(0); } 3%, 23% { transform: rotate(-4deg); } 8%, 28% { transform: rotate(4deg); } 34%, 100% { transform: none; } }
+/* A stacking context of its own, so the rings paint over the screen's ground and under the card. */
+:global(.fx-screen):has(.ring) { overflow: clip; isolation: isolate; }
+:global(.fx-screen-brand):has(.ring) { margin-bottom: 26px; }
+@media (prefers-reduced-motion: reduce) { .face, .ripple { animation: none; } }

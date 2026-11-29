@@ -1,0 +1,305 @@
+/* Form foundations. Native controls keep their semantics; the chassis owns
+   colour, geometry and motion. Import only where the new library is used. */
+@layer components {
+  /* A key cap at full strength wherever the kit is worn: ui.css draws it at 0.85 opacity on a ground tinted with its
+     own colour, which measured 4.0:1 under muted text (the Help popover). ui.css stays as it is for products that
+     have not adopted the kit. */
+  .fx-kbd { opacity: 1; font-family: var(--fx-font-mono, "Fragment Mono"), monospace; font-size: 11px; margin-left: 0; margin-inline-start: 2px; }
+
+  /* Existing controls keep their geometry and size variants under the kit. A label stays on one line wherever it fits
+     and wraps only when the button is wider than its container: the button hugs its label up to the container's edge,
+     never shrinks in a flex row to wrap early, and a wrapped label keeps its lines apart inside the same height. */
+  .fx-btn { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); white-space: normal; overflow-wrap: normal; line-height: 1.2; }
+  .fx-btn-icon { white-space: nowrap; }
+  .fx-btn:not(.fx-btn-icon) { width: fit-content; max-width: 100%; padding-block: 4px; }
+  :where(.fx-btn) { flex-shrink: 0; }
+  /* The bottom sheet's actions keep ui.css's full width on a phone; the hug above would otherwise undo it. */
+  @media (max-width: 639px) { .fx-dialog-foot > .fx-btn:not(.fx-btn-icon) { width: 100%; } }
+  /* The sign-in card's doors and submit keep ui.css's full width for the same reason: the hug above outranks
+     `.fx-screen-cta` and `.fx-screen-submit` (0,2,0 against 0,1,0, same layer), so under the kit every
+     SignInScreen button shrank to its label. */
+  .fx-screen-card .fx-btn.fx-screen-cta, .fx-screen-card .fx-btn.fx-screen-submit { width: 100%; }
+  .fx-btn > svg { width: 16px; height: 16px; }
+
+  /* Fields share real tracks, so a longer hint never moves just one control.
+     Empty hint/error tracks collapse; narrow containers restore natural flow. */
+  .fx-form-grid-frame { container: form-grid / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; }
+  .fx-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--fx-space-6); }
+  .fx-form-grid[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fx-form-grid > :is(.fx-field, .fx-form-field) { display: grid; grid-template-rows: subgrid; grid-row: span 4; gap: 0; align-content: start; padding-bottom: var(--fx-space-4); }
+  .fx-form-grid > :is(.fx-field, .fx-form-field) > * { grid-row: 3; align-self: start; margin-block: 0; }
+  .fx-form-grid > :is(.fx-field, .fx-form-field) > :is(.fx-label, .fx-form-label) { grid-row: 1; margin-bottom: 6px; }
+  .fx-form-grid > :is(.fx-field, .fx-form-field) > :is(.fx-hint, .fx-form-hint) { grid-row: 2; margin-bottom: 6px; }
+  .fx-form-grid > :is(.fx-field, .fx-form-field) > :is(.fx-error, .fx-form-error) { grid-row: 4; margin-top: 6px; }
+  @container form-grid (max-width: 799px) { .fx-form-grid[data-columns="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container form-grid (max-width: 559px) { .fx-form-grid, .fx-form-grid[data-columns="3"] { grid-template-columns: minmax(0, 1fr); } }
+
+  .fx-form-field, .fx-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  /* The original Field puts its hint after its control. Opting into the kit
+     gives both field APIs the same visual reading order. */
+  .fx-field > * { order: 2; }
+  .fx-field > .fx-label { order: 0; }
+  .fx-field > .fx-hint { order: 1; }
+  .fx-field > .fx-error { order: 3; }
+  .fx-form-field, .fx-field, .fx-label, .fx-label-sm, .fx-fieldset,
+  .fx-form-section, .fx-form-actions, .fx-input-wrap, .fx-textarea-wrap,
+  .fx-choice, .fx-choice-group, .fx-link, .fx-spinner-status {
+    font-family: var(--fx-font-body, "Source Sans 3"), sans-serif;
+    font-size: 14px; font-weight: 400;
+  }
+  .fx-form-label, .fx-label { color: var(--fx-ink); font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .fx-form-optional { margin-inline-start: 8px; color: var(--fx-muted); font-size: 12px; font-weight: 500; }
+  .fx-form-hint, .fx-form-error, .fx-hint, .fx-error { margin: 0; font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: break-word; }
+  .fx-form-hint, .fx-hint { color: var(--fx-muted); }
+  .fx-label-sm { color: var(--fx-muted); font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .fx-form-error, .fx-error { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 6px; color: var(--fx-danger); }
+  .fx-form-error > svg { flex: none; width: 14px; height: 14px; margin-block-start: 3px; }
+  /* The legacy FieldError gets the same alert glyph as a mask in its own colour, so its markup (which products render
+     today) does not change. */
+  .fx-error::before { content: ""; flex: none; width: 14px; height: 14px; margin-block-start: 3px; background: currentColor; -webkit-mask: var(--fx-error-glyph) center / contain no-repeat; mask: var(--fx-error-glyph) center / contain no-repeat; }
+  .fx-error { --fx-error-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v4.5M12 16h.01'/%3E%3C/svg%3E"); }
+  .fx-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 12px; }
+  .fx-fieldset-legend { margin-bottom: 10px; padding: 0; font-size: 14px; font-weight: 600; color: var(--fx-ink); }
+  .fx-form-section { display: grid; gap: 24px; padding-block: 28px; border-bottom: 1px solid var(--fx-line); min-width: 0; }
+  .fx-form-section-head { min-width: 0; }
+  .fx-form-section-title { margin: 0; font-family: var(--fx-font-display, "Sora"), sans-serif; font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--fx-ink); }
+  .fx-form-section-description { margin: 8px 0 0; font-size: 13px; font-weight: 400; line-height: 1.6; color: var(--fx-muted); max-width: 34ch; }
+  .fx-form-section-fields { display: grid; align-content: start; gap: 20px; min-width: 0; }
+  .fx-form-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding-block: 20px; }
+  .fx-form-actions-sticky { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--fx-line); background: var(--fx-surface); }
+  @media (min-width: 900px) {
+    .fx-form-section { grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 40px; }
+  }
+
+  .fx-input-wrap, .fx-textarea-wrap {
+    --fx-input-height: var(--fx-control-h);
+    --fx-input-padding: 12px;
+    --fx-input-font: 14px;
+    min-width: 0;
+    color: var(--fx-ink);
+    font-size: var(--fx-input-font);
+  }
+  :is(.fx-input-wrap, .fx-textarea-wrap)[data-size="touch"] { --fx-input-height: 44px; --fx-input-padding: 14px; --fx-input-font: 16px; }
+  :is(.fx-input-wrap, .fx-textarea-wrap)[data-size="sm"] { --fx-input-height: var(--fx-control-h-sm); --fx-input-padding: 10px; --fx-input-font: 13px; }
+  :is(.fx-input-wrap, .fx-textarea-wrap)[data-size="xs"] { --fx-input-height: 26px; --fx-input-padding: 8px; --fx-input-font: 12px; }
+  .fx-input-wrap {
+    display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%;
+    min-height: var(--fx-input-height); padding-inline: var(--fx-input-padding);
+    border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius);
+    background: var(--fx-surface);
+    transition: border-color var(--fx-motion) var(--fx-ease);
+  }
+  .fx-input-wrap:hover:not([data-disabled]):not(:has(.fx-input-control:disabled)):not([data-readonly]):not([data-invalid]) {
+    border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink));
+  }
+  .fx-input-control {
+    display: block; box-sizing: border-box; min-width: 0; width: 100%; flex: 1;
+    min-height: calc(var(--fx-input-height) - 2px); padding: 0; border: 0; border-radius: inherit;
+    background: transparent; color: inherit; font: inherit; line-height: 1.5;
+  }
+  .fx-input-control[type="search"]::-webkit-search-cancel-button { appearance: none; }
+  .fx-input-control::placeholder, .fx-textarea-control::placeholder { color: var(--fx-muted); opacity: 1; }
+  /* The inner control delegates its ring to the surrounding border, including
+     adornments. Transparent outline retains a forced-colours fallback. */
+  .fx-input-control:focus-visible { outline: var(--fx-focus-width) solid transparent; }
+  .fx-input-wrap:focus-within, .fx-input-wrap:has(.fx-input-control:focus-visible) {
+    outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
+  }
+  .fx-input-leading, .fx-input-trailing, .fx-input-unit { font-size: 13px; font-weight: 400; display: inline-flex; align-items: center; flex: none; gap: 4px; color: var(--fx-muted); white-space: nowrap; }
+  .fx-input-leading > svg, .fx-input-trailing > svg { width: 16px; height: 16px; }
+  .fx-input-action, .fx-number-step {
+    display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box;
+    min-width: 24px; height: calc(var(--fx-input-height) - 6px); min-height: 24px; padding: 2px; border: 0;
+    border-radius: calc(var(--fx-radius) - 3px); background: transparent; color: var(--fx-muted); cursor: pointer;
+  }
+  .fx-input-action:hover:not(:disabled), .fx-number-step:hover:not(:disabled) { background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  .fx-input-action:active:not(:disabled), .fx-number-step:active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-input-action:disabled, .fx-number-step:disabled { opacity: 0.45; cursor: not-allowed; }
+  .fx-input-action:focus-visible, .fx-number-step:focus-visible,
+  .fx-textarea-control:focus-visible, .fx-checkbox:focus-visible,
+  .fx-radio:focus-visible, .fx-switch:focus-visible, .fx-link:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
+  }
+  .fx-input-action:focus-visible, .fx-number-step:focus-visible { outline-offset: -2px; }
+  /* An action keeps its own ring; the input ring belongs to the text entry. */
+  .fx-input-wrap:has(:is(.fx-input-action, .fx-number-step):focus-visible) { outline-color: transparent; }
+  .fx-number-steppers { display: inline-flex; gap: 2px; }
+  /* Never under WCAG 2.5.8's 24px, the xs field included; a finger gets 44px wherever the
+     field is tall enough to hold a real step (every size but xs). */
+  @media (pointer: coarse) { .fx-input-wrap:not([data-size="xs"]) .fx-number-step { min-width: 44px; } }
+  .fx-input-keycap { display: inline-flex; color: var(--fx-muted); font-size: 12px; }
+  /* A keyboard hint is noise where there is no keyboard: the cap names a key
+     a touch device has no way to press, and it is decoration only (aria-hidden),
+     so dropping it loses nothing. */
+  @media (pointer: coarse) { .fx-input-keycap { display: none; } }
+  .fx-input-wrap:focus-within .fx-input-keycap { visibility: hidden; }
+  /* Read-only and disabled fields sit on the grey step, never the species panel (canon v9.3). */
+  .fx-input-wrap[data-readonly], .fx-textarea-wrap[data-readonly] .fx-textarea-control { background: var(--fx-grey-soft, var(--fx-surface-2)); }
+  .fx-input-wrap[data-disabled], .fx-input-wrap:has(.fx-input-control:disabled), .fx-textarea-wrap[data-disabled] .fx-textarea-control, .fx-textarea-control:disabled { background: var(--fx-grey-soft, var(--fx-surface-2)); border-color: var(--fx-line); color: var(--fx-muted); cursor: not-allowed; }
+  .fx-input-control:disabled { cursor: not-allowed; }
+  .fx-input-wrap[data-invalid], .fx-textarea-wrap[data-invalid] .fx-textarea-control { border-color: var(--fx-danger); }
+  .fx-textarea-wrap { display: grid; gap: 6px; }
+  .fx-textarea-control {
+    display: block; box-sizing: border-box; width: 100%; min-width: 0; padding: 8px var(--fx-input-padding);
+    border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius);
+    background: var(--fx-surface); color: inherit; font: inherit; line-height: 1.5; resize: vertical;
+    transition: border-color var(--fx-motion) var(--fx-ease);
+  }
+  .fx-textarea-control:hover:not(:disabled):not(:read-only):not([aria-invalid="true"]) { border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink)); }
+  .fx-textarea-control[data-autogrow] { field-sizing: content; min-height: calc(var(--fx-textarea-rows, 3) * 1lh + 18px); max-height: calc(var(--fx-textarea-max-rows, infinity) * 1lh + 18px); }
+  .fx-textarea-count { margin: 0; justify-self: end; color: var(--fx-muted); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .fx-textarea-count[data-tone="warn"] { color: var(--fx-warn); }
+  .fx-textarea-count[data-tone="danger"] { color: var(--fx-danger); }
+
+  /* 24px tall at least: a one-line choice (a 14px label at 1.5) drew 21px, under WCAG 2.5.8's target floor. */
+  .fx-choice { --fx-choice-size: 18px; display: flex; align-items: flex-start; gap: 10px; min-width: 0; min-height: 24px; cursor: pointer; color: var(--fx-ink); }
+  .fx-choice[data-size="sm"] { --fx-choice-size: 16px; gap: 8px; }
+  .fx-choice[data-size="xs"] { --fx-choice-size: 14px; gap: 6px; }
+  .fx-choice[data-size="xs"] .fx-choice-label { font-size: 12px; }
+  .fx-choice[data-size="xs"] .fx-choice-description { font-size: 12px; }
+  .fx-choice[data-size="touch"] { --fx-choice-size: 22px; min-height: 44px; align-items: center; gap: 12px; }
+  .fx-choice-content { display: grid; gap: 3px; min-width: 0; }
+  .fx-choice-label { font-size: 14px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
+  .fx-choice-description { color: var(--fx-muted); font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: break-word; }
+  .fx-checkbox, .fx-radio {
+    appearance: none; position: relative; display: grid; place-content: center; flex: none; box-sizing: border-box;
+    width: var(--fx-choice-size); height: var(--fx-choice-size); margin: 2px 0 0;
+    border: 1.5px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius-sm, 4px);
+    background: var(--fx-surface); color: var(--fx-accent-fill-ink); cursor: inherit;
+    transition: background var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease);
+  }
+  .fx-radio { border-radius: var(--fx-radius-pill); }
+  :is(.fx-checkbox, .fx-radio):hover:not(:checked):not(:indeterminate):not(:disabled):not([aria-readonly="true"]) { border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink)); }
+  .fx-checkbox:checked, .fx-checkbox:indeterminate, .fx-radio:checked { background: var(--fx-accent-fill); border-color: var(--fx-accent-fill); }
+  /* The tick is a drawn check: two thirds of the box (12px on 18), the 24 grid's stroke of 3, its path centred on
+     the box by its mass rather than its corners. The bar is the same stroke. Both are always drawn and clipped away
+     while unchecked, so checking wipes the mark in from the left; a transition only fires on a change, so a box
+     that opens checked shows its tick at once and only the person's own click animates. */
+  .fx-checkbox {
+    --fx-check-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 12.5l5 5 10-10'/%3E%3C/svg%3E");
+  }
+  .fx-checkbox:indeterminate {
+    --fx-check-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E");
+  }
+  .fx-checkbox::after {
+    content: ""; width: calc(var(--fx-choice-size) * 2 / 3); height: calc(var(--fx-choice-size) * 2 / 3);
+    background: currentColor; -webkit-mask: var(--fx-check-glyph) center / contain no-repeat; mask: var(--fx-check-glyph) center / contain no-repeat;
+    clip-path: inset(0 100% 0 0);
+  }
+  .fx-checkbox:is(:checked, :indeterminate)::after { clip-path: inset(0); transition: clip-path var(--fx-motion) var(--fx-ease); }
+  /* The radio's dot grows from nothing on the same terms. */
+  .fx-radio::after { content: ""; width: calc(var(--fx-choice-size) / 3); height: calc(var(--fx-choice-size) / 3); background: var(--fx-accent-fill-ink); border-radius: var(--fx-radius-pill); scale: 0; }
+  .fx-radio:checked::after { scale: 1; transition: scale var(--fx-motion) var(--fx-ease); }
+  /* Pressing an empty control takes the pressed ground and edge (its own border, one line); pressing a checked one
+     deepens its fill, so a click never looks as if it switched the control off on the way down. */
+  :is(.fx-checkbox, .fx-radio):active:not(:disabled):not([aria-readonly="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); border-color: var(--fx-pressed-edge, var(--fx-accent)); }
+  :is(.fx-checkbox:checked, .fx-checkbox:indeterminate, .fx-radio:checked):active:not(:disabled):not([aria-readonly="true"]) { background: var(--fx-accent-fill-hover); border-color: var(--fx-accent-fill-hover); }
+  .fx-choice[data-disabled], .fx-choice:has(input:disabled) { color: var(--fx-muted-soft); cursor: not-allowed; }
+  .fx-choice[data-readonly] { cursor: default; }
+  :is(.fx-checkbox, .fx-radio):disabled { background: transparent; border-color: var(--fx-line-strong); color: var(--fx-muted-soft); box-shadow: none; }
+  .fx-radio:disabled::after { background: var(--fx-muted); }
+  :is(.fx-checkbox, .fx-radio)[aria-invalid="true"] { border-color: var(--fx-danger); }
+  .fx-choice-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .fx-choice-items { display: flex; flex-direction: column; gap: 14px; }
+  .fx-choice-group[data-orientation="horizontal"] > .fx-choice-items { flex-direction: row; flex-wrap: wrap; gap: 16px 24px; }
+  .fx-radio-cards > .fx-choice-items { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+  .fx-radio-card { position: relative; padding: 16px; border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius); background: var(--fx-surface); }
+  .fx-radio-card .fx-radio { order: 3; margin-inline-start: auto; }
+  .fx-radio-card .fx-choice-content { flex: 1; }
+  .fx-radio-card .fx-choice-label { font-weight: 600; }
+  .fx-radio-card-icon { margin-inline-end: 8px; vertical-align: -2px; display: inline-flex; align-items: center; color: var(--fx-muted); flex: none; }
+  .fx-radio-card-icon > svg { width: 16px; height: 16px; }
+  .fx-radio-card:has(.fx-radio:hover:not(:disabled):not([aria-readonly="true"])), .fx-radio-card:hover:not([data-disabled]):not(:has(.fx-radio:disabled)):not([data-readonly]) { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-radio-card:has(.fx-radio:checked) { background: var(--fx-accent-soft); border-color: transparent; box-shadow: inset 0 0 0 1.5px var(--fx-accent); }
+  .fx-radio-card:has(.fx-radio:checked):hover:not([data-disabled]):not(:has(.fx-radio:disabled)):not([data-readonly]) { background: var(--fx-accent-soft); }
+  .fx-radio-card:has(.fx-radio[aria-invalid="true"]) { box-shadow: inset 0 0 0 1.5px var(--fx-danger); }
+  .fx-radio-card[data-disabled], .fx-radio-card:has(.fx-radio:disabled) { background: transparent; border-color: var(--fx-line-strong); box-shadow: none; color: var(--fx-muted-soft); }
+  .fx-radio-card:has(.fx-radio:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-radio-card .fx-radio:focus-visible { outline-color: transparent; }
+
+  .fx-switch {
+    --fx-switch-width: 32px; --fx-switch-height: 18px;
+    appearance: none; position: relative; display: block; flex: none; box-sizing: border-box;
+    width: var(--fx-switch-width); height: var(--fx-switch-height); margin: 2px 0 0; border: 0;
+    border-radius: var(--fx-radius-pill); background: var(--fx-control-line, var(--fx-muted)); cursor: inherit;
+    transition: background var(--fx-motion) var(--fx-ease);
+  }
+  .fx-choice[data-size="sm"] .fx-switch, .fx-choice[data-size="xs"] .fx-switch { --fx-switch-width: 28px; --fx-switch-height: 16px; }
+  .fx-choice[data-size="touch"] .fx-switch { --fx-switch-width: 40px; --fx-switch-height: 24px; }
+  .fx-switch::after {
+    content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: calc(var(--fx-switch-height) - 4px); height: calc(var(--fx-switch-height) - 4px);
+    border-radius: var(--fx-radius-pill); background: var(--fx-accent-fill-ink);
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--fx-ink) 25%, transparent);
+    transition: transform var(--fx-motion) var(--fx-ease), width var(--fx-motion-press) var(--fx-ease);
+  }
+  .fx-switch:checked { background: var(--fx-accent-fill); }
+  .fx-switch:checked::after { transform: translateX(calc(var(--fx-switch-width) - var(--fx-switch-height))); }
+  .fx-switch:checked:dir(rtl)::after { transform: translateX(calc(var(--fx-switch-height) - var(--fx-switch-width))); }
+  .fx-switch:hover:not(:checked):not(:disabled):not([aria-readonly="true"]) { background: var(--fx-ink-2, var(--fx-muted)); }
+  /* The track has no border, so an off switch takes the pressed edge as an inset; an on one deepens its fill. */
+  .fx-switch:active:not(:disabled):not([aria-readonly="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-switch:checked:active:not(:disabled):not([aria-readonly="true"]) { background: var(--fx-accent-fill-hover); box-shadow: none; }
+  /* Held, the thumb stretches 4px the way it will travel, at the speed of a press; on, it grows to the left so it
+     stays inside the track. Released, it settles back at the ordinary pace. */
+  .fx-switch:active:not(:disabled):not([aria-readonly="true"])::after { width: var(--fx-switch-height); transition-duration: var(--fx-motion-press); }
+  .fx-switch:checked:active:not(:disabled):not([aria-readonly="true"])::after { transform: translateX(calc(var(--fx-switch-width) - var(--fx-switch-height) - 4px)); }
+  .fx-switch:disabled { background: transparent; box-shadow: inset 0 0 0 1px var(--fx-line-strong); }
+  .fx-switch:disabled::after { background: var(--fx-muted-soft); box-shadow: none; }
+  .fx-switch[aria-invalid="true"] { box-shadow: 0 0 0 1.5px var(--fx-danger); }
+  .fx-choice[data-readonly] :is(.fx-checkbox, .fx-radio, .fx-switch):is(:checked, :indeterminate):not(:disabled) { background: var(--fx-grey-mark, var(--fx-muted)); border-color: var(--fx-grey-mark, var(--fx-muted)); }
+  .fx-radio-card[data-readonly]:not([data-disabled]):not(:has(.fx-radio:disabled)) { background: var(--fx-grey-soft, var(--fx-surface-2)); border-color: var(--fx-line); box-shadow: none; }
+  .fx-radio-card[data-readonly]:has(.fx-radio:checked):not([data-disabled]):not(:has(.fx-radio:disabled)) { border-color: transparent; box-shadow: inset 0 0 0 1.5px var(--fx-grey-mark, var(--fx-muted)); }
+  .fx-choice-lock { display: inline-flex; vertical-align: -2px; margin-inline-start: 6px; color: var(--fx-muted); }
+  .fx-choice-label-left { flex-direction: row-reverse; justify-content: space-between; }
+
+  .fx-link { color: var(--fx-accent-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-link:visited { color: var(--fx-accent-ink); }
+  .fx-link:hover { text-decoration-thickness: 2px; }
+  .fx-link:active { color: var(--fx-accent-deep, var(--fx-accent-ink)); text-decoration-line: underline; text-decoration-thickness: 2px; }
+  /* A standalone link is not inside a sentence, so WCAG 2.5.8's inline exemption does not cover it: 24px tall at least (a 14px label drew 21px). */
+  .fx-link-standalone { display: inline-flex; align-items: center; min-height: 24px; text-decoration: none; font-weight: 500; }
+  .fx-link-standalone:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+  .fx-link-arrow { display: inline-block; width: 14px; height: 14px; margin-inline-start: 4px; vertical-align: -2px; }
+  /* An icon passed into a link with its words aligns like the arrow and keeps the same gap from them. */
+  .fx-link > :is(.fx-link-icon-lead, .fx-link-icon-trail) { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; }
+  .fx-link > .fx-link-icon-lead { margin-inline-end: 4px; }
+  .fx-link > .fx-link-icon-trail { margin-inline-start: 4px; }
+  .fx-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .fx-spinner-status { display: inline-flex; align-items: center; }
+  .fx-kit-spinner, .fx-input-spinner { display: inline-block; flex: none; box-sizing: border-box; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: var(--fx-radius-pill); animation: fx-kit-spin 700ms linear infinite; }
+  .fx-kit-spinner[data-size="xs"] { width: 12px; height: 12px; }
+  .fx-kit-spinner[data-size="sm"] { width: 14px; height: 14px; }
+  .fx-kit-spinner[data-size="touch"] { width: 22px; height: 22px; }
+  @keyframes fx-kit-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-input-wrap, .fx-textarea-control, .fx-checkbox, .fx-radio, .fx-switch, .fx-switch::after,
+    .fx-checkbox:is(:checked, :indeterminate)::after, .fx-radio:checked::after,
+    .fx-switch:active:not(:disabled):not([aria-readonly="true"])::after { transition: none; }
+    .fx-kit-spinner, .fx-input-spinner { animation: none; }
+  }
+  @media (forced-colors: active) {
+    .fx-checkbox, .fx-radio, .fx-switch { forced-color-adjust: none; border-color: ButtonText; background: Canvas; color: HighlightText; }
+    .fx-checkbox:checked, .fx-checkbox:indeterminate, .fx-radio:checked, .fx-switch:checked { background: Highlight; border-color: Highlight; }
+    .fx-radio:checked::after, .fx-switch::after { background: HighlightText; }
+    .fx-switch { border: 1px solid ButtonText; }
+  }
+  .fx-radio-card[data-disabled] :is(.fx-choice-label, .fx-choice-description), .fx-radio-card:has(.fx-radio:disabled) :is(.fx-choice-label, .fx-choice-description) { color: var(--fx-muted-soft); }
+  /* Hover is the neutral step; the species wash belongs to selection and the press. */
+  .fx-btn.fx-btn-ghost:not(:disabled):not([aria-disabled="true"]):hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  /* Pressed draws one line, the button's own border in the pressed edge: a second, inset line made a 2px frame
+     heavier than the focus ring. The lift goes too, because a pressed button is down on the page. */
+  .fx-btn.fx-btn.fx-btn:not(.fx-btn-primary):not(.fx-btn-danger):is(:active, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); color: var(--fx-ink); border-color: var(--fx-pressed-edge, var(--fx-accent)); box-shadow: none; transform: none; }
+  /* ui.css draws a native select's chevron at the right; under rtl it and its room sit at the left. */
+  .fx-select:not([multiple]):not([size]):dir(rtl) { padding-right: 12px; padding-left: 34px; background-position: 14px 55%, 19px 55%; }
+  /* ui.css places the segment thumb from the left; under rtl the segments run from the right. */
+  .fx-seg:dir(rtl) > .fx-seg-thumb { left: auto; right: 3px; transform: translateX(calc(-100% * var(--fx-seg-index, 0))); }
+  :is(.fx-filter-chip, .fx-filter-clear, .fx-seg-item, .fx-card-link):active:not(:disabled):not([aria-disabled="true"]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-switch:not(:checked):active:not(:disabled):not([aria-readonly="true"])::after { background: var(--fx-grey-mark, var(--fx-muted)); }
+
+  /* A loading icon button has room for one glyph: the spinner takes the icon's place rather than squeezing in
+     beside it (under the kit, so a product that has not opted in is unchanged). */
+  .fx-btn-icon[aria-busy="true"] > :not(.fx-spinner) { display: none; }
+
+  /* A key cap on a primary darkens the fill under it (white text stays AA); ui.css's cap mixes white in and fades it. */
+  .fx-btn-primary .fx-kbd { opacity: 1; background: color-mix(in oklab, var(--fx-accent-deep, var(--fx-ink)) 40%, transparent); }
+}

@@ -1,0 +1,304 @@
+.assistance {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.assistance-summary {
+  margin: 0;
+}
+.assistance-summary .ai-body {
+  font-size: 14px;
+}
+.ai-trigger {
+  gap: 6px;
+  font-size: 13px;
+}
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.assistance p {
+  margin: 8px 0;
+}
+.ai-evidence span {
+  color: var(--fx-muted);
+  font-size: 13px;
+}
+/* In flight: the mark, three dots breathing in sequence, one line of status. */
+.ai-pending {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.ai-pending .brand-mark {
+  flex-shrink: 0;
+}
+.assistance .ai-pending .ai-notice {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--fx-ink);
+}
+.ai-pending-aside {
+  color: var(--fx-muted);
+}
+.ai-dots {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.ai-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--fx-accent);
+  opacity: 0.35;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-dots span {
+    animation: ai-dot 1.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+  .ai-dots span:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+  .ai-dots span:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+}
+@keyframes ai-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+/* The assistance card: a plum rule and a byline, not a box. */
+.ai-result {
+  position: relative;
+  margin: 12px 0;
+  padding: 2px 0 2px 16px;
+}
+.ai-result::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--fx-accent);
+}
+.ai-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+}
+.ai-head .brand-mark {
+  flex-shrink: 0;
+}
+.assistance .ai-head .ai-attribution {
+  margin: 0;
+}
+.ai-result h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fx-ink);
+}
+/* `.ai-attribution` is the suite's machine line now (canon §7.6), so its family,
+   size and colour come from the kit — it was 12.5px, a size no type register
+   has. Only `.ai-reason` keeps a product size, and takes the meta register. */
+.ai-reason {
+  font-size: 13px;
+}
+.assistance .ai-reason {
+  margin: 4px 0 0;
+  color: var(--fx-muted);
+  max-width: 70ch;
+}
+.ai-attribution time {
+  font-variant-numeric: tabular-nums;
+}
+.ai-result .ai-actions {
+  margin-top: 8px;
+}
+.ai-result .ai-actions:empty {
+  display: none;
+}
+/* Nothing to read: head, reason and the dismiss share one compact strip. */
+.ai-result-note {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 2px 0 2px 16px;
+}
+.ai-result-note .ai-reason {
+  margin-top: 2px;
+}
+.ai-result-note > :not(.ai-actions) {
+  grid-column: 1;
+}
+.ai-result-note .ai-actions {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  margin: 0;
+}
+/* `pre-wrap` is for a body printed as text. Once the same box holds rendered markdown the
+   paragraphs carry their own spacing, and preserving the source's newlines on top of them opens a
+   blank line between every block. */
+.ai-body.message-markdown {
+  white-space: normal;
+}
+
+.ai-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 70ch;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.ai-evidence {
+  border-top: 1px solid var(--fx-line);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.ai-evidence h5 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.ai-evidence blockquote {
+  margin: 0 0 12px;
+}
+.ai-evidence a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.ai-evidence span {
+  display: block;
+}
+.ai-evidence p {
+  max-width: 70ch;
+  overflow-wrap: anywhere;
+}
+.ai-notice {
+  display: block;
+  color: var(--fx-muted);
+  font-size: 13px;
+}
+.ai-notice svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+.ai-references {
+  margin: 12px 0;
+}
+.ai-references summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.ai-references ol {
+  padding-left: 20px;
+}
+.ai-references li {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.ai-replace {
+  padding: 12px;
+  border: 1px solid var(--fx-line-strong);
+  margin-bottom: 12px;
+}
+.ai-provenance {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.ai-policy-dialog h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.ai-policy-dialog h3 {
+  margin: 24px 0 0;
+  font-size: 15px;
+}
+.ai-policy-dialog p {
+  line-height: 1.5;
+}
+.ai-policy-dialog label:not(.fx-choice) {
+  display: grid;
+  gap: 6px;
+  margin: 18px 0;
+  font-weight: 600;
+}
+.ai-policy-dialog .fx-choice {
+  margin: 14px 0;
+}
+.ai-policy-dialog .fx-hint + .fx-hint {
+  margin-top: 8px;
+}
+.ai-policy-dialog .ai-actions {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+/* The suite's one failure banner (ErrorNotice) is shaped for the top of a
+   scrolling pane, where its bottom rule is what separates it from the content
+   under it. In the composer's stack it needs the rule the whole way round. */
+.assistance .inline-error {
+  margin-bottom: 8px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+}
+/* At the suite's phone width, and under a thumb. Every `.fx-btn` and
+   `.fx-input` here already arrives at 44px — den.css lifts `--fx-control-h`
+   on this same condition — so what is left is the two targets that are
+   neither: a link in the evidence list and a disclosure's summary. */
+@media (pointer: coarse), (max-width: 639px) {
+  .assistance {
+    padding: 12px 0;
+  }
+  .ai-result-note {
+    padding: 8px 8px 8px 12px;
+  }
+  .ai-evidence a {
+    display: inline-block;
+    padding: 10px 0;
+  }
+  .ai-references summary {
+    min-height: 44px;
+  }
+}
+/* Keep history and the writing task reachable even when evidence is long. */
+.thread .thread-head,
+.thread .ownership {
+  flex-shrink: 0;
+}
+.thread .compose-area {
+  max-height: 72%;
+  overflow-y: auto;
+  flex-shrink: 1;
+  min-height: 0;
+}
+.thread .message-scroll {
+  min-height: 120px;
+}
+.ai-provenance p {
+  margin: 0 0 4px;
+}
+.inbox-ai-status {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.inbox-ai-status p {
+  margin: 6px 0;
+}

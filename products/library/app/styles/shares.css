@@ -1,0 +1,101 @@
+/* Shares (design §8.4; components/shares/): the page's Share button and dialog, what a colleague or an
+   outsider reads, and a share link's steps. Chassis variables only. */
+
+/* The page's Share, under its head. */
+.lib-share-action { display: flex; justify-content: flex-end; margin: calc(-1 * var(--fx-space-3)) 0 var(--fx-space-4); }
+
+.lib-share-form { padding-bottom: var(--fx-space-2); border-bottom: 1px solid var(--fx-line-soft); }
+.lib-share-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--fx-line-soft); }
+.lib-share-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-3) 0;
+  border-bottom: 1px solid var(--fx-line-soft);
+}
+.lib-share-who { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.lib-share-outside { display: inline-flex; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.lib-share-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-ink);
+}
+.lib-share-name { font-weight: var(--fx-weight-label); overflow-wrap: anywhere; }
+.lib-share-row > .fx-btn { flex: none; white-space: nowrap; }
+.lib-share-views > summary { cursor: pointer; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-share-views ul { list-style: none; margin: var(--fx-space-2) 0 0; padding: 0; display: grid; gap: var(--fx-space-1); font-size: var(--fx-text-sm); }
+.lib-share-views li { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) auto; gap: var(--fx-space-1) var(--fx-space-3); }
+.lib-share-views li > * { min-width: 0; overflow-wrap: anywhere; }
+
+/* What was shared, read only: a colleague's /shared/<id> and an outsider's link. */
+/* One column the width of the screen, never of its widest content: a wide table scrolls inside its own box. */
+.lib-shared { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-5); min-width: 0; }
+.lib-shared-head { display: grid; gap: var(--fx-space-1); padding-bottom: var(--fx-space-4); border-bottom: 1px solid var(--fx-line-soft); }
+.lib-shared-from { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-shared-title {
+  margin: 0;
+  font-family: var(--brand-font-display), sans-serif;
+  font-size: 28px;
+  line-height: var(--fx-leading-title);
+  letter-spacing: var(--fx-track-title);
+  overflow-wrap: anywhere;
+}
+.lib-share-meta { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); overflow-wrap: anywhere; }
+.lib-shared-file { display: grid; gap: var(--fx-space-4); min-width: 0; }
+.lib-shared-file-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2) var(--fx-space-3);
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+}
+.lib-shared-file-name { font-weight: var(--fx-weight-label); overflow-wrap: anywhere; margin-right: auto; }
+.lib-page:has(> .lib-shared .lib-artifact-frame) { max-width: calc(1200px + 2 * var(--fx-page-px)); }
+
+/* Shared with me. */
+.lib-shared-list > li { gap: var(--fx-space-3); }
+.lib-shared-list-main { display: grid; gap: 2px; min-width: 0; margin-right: auto; }
+
+/* A share link's own screens: the steps, and the reading column. Phone width first (§11.9). */
+.lib-outside-card { text-align: left; display: grid; gap: var(--fx-space-3); }
+/* A link's step cards hang from one place rather than centring on their height, so its title stays still from the
+   password to the address check (G5). */
+.fx-screen.lib-outside { align-items: flex-start; padding-top: clamp(48px, 16vh, 160px); }
+.lib-outside-from { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); letter-spacing: var(--fx-track-caps); text-transform: uppercase; }
+.lib-outside-title {
+  margin: 0;
+  font-family: var(--brand-font-display), sans-serif;
+  font-size: 22px;
+  line-height: var(--fx-leading-title);
+}
+.lib-outside-card .lib-muted { margin: 0; }
+.lib-outside-card .fx-btn-touch { width: 100%; }
+.lib-code-input { font-family: var(--brand-font-mono), ui-monospace, monospace; font-size: 22px; letter-spacing: 0.3em; }
+/* The shared page reads on its own paper, a column down the window, with the dotted ground (globals.css body)
+   either side of it: the words never stand on the dots. */
+.lib-outside-reading {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  max-width: calc(760px + 2 * var(--fx-page-px));
+  margin: 0 auto;
+  padding: var(--fx-page-py) var(--fx-page-px) var(--fx-space-12);
+  background: var(--fx-surface);
+  color: var(--fx-ink);
+}
+.lib-outside-reading:has(.lib-artifact-frame) { max-width: calc(1200px + 2 * var(--fx-page-px)); }
+.lib-outside-foot { margin-top: var(--fx-space-10); padding-top: var(--fx-space-4); border-top: 1px solid var(--fx-line-soft); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+@media (max-width: 899px) {
+  .lib-share-action { margin-top: 0; }
+  .lib-share-row { flex-direction: column; }
+  .lib-shared-title { font-size: 24px; }
+  .lib-outside-reading { padding: var(--fx-space-5) 16px var(--fx-space-10); }
+}

@@ -1,0 +1,95 @@
+# Env rows every product declares the same way, declared once. A product's own
+# manifest names a set where the rows belong — `- shared: tag-pin` — and
+# `src/manifest/load.ts` splices them in at that position before validation, so
+# the effective contract (what `foxden list <id>`, `foxden config` and the
+# `.env.prod.example` drift test all read) is exactly what the rows below say.
+#
+# Two rules:
+#  - Position is the product's. A set is spliced where its marker sits, because
+#    that order is the order `.env` is written in. Nothing here reorders a file.
+#  - A product that differs does NOT join. Arctic's pull pair is named
+#    RECALL_REGISTRY_* and its updater secret ARCTIC_UPDATER_SECRET, so
+#    recall.yaml spells those out itself rather than overriding a set here —
+#    one spelling per row, wherever it lives.
+
+# The image tag this box runs — every compose file interpolates
+# `image: repo:${TAG:-latest}`. `foxden init` seeds it to the commit `:latest`
+# resolves to on ghcr.io (or `latest`, with a warning, when the registry cannot
+# say); `foxden update` moves it. `optional` because it is the operator's to set
+# too: `foxden config set TAG <sha>` pins or rolls back by hand, and `init`
+# never rewrites a set one.
+tag-pin:
+  - key: TAG
+    kind: optional
+    # 40-hex or `latest`: the updater sidecar accepts nothing else
+    # (commands/update.ts TAG_PATTERN), so the write is gated the same way.
+    shape: sha40-or-latest
+
+# The compose files this install runs, in `-f` order (base + the sizing overlay,
+# `a.yml:b.yml`) — Compose's own variable, so `deploy/restore.sh` and a bare
+# `docker compose` in the install dir see the overlay without guessing from
+# which files exist. `init` re-seeds it from its plan on every run; the CLI's
+# explicit `-f` flags outrank it.
+compose-file:
+  - key: COMPOSE_FILE
+    kind: optional
+
+# The suite apex (packages/shared/src/apps/registry.ts): every peer origin a
+# product reads resolves from it, so no origin is restated per product.
+# Blank = the explicit *_ORIGIN variables, if any, or the feature off.
+apex:
+  - key: CODEFOX_APEX
+    kind: optional
+    # A BARE domain: every peer origin is built as `https://<sub>.<apex>`
+    # (packages/shared/src/apps/registry.ts), so a scheme here yields
+    # `https://crm.https://…` and fails three layers away.
+    shape: domain
+
+# Signs every /apply to the updater sidecar (packages/updater) and opens its
+# status route.
+updater-secret:
+  - key: UPDATER_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+
+# The pull pair. The host's own `docker login` does not reach the updater
+# sidecar — it pulls with its own client — so the pair lives in .env, and
+# both halves are optional, blank means public images and no login.
+updater-pull:
+  - key: UPDATER_REGISTRY_USERNAME
+    kind: prompted
+    prompt: "Registry username (from Codefox)"
+    answerKey: registryUsername
+    optional: true
+  - key: UPDATER_REGISTRY_TOKEN
+    kind: prompted
+    prompt: "Registry pull token"
+    answerKey: registryToken
+    secret: true
+    optional: true
+
+# The sidecar's three tunables, all blank-is-the-default.
+updater-knobs:
+  # The updater's free-disk floor in GB; blank is the compose default, 4.
+  - key: UPDATER_MIN_FREE_GB
+    kind: optional
+    shape: whole-number
+  # How many pre-update database snapshots the updater keeps; blank is 2.
+  - key: UPDATER_SNAPSHOT_KEEP
+    kind: optional
+    shape: whole-number
+  # Automatic updates, read by the updater when it starts: 1 on, blank/0 off.
+  # `foxden update --auto on|off` writes it, and `foxden init` writes 1 into the
+  # first `.env` it makes for any product with a sidecar but Arctic (17 Nov
+  # 2026: a new install starts on; a box that exists is never switched, so the
+  # sidecar's own fallback stays 0).
+  - key: UPDATER_AUTO_UPDATE
+    kind: optional
+    shape: flag01
+  # The registry check (a product's Settings > Updates asking whether a newer
+  # build exists), read by the updater: blank/1 on, 0 never ask unprompted
+  # (automatic updates stay off too). README "What an install sends out".
+  - key: UPDATER_CHECK
+    kind: optional
+    shape: flag01

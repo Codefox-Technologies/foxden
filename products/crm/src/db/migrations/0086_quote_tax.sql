@@ -1,0 +1,13 @@
+-- A quote with no tax line, in a country that charges 15% of it.
+--
+-- Found on a self-hosted stand-up: the printed quote goes subtotal → discount →
+-- total, and a South African buyer looks for the VAT line before they look at
+-- anything else. The rate lives on the QUOTE rather than in settings for the
+-- same reason every line copies its price when it is added (0075): a quote is a
+-- record of what the customer was offered, and reading the rate live would
+-- rewrite every quote already sent on the day the rate changes.
+--
+-- Same shape as `discount_pct` beside it: numeric(5,2), not null, default 0 —
+-- so every existing quote is untaxed, which is exactly what it was when it was
+-- printed.
+ALTER TABLE proposals ADD COLUMN tax_pct numeric(5,2) NOT NULL DEFAULT 0;

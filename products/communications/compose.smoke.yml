@@ -1,0 +1,33 @@
+services:
+  model-fixture:
+    image: ${COMMUNICATIONS_IMAGE:-communications:local}
+    pull_policy: never
+    command: ["npm", "run", "smoke:ai-fixture"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3026/calls').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+  app:
+    # Its command is `sh -c "npm run db:migrate && exec ..."`, so while it
+    # migrates PID 1 is a shell, and PID 1 ignores a SIGTERM it has no handler
+    # for: a stop then waits out the whole 55 s grace period. The smoke
+    # recreates both a second after restarting them (mid-migration), which
+    # cost 54 s a run. An init as PID 1 makes a stop take at once.
+    init: true
+    # SKIP_BUILD_TYPECHECK=1 (communications-verify.yml) builds the image the
+    # deploy builds, without `next build`'s own type check: `checks` type-checks
+    # the same commit. Unset, as when run by hand, the build checks as before.
+    build:
+      args:
+        SKIP_BUILD_TYPECHECK: ${SKIP_BUILD_TYPECHECK:-0}
+    depends_on:
+      model-fixture:
+        condition: service_healthy
+
+  worker:
+    init: true  # as app, above
+    depends_on:
+      model-fixture:
+        condition: service_healthy

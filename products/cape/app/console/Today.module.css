@@ -1,0 +1,58 @@
+/* The Today strip (direction A's reward ledger): three tallies and a day tape of my calls. Chassis roles only. */
+.today { display: grid; grid-template-columns: auto repeat(3, auto) minmax(0, 1fr); align-items: center; padding: 12px 20px;
+  background: var(--fx-surface); border: 1px solid var(--fx-line); border-radius: 14px; }
+.today > * { padding: 0 20px; min-width: 0; }
+.today > * + * { border-left: 1px solid var(--fx-line); }
+.today > :first-child { padding-left: 0; }
+.today > :last-child { padding-right: 0; }
+.title { font: 600 15px/1.1 var(--brand-font-display), sans-serif; }
+.title small { display: block; margin-top: 3px; font: 12px/1.3 var(--brand-font-body), sans-serif; color: var(--fx-muted); white-space: nowrap; }
+.tally { position: relative; display: flex; align-items: baseline; gap: 8px; }
+.tally b { display: inline-block; font: 400 26px/1 var(--brand-font-mono), monospace; letter-spacing: -0.03em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tally b small { margin: 0 4px 0 2px; font: 600 14px/1 var(--brand-font-body), sans-serif; letter-spacing: 0; color: var(--fx-muted); }
+.tally span { font-size: 13px; color: var(--fx-muted); white-space: nowrap; }
+.bump { align-self: center; padding: 4px 7px; border-radius: var(--fx-radius-pill); font: 600 11.5px/1 var(--brand-font-mono), monospace; font-style: normal;
+  white-space: nowrap; background: var(--fx-success-soft, var(--fx-surface-2)); color: var(--fx-ink); animation: bumpIn 420ms var(--fx-ease) both; }
+.tally[data-bumped] b { color: var(--fx-ink); animation: tick 700ms var(--fx-ease); }
+@keyframes tick { 30% { transform: translateY(-5px) scale(1.12); } }
+@keyframes bumpIn { from { transform: translateY(8px) scale(0.6); opacity: 0; } }
+.daytape { min-width: 0; }
+.track { position: relative; height: 22px; border-radius: 6px; background: var(--fx-surface-2); }
+/* A call (canon 6): resolved in success, follow-up in strong ink, the other outcomes in light ink, not filed yet as an outline. */
+.block { position: absolute; top: 4px; height: 14px; border-radius: 3px; overflow: hidden; background: var(--fx-success); }
+.block[data-o="follow_up"] { background: color-mix(in srgb, var(--fx-ink) 70%, var(--fx-surface)); }
+.block[data-o="wrong_number"], .block[data-o="not_interested"], .block[data-o="other"] { background: color-mix(in srgb, var(--fx-ink) 35%, var(--fx-surface)); }
+.block[data-o="none"] { background: var(--fx-surface); box-shadow: inset 0 0 0 1.5px var(--fx-line-strong); }
+/* Plan 03 P2: outbound outcomes in the same three weights — reached and moving (interested, call back later) strong,
+   reached and closed light, nobody reached lighter still; a dial nobody answered is a dotted outline, never a call taken. */
+.block[data-o="interested"] { background: var(--fx-success); }
+.block[data-o="call_back_later"] { background: color-mix(in srgb, var(--fx-ink) 70%, var(--fx-surface)); }
+.block[data-o="do_not_call"] { background: color-mix(in srgb, var(--fx-ink) 35%, var(--fx-surface)); }
+.block[data-o="left_voicemail"], .block[data-o="machine_no_message"] { background: color-mix(in srgb, var(--fx-ink) 20%, var(--fx-surface)); }
+.block[data-o="unanswered"] { background: transparent; box-shadow: none; border: 1.5px dotted var(--fx-line-strong); box-sizing: border-box; }
+/* On hold: the held part of a block hatched. */
+.block b { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--fx-surface) 0 2px, transparent 2px 4px); opacity: 0.7; }
+.block[data-new] { top: 1px; height: 20px; box-shadow: 0 0 0 3px var(--fx-surface-2); animation: dropIn 700ms var(--fx-ease) both; }
+@keyframes dropIn { from { transform: translateY(-26px) scaleY(1.4); opacity: 0; } }
+.now { position: absolute; right: -1px; top: -3px; bottom: -3px; width: 2px; border-radius: 2px; background: var(--fx-ink); }
+.hours { position: relative; height: 16px; margin-top: 4px; overflow: hidden; }
+.hours span { position: absolute; font: 11px/16px var(--brand-font-mono), monospace; color: var(--fx-muted); transform: translateX(-50%); }
+.hours span:first-child { transform: none; }
+.hours .nowLabel { right: 0; transform: none; color: var(--fx-ink); }
+/* Calm display and reduced motion: the strip changes, nothing moves. */
+.today[data-calm] .bump, .today[data-calm] .tally b, .today[data-calm] .block { animation: none; }
+@media (prefers-reduced-motion: reduce) { .bump, .tally b, .block { animation: none; } }
+
+/* The one-row strip needs about 1000 px to leave its day tape room: beside the rail that is a 1280 px window. */
+@media (max-width: 1279px) {
+  .today { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 12px; padding: 12px 14px; }
+  .today > * { padding: 0 10px; }
+  .title, .daytape { grid-column: 1 / -1; border-left: 0 !important; padding: 0 !important; }
+  .title small { display: inline; margin-left: 6px; }
+  .today .tally:nth-child(2) { border-left: 0; padding-left: 0; }
+  .tally { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .tally b { font-size: 21px; }
+  .tally span { white-space: normal; }
+  /* No room for the chips in a narrow column: the tallies still tick. */
+  .bump { display: none; }
+}

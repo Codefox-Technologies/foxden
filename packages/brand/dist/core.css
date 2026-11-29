@@ -1,0 +1,24 @@
+/* GENERATED FILE - edit tokens/, then npm run build. Source: @codefox/brand */
+:root {
+  --brand-machine-ink: #050505;
+  --brand-machine-tile: #0A0908;
+  --brand-machine-accent: #E9843A;
+  --brand-machine-accent-ink: #A85410;
+  --brand-machine-line: #27272A;
+  --brand-machine-print-teal: #0F4761;
+  --brand-machine-foreground: #FAFAFA;
+  --brand-den-ground-light: #FAF8F5;
+  --brand-den-ground-dark: #15130E;
+  --brand-den-surface-light: #FFFFFF;
+  --brand-den-surface-dark: #1E1B14;
+  --brand-den-ink-light: #221F1A;
+  --brand-den-ink-dark: #F3EEE2;
+  --brand-den-border-light: #E6E1D8;
+  --brand-den-border-dark: #2C2721;
+  --brand-success: #2F7B68;
+  --brand-danger: #C0362C;
+  --brand-warning: #766200;
+  --brand-font-display: "Sora";
+  --brand-font-body: "Source Sans 3";
+  --brand-font-mono: "Fragment Mono";
+}

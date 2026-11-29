@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    { "id": "candidate", "title": "About you" },
+    { "id": "experience", "title": "Experience" },
+    { "id": "application", "title": "Your application" }
+  ],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Full name", "pageId": "candidate", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Email", "pageId": "candidate", "required": true, "autocomplete": "email" },
+    { "id": "phone", "key": "phone", "type": "phone", "label": "Phone number", "pageId": "candidate", "autocomplete": "tel" },
+    { "id": "address", "key": "address", "type": "address", "label": "Where are you based?", "hint": "A town or city and country is enough.", "pageId": "candidate", "required": true },
+    { "id": "role", "key": "role", "type": "select", "label": "Which role are you applying for?", "pageId": "experience", "required": true, "options": [
+      { "id": "engineering", "label": "Software engineer" },
+      { "id": "design", "label": "Product designer" },
+      { "id": "product", "label": "Product manager" },
+      { "id": "operations", "label": "Operations manager" }
+    ] },
+    { "id": "experience_years", "key": "experience_years", "type": "number", "label": "Years of relevant experience", "pageId": "experience", "required": true, "validation": { "min": 0, "max": 60 } },
+    { "id": "recent_work", "key": "recent_work", "type": "long_text", "label": "Tell us about a recent piece of work you’re proud of", "hint": "Focus on your contribution, the decisions you made and the result.", "pageId": "experience", "required": true, "validation": { "minLength": 40, "maxLength": 3000 } },
+    { "id": "portfolio", "key": "portfolio", "type": "url", "label": "Portfolio or profile URL", "pageId": "experience", "validation": { "maxLength": 500 } },
+    { "id": "start_date", "key": "start_date", "type": "date", "label": "Earliest available start date", "pageId": "application", "required": true },
+    { "id": "work_authorisation", "key": "work_authorisation", "type": "yes_no", "label": "Are you authorised to work in the role’s location?", "pageId": "application", "required": true },
+    { "id": "cv", "key": "cv", "type": "file_upload", "label": "CV", "hint": "PDF, DOC or DOCX; one file up to 10 MB.", "pageId": "application", "validation": { "accept": ["application/pdf", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"], "maxFiles": 1, "maxFileBytes": 10485760 } },
+    { "id": "note", "key": "note", "type": "long_text", "label": "Anything else you’d like us to consider?", "pageId": "application", "validation": { "maxLength": 1500 } }
+  ],
+  "logic": [],
+  "variables": [],
+  "hiddenFields": [],
+  "screens": {
+    "welcome": { "title": "Apply to join the team", "message": "Tell us what you’ve worked on and how to reach you. You can attach a CV at the end." },
+    "thankYou": { "title": "Application received.", "message": "We’ll review your experience against the role and contact you at the email provided." }
+  },
+  "layout": "classic",
+  "theme": { "presetId": "den", "density": "relaxed" },
+  "settings": { "privacy": {}, "captureUtm": true, "locale": "en" }
+}

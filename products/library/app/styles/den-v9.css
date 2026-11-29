@@ -1,0 +1,524 @@
+/* Vulpes Library in den canon v9 (the plan's step 3): what Library's own
+   pieces need on top of the chassis to wear claret, the dark rail and the canon's page grammar. Every rule reads
+   only under <html data-den="v9">, which every member page sets (app/layout.tsx) and the outsider pages under /r/
+   do not, so a room or a share link keeps its own look. Colours are the chassis' roles (css/den-v9.css) or the v9
+   tokens (dist/v9/), never a hex. */
+
+/* ---------- the top bar (§4.1): white, breadcrumbs at its left, background work at its right ----------
+   The shell draws the bar and its right end; each page draws its own breadcrumbs (components/shell/Crumbs.tsx),
+   first in its column, and they stand in the bar's left. From 900px up it is the page's own bar, 52px, so the title
+   sits at one height on every screen. Below it the phone has one bar, the rail's (brand, search, the bell and
+   the drawer): the page's bar steps aside, and a screen with a trail shows its way back (the step above it) where the
+   brand stands, so every head sits under the one bar at one height (round 3: a head is never under two bars). */
+:root[data-den="v9"] { --lib-bar-h: 52px; }
+:root[data-den="v9"] .lib-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  height: var(--lib-bar-h);
+  padding: 0 var(--fx-page-px);
+  border-bottom: 1px solid var(--fx-line);
+  background: var(--fx-surface);
+}
+/* A screen that is its own only step (Home, Inbox, Search, Rooms) draws no trail, so with no work running its bar
+   held nothing: an empty white strip above the title. There it folds away, and is back the moment something runs. It
+   stays in the page while folded, since it holds the status that announces that work. */
+:root[data-den="v9"] .fx-shell-main:not(:has(.lib-topcrumbs)) .lib-topbar:not(:has(.fx-work-trigger)) { height: 0; border-bottom: 0; overflow: hidden; }
+:root[data-den="v9"] .fx-shell-main { position: relative; }
+:root[data-den="v9"] .lib-topcrumbs {
+  position: absolute;
+  top: 0;
+  left: var(--fx-page-px);
+  right: 120px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: var(--lib-bar-h);
+}
+:root[data-den="v9"] .lib-crumb-back { display: none; }
+@media (max-width: 899px) {
+  :root[data-den="v9"] .lib-topbar { display: none; }
+  /* The way back, in the phone bar's left: over the brand's place (the bar is fixed, so the trail is too), clear of
+     its five 44px buttons, one 44px target ending in an ellipsis. */
+  :root[data-den="v9"] .lib-topcrumbs { position: fixed; top: env(safe-area-inset-top, 0px); left: max(8px, env(safe-area-inset-left, 0px)); right: auto; z-index: 31; width: calc(100vw - 16px - 5 * 44px - 4 * 4px - 8px); height: 56px; }
+  :root[data-den="v9"] nav.lib-topcrumbs .lib-crumbs { display: none; }
+  :root[data-den="v9"] .fx-shell:has(.lib-crumb-back) .fx-topbar > .fx-rail-brand { visibility: hidden; }
+  :root[data-den="v9"] .lib-crumb-back { display: inline-flex; align-items: center; gap: 2px; box-sizing: border-box; max-width: 100%; min-height: 44px; padding: 0 8px 0 2px; border-radius: var(--fx-radius); color: var(--fx-ink); font-size: var(--fx-text-ui); font-weight: 600; text-decoration: none; }
+  :root[data-den="v9"] .lib-crumb-back:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  :root[data-den="v9"] .lib-crumb-back:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; }
+  :root[data-den="v9"] .lib-crumb-back .lib-crumb-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :root[data-den="v9"] .lib-crumb-back-glyph { display: inline-flex; flex: none; color: var(--fx-muted); transform: scaleX(-1); }
+  :root[data-den="v9"] .lib-crumb-back-glyph:dir(rtl) { transform: none; }
+  /* Work that outlives the click shows its spinner in the bar; its words stay its name. */
+  :root[data-den="v9"] .fx-topbar .fx-work-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+:root[data-den="v9"] .lib-topbar-end { display: flex; align-items: center; gap: 6px; color: var(--fx-muted); }
+:root[data-den="v9"] .lib-topcrumbs .lib-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: var(--fx-text-sm); font-weight: 500; color: var(--fx-muted-soft); white-space: nowrap; }
+:root[data-den="v9"] .lib-topcrumbs .lib-crumbs li { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+:root[data-den="v9"] .lib-topcrumbs .lib-crumbs li + li::before { content: none; }
+:root[data-den="v9"] .lib-topcrumbs .lib-crumbs li:last-child { overflow: hidden; }
+:root[data-den="v9"] .lib-topcrumbs .lib-crumbs a { color: var(--fx-muted-soft); text-decoration: none; }
+:root[data-den="v9"] .lib-topcrumbs .lib-crumbs a:hover { color: var(--fx-ink); text-decoration: underline; }
+:root[data-den="v9"] .lib-topcrumbs .lib-crumb-sep { display: inline-flex; color: var(--fx-muted-soft); }
+:root[data-den="v9"] .lib-topcrumbs [aria-current="page"] .lib-crumb-text { overflow: hidden; text-overflow: ellipsis; color: var(--fx-ink); font-weight: 600; }
+/* A crumb takes the suite's focus ring, as every other control does. */
+:root[data-den="v9"] .lib-topcrumbs a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: 3px; }
+/* The way past the rail to the page (LibraryShell): out of sight until a keyboard reaches it, first on every screen. */
+:root[data-den="v9"] .lib-skip { position: fixed; top: 8px; left: 8px; z-index: 100; display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 14px; border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); font-weight: 600; text-decoration: none; box-shadow: var(--fx-shadow-md); transform: translateY(-200%); }
+:root[data-den="v9"] .lib-skip:focus-visible { transform: none; outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+:root[data-den="v9"] .lib-content-start:focus { outline: none; }
+/* A paragraph never ends on one word alone where the browser can help it (§10). */
+:root[data-den="v9"] :is(p, li, dd, .fx-page-desc) { text-wrap: pretty; }
+
+/* ---------- one frame (§4.1): every screen in the same column, the head never moving ----------
+   The gutter is the chassis' own, 24px from 640px up and 16px below it, as the acceptance screens draw it. Every
+   member screen is one .lib-page: full width for lists and records, never centred; prose and forms cap themselves
+   inside it (.lib-measure, 680px), so the title, the head's right edge and the content's edges are the same
+   numbers on every screen. */
+:root[data-den="v9"] .lib-page { max-width: none; margin: 0; }
+:root[data-den="v9"] .lib-measure { max-width: 680px; }
+
+/* ---------- the head band (§4.3, §4.4): the species' palest wash over a hairline, edge to edge ----------
+   It sits first in a page's column, so the head keeps the column's measure while its wash runs to both
+   edges of the page area (the ::before, clipped by the main column). One grammar on every screen, the
+   acceptance screens' (HeadBand): the page's own top padding above the title and 22px of wash under the band's
+   last line, with no floor, so a short head is a short band rather than one with empty wash under it; the title
+   is 24px; the sentence is one line at 15px, running to the actions; the actions sit on the head's last line, the primary
+   last. */
+:root[data-den="v9"] .fx-shell-main { overflow-x: clip; }
+:root[data-den="v9"] .lib-head-band {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  margin: calc(-1 * var(--fx-page-py)) 0 var(--fx-space-5);
+  padding: var(--fx-page-py) 0 22px;
+  border-bottom: 0;
+  background: none;
+}
+/* Not a dialog a head opens (a page's Move): the band's step between its rows, here and in the chassis, would pin it
+   to the top of the window instead of its middle. */
+:root[data-den="v9"] .lib-head-band > * + *:not(dialog) { margin-top: 6px; }
+:root[data-den="v9"] .lib-head-band > dialog.fx-dialog { margin: auto; }
+:root[data-den="v9"] .fx-page-title { font-size: 24px; line-height: 1.25; }
+:root[data-den="v9"] .lib-head-band .fx-page-head { flex-wrap: wrap; gap: 12px 24px; }
+:root[data-den="v9"] .lib-head-band .fx-page-head-text { flex: 1 1 auto; min-width: 0; }
+/* From the rail's breakpoint up, the title and sentence keep at least a short line's width: where the column is
+   narrower than that beside the actions (the side panel open beside it, a narrow window), the actions go under them
+   rather than squeezing the sentence a word to a line. (Below it the head is a column already.) */
+@media (min-width: 900px) { :root[data-den="v9"] .lib-head-band .fx-page-head-text { flex-basis: 280px; } }
+/* The sentence is one line (§4.4): it runs to the actions beside it rather than wrapping at a measure of its own. */
+:root[data-den="v9"] .lib-head-band .fx-page-desc { max-width: none; margin-top: 4px; line-height: 1.45; }
+:root[data-den="v9"] .lib-head-band .fx-page-actions { flex: none; flex-wrap: nowrap; gap: 8px; }
+/* One head button size (36px): the quiet icons too, so the row's edges line up. */
+:root[data-den="v9"] .lib-head-band :is(.fx-btn-icon, .fx-row-actions) { flex: none; width: var(--fx-control-h); min-height: var(--fx-control-h); height: var(--fx-control-h); }
+/* One gap in every head's row of actions, however its pieces nest (a space's actions, its add buttons, a page's
+   own), as the showroom keeps it: 8px across and down, the row on the head's line with no nudge of its own; and
+   one height, so a small labelled control (a space's Pin) stands as tall as the buttons beside it. */
+:root[data-den="v9"] .lib-head-band :is(.fx-page-actions, .lib-space-actions, .lib-head-actions, .lib-add-pages, .lib-add-more) { gap: 8px; margin: 0; padding-top: 0; }
+:root[data-den="v9"] .lib-head-band .fx-page-actions .fx-btn-sm { min-height: var(--fx-control-h); height: var(--fx-control-h); }
+/* Below 1200px a space's head keeps New page and folds Upload, New folder and New artifact into the menu beside it, as
+   a phone always has, so seven controls never wrap into a block under the sentence. */
+@media (max-width: 1199px) {
+  :root[data-den="v9"] .lib-head-band .lib-add-more { display: none; }
+  :root[data-den="v9"] .lib-head-band .lib-add-pages .lib-narrow-only { display: inline-flex; }
+}
+/* A phone's head is one line of named controls where they fit, and wraps rather than squeezing one under a thumb. */
+@media (max-width: 899px) { :root[data-den="v9"] .lib-head-band :is(.fx-page-actions, .lib-space-actions, .lib-head-actions) { flex-wrap: wrap; } }
+:root[data-den="v9"] .lib-head-band::before {
+  content: "";
+  position: absolute;
+  inset: 0 -100vmax;
+  z-index: -1;
+  border-bottom: 1px solid var(--fx-line);
+  background: var(--fx-texture, none), var(--fx-wash);
+}
+:root[data-den="v9"] .lib-head-band .fx-page-head { margin-bottom: 0; }
+:root[data-den="v9"] .lib-head-band-flush { margin-bottom: 0; }
+/* The graph (components/graph/GraphScreen.tsx) is the whole window: the top bar steps aside for it (Help stays on ?, the
+   bell on its Inbox), so the map has every pixel. */
+:root[data-den="v9"] .fx-shell-main:has(.lib-graph-screen) .lib-topbar { display: none; }
+/* A page arrives once: the head rose in over the loading frame, so the loaded screen's lands in place. */
+:root[data-den="v9"] .lib-graph-screen[data-arrived] > .fx-head-band > * { animation: none; }
+/* What follows the band starts one step under it, not a section's full gap (the band is the section break). */
+:root[data-den="v9"] .lib-head-band + :is(.lib-section, .lib-space-body) { margin-top: 0; }
+:root[data-den="v9"] .lib-head-band + .lib-space-body > :is(.lib-section, .lib-graph-band):first-child,
+:root[data-den="v9"] .lib-head-band + .lib-space-body > .lib-graph-band { margin-top: 0; }
+/* The scope line (§4.4): what the head's figures count and how fresh they are, the scope in 600. Its parts are
+   spans, each but the last ending in its "·", so a line that wraps ends on a dot and never starts on one. */
+:root[data-den="v9"] .lib-scope { margin: 0; font-size: var(--fx-text-sm); line-height: 18px; color: var(--fx-muted); }
+/* Under the head it keeps the band's 6px from the sentence above it (the margin above is the band's, never zero). */
+:root[data-den="v9"] .lib-head-band > * + .lib-scope { margin-top: 6px; }
+:root[data-den="v9"] .lib-scope b { font-weight: 600; color: var(--fx-ink-2); }
+/* The dot keeps one space on each side ("5 of 5 · imported"): a no-break space before it, so a line never starts on
+   one, and a plain space after it, where the line may break. */
+:root[data-den="v9"] .lib-scope > .lib-part:not(:last-child)::after { content: "\a0·\20" / ""; color: var(--fx-muted-soft); }
+
+/* ---------- the page tree on the dark rail (§4.2) ----------
+   One inset for every row on the rail (owner): the tree sits in the nav's 12px gutter, a space is the shared
+   rail row itself (`fx-rail-link` in PageTree: 8px 12px, the icon at 24px, the label at 52px, the fill and the 3px
+   marker at the rail's edge), and a page under it starts its chevron on the icons' line, each level one step in.
+   The headings sit where the shared group labels sit. The rail ink, hover and focus are the chassis' own. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-rail-nav .lib-tree-head,
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-rail-nav > .fx-rail-group:first-child:not([data-rail-section]),
+:root[data-den="v9"] .fx-drawer .fx-rail-nav { background: var(--fx-rail); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-rail-nav .lib-tree-head { padding: 16px 22px 6px; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-rail-nav .lib-tree-head-last { border-top-color: var(--fx-rail-line); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-rail-nav .lib-tree-head[data-stuck="top"]::after { background: linear-gradient(var(--fx-rail), color-mix(in srgb, var(--fx-rail) 0%, transparent)); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .fx-rail-nav .lib-tree-head[data-stuck="bottom"]::after { background: linear-gradient(color-mix(in srgb, var(--fx-rail) 0%, transparent), var(--fx-rail)); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-label { font-size: var(--fx-text-xs); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fx-rail-ink-2); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) button.lib-tree-label { margin: 0; padding: 2px 0; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) button.lib-tree-label:hover { color: var(--fx-rail-ink); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree { padding: 0 12px var(--fx-space-2); }
+/* A page row: 30px, its chevron a step (16px) in from its space's icon, so a space's pages never read as spaces; one
+   14px step a level after that. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item:not(.lib-tree-space) {
+  position: relative;
+  min-height: 30px;
+  padding: 2px 12px 2px calc(28px + (var(--lib-depth, 1) - 1) * 14px);
+  gap: 6px;
+  color: var(--fx-rail-ink);
+  font-weight: 500;
+}
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item:not(.lib-tree-space):hover { background: var(--fx-rail-hover); color: var(--fx-rail-ink); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-twisty { color: var(--fx-rail-ink-2); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-twisty:hover { background: var(--fx-rail-line); }
+/* A space row is the shared row: undo the tree's own row geometry (globals.css), which sits outside the chassis' layer. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space { min-height: 0; margin-bottom: 2px; padding: 8px 12px; gap: 10px; border-radius: var(--fx-radius); font-size: var(--fx-text-ui); font-weight: 500; color: var(--fx-rail-ink); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space:hover { background: var(--fx-rail-hover); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space.fx-rail-link-active { font-weight: 600; color: var(--brand-v9-on-fill); background: var(--brand-v9-fill); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space.fx-rail-link-active :is(.lib-tree-twisty, .lib-tree-text) { color: var(--brand-v9-on-fill); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space .fx-rail-key { margin-left: auto; }
+/* An open space's row stays pinned under its section's heading while its pages scroll beneath it, so the space you are
+   in is always in sight (owner); the rail's ground under it hides what passes. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space[aria-expanded="true"] { position: sticky; top: calc(var(--lib-rail-pin, 0px) + var(--lib-tree-head-h, 48px)); z-index: 1; background: var(--fx-rail); box-shadow: 0 2px 0 var(--fx-rail); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space[aria-expanded="true"]:hover { background: var(--fx-rail-hover); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space.fx-rail-link-active[aria-expanded="true"] { background: var(--brand-v9-fill); }
+/* The open page is the rail's "here" (§4.2; §6, the marker is the den's one mark for here): the fill with its 1px lift,
+   white text at 600 and the 3px marker in the light tint at the rail's edge, as the shared active row draws them. Its
+   space, open above it, is an ancestor: named at 600 in the rail ink, with no fill and no marker. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space[data-ancestor] { font-weight: 600; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item[aria-current="page"]:not(.lib-tree-space),
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item[aria-current="page"]:not(.lib-tree-space):hover {
+  font-weight: 600;
+  color: var(--brand-v9-on-fill);
+  background: var(--brand-v9-fill);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--brand-v9-on-fill) 12%, transparent), 0 1px 2px color-mix(in srgb, var(--brand-v9-ink) 18%, transparent);
+}
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item[aria-current="page"]:not(.lib-tree-space) :is(.lib-tree-twisty, .lib-tree-text) { color: var(--brand-v9-on-fill); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item[aria-current="page"]:not(.lib-tree-space)::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--fx-rail-mark);
+}
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item:focus-visible,
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-item[aria-current="page"]:not(.lib-tree-space):focus-visible { box-shadow: 0 0 0 var(--fx-focus-width) var(--fx-focus); }
+/* The kind's icon in a space row's lead slot; the fold's chevron takes it under the pointer or the focus. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-lead { position: relative; width: 18px; height: 18px; border-radius: 4px; transform: none !important; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-lead > span { position: absolute; inset: 0; display: grid; place-items: center; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-lead > .lib-tree-chevron { opacity: 0; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space:is(:hover, :focus-visible) .lib-tree-lead:has(.lib-tree-chevron) > .lib-tree-icon { opacity: 0; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space:is(:hover, :focus-visible) .lib-tree-lead > .lib-tree-chevron { opacity: 1; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-chevron svg { transition: transform var(--fx-motion) var(--fx-ease); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space[aria-expanded="true"] .lib-tree-chevron svg { transform: rotate(90deg); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-space .lib-tree-lead:hover { background: none; }
+:root[data-den="v9"] .lib-tree-key::before { content: attr(data-key); }
+/* Under a finger the drawer's rows keep the 44px floor (phone.css), the space rows, the page rows and the headings too;
+   a phone has no keyboard, so no key caps. */
+@media (pointer: coarse), (max-width: 639px) {
+  :root[data-den="v9"] .fx-drawer :is(.lib-tree-space, .lib-tree-item:not(.lib-tree-space)) { min-height: 44px; }
+  :root[data-den="v9"] .fx-drawer button.lib-tree-label { min-width: 44px; min-height: 44px; }
+}
+@media (max-width: 899px) { :root[data-den="v9"] .fx-drawer :is(.fx-rail-key, .lib-tree-key), :root[data-den="v9"] .fx-palette-keys { display: none; } }
+/* The Clients heading folds its list (LibraryShell's ClientsHead). */
+:root[data-den="v9"] .lib-tree-fold { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer; }
+:root[data-den="v9"] .lib-tree-fold-chevron { display: inline-flex; transition: transform var(--fx-motion) var(--fx-ease); }
+:root[data-den="v9"] .lib-tree-fold[aria-expanded="true"] .lib-tree-fold-chevron { transform: rotate(90deg); }
+:root[data-den="v9"] .lib-tree-fold:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: 3px; }
+/* The Spaces filter (components/shell/SpaceFilter.tsx) on the dark rail: its field drawn as the rail's search box, its
+   choices and its count in the rail's inks, inset as the rows are; pressed, its button wears the rail's raise. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-actions .fx-btn[aria-pressed="true"] { background: var(--fx-rail-raise); color: var(--fx-rail-ink); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-actions .fx-btn[data-active] { color: var(--fx-rail-ink); box-shadow: inset 0 0 0 1px var(--fx-rail-ink-2); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter { gap: 8px; padding: 0 12px 12px; }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-input { height: var(--fx-control-h); border: 0; background: var(--fx-rail-raise); box-shadow: inset 0 0 0 1px var(--fx-rail-line); color: var(--fx-rail-ink); font-size: var(--fx-text-ui); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-input::placeholder { color: var(--fx-rail-ink-2); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-input:hover { box-shadow: inset 0 0 0 1px var(--fx-rail-ink-2); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-seg { width: 100%; border: 0; background: transparent; box-shadow: inset 0 0 0 1px var(--fx-rail-line); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-seg-thumb { background: var(--fx-rail-raise); box-shadow: inset 0 0 0 1px var(--fx-rail-ink-2); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-seg-item { color: var(--fx-rail-ink-2); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-seg-item:is(:hover, [aria-checked="true"]) { color: var(--fx-rail-ink); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-space-filter .fx-hint { color: var(--fx-rail-ink-2); font-size: var(--fx-text-xs); }
+/* The icon column keeps the spaces: the shared rows, centred, in the nav's gutter, under the fixed rows' rule. */
+:root[data-den="v9"] .lib-rail-spaces { display: grid; padding: 4px 12px 12px; }
+/* The rail's head slots: the Suite row over the search, as the canon stacks them. */
+:root[data-den="v9"] .fx-rail-before { display: grid; gap: 8px; }
+
+/* ---------- type (§9) ----------
+   A section's heading is Sora 600 18px; a label is Source Sans 3 12px 600 in sentence case. Library's section
+   headings and group labels were the uppercase micro-label register the canon retires (§12). */
+:root[data-den="v9"] .lib-section > h2 { font-family: var(--brand-font-display), sans-serif; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; color: var(--fx-ink); }
+:root[data-den="v9"] .lib-thread-group-title,
+:root[data-den="v9"] .lib-group-label { font-size: var(--fx-text-xs); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fx-muted-soft); }
+
+/* ---------- a state's chip (components/StateChip.tsx): its icon before its word ---------- */
+.lib-state { gap: 4px; }
+.lib-state > svg { flex: none; }
+
+/* ---------- Vulpes' instrument: a page's versions on the "now" marker (components/history/VersionsCard.tsx) ---------- */
+:root[data-den="v9"] .lib-timeline-card { display: grid; gap: var(--fx-space-2); margin-bottom: var(--fx-space-5); padding: 14px 18px 12px; }
+/* Its head is the kit's CardHeader, inside the card's own padding. */
+:root[data-den="v9"] .lib-card-head { padding: 0; }
+:root[data-den="v9"] .lib-card-head .lib-card-title { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+:root[data-den="v9"] .lib-card-head .lib-card-title > svg { color: var(--fx-muted-soft); }
+:root[data-den="v9"] .lib-card-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-den="v9"] .lib-card-link { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; color: var(--fx-accent-ink); text-decoration: none; white-space: nowrap; }
+:root[data-den="v9"] .lib-card-link:hover { text-decoration: underline; }
+@media (max-width: 639px) { :root[data-den="v9"] .lib-card-note { display: none; } }
+/* Under a finger the card's way to the history takes the 44px floor (phone.css' rule), as do the breadcrumbs
+   and the collection's search; a row's name answers across its whole cell. */
+@media (pointer: coarse), (max-width: 639px) {
+  :root[data-den="v9"] .lib-card-link { min-width: 44px; min-height: 44px; }
+  :root[data-den="v9"] .lib-topcrumbs .lib-crumbs a { display: block; box-sizing: border-box; min-width: 44px; min-height: 44px; line-height: 44px; text-align: center; }
+}
+
+/* ---------- a record's page card (§4.1, the lab's library-document): the page reads in a white card, its last
+   edit the card's foot ---------- */
+:root[data-den="v9"] .lib-content-card { display: flex; flex-direction: column; min-width: 0; padding: 4px 22px 0; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: var(--fx-shadow-card); }
+:root[data-den="v9"] .lib-content-card > .lib-card-foot { margin: var(--fx-space-4) -22px 0; padding: 11px 18px; border-top: 1px solid var(--fx-line-soft); font-size: 13px; color: var(--fx-muted); }
+:root[data-den="v9"] .lib-content-card > .lib-card-foot .lib-doc-meta { margin-left: auto; }
+/* A phone's width is the page's own: the card steps aside so the page (and an artifact's frame, phone.css)
+   runs the screen's width, and only its foot's rule stays. It keeps its paper, so the page's words never stand on
+   the dotted ground (den.css --fx-texture) the gutters show. */
+@media (max-width: 639px) {
+  :root[data-den="v9"] .lib-content-card { padding: 0; border: 0; border-radius: 0; background: var(--fx-surface); box-shadow: none; }
+  :root[data-den="v9"] .lib-content-card > .lib-card-foot { margin: var(--fx-space-4) 0 0; padding: 10px 0; }
+}
+/* ---------- a doc (owner): the reading card and the column beside it ----------
+   On a page under 900px wide (the container below) the card takes the page's width; its text keeps its measure
+   (about 68 characters, PageEditor.module.css) and its tables take the card's width. Wider, the column beside it
+   takes what the card leaves (at least 300px) and stays in sight as the page scrolls
+   ("On this page", the properties, the comments when open, the connections); narrower, it follows the card, without
+   the outline, and the comments are a sheet (LiveComments.tsx). */
+:root[data-den="v9"] .lib-read { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-5); align-items: start; }
+/* The document is the screen (owner, before, the card hugged a 540px measure on the left): a sheet at a
+   reading width in the middle, tall enough to read as a page before a word is written, with the details panel beside
+   it when the reader has it open. */
+/* The sheet takes the width the screen gives it, up to the details panel (owner: on a wide window it
+   floated in the middle), and its text runs the sheet's width inside its padding. */
+:root[data-den="v9"] .lib-read { --lib-card-hug: none; }
+:root[data-den="v9"] .lib-read [data-editor] .ProseMirror > *, :root[data-den="v9"] .lib-read [data-reading] .lib-doc > * { max-width: none; }
+:root[data-den="v9"] .lib-read > .lib-content-card { box-sizing: border-box; width: 100%; max-width: var(--lib-card-hug); min-height: 64vh; justify-self: center; }
+:root[data-den="v9"] .lib-read > .lib-reading-card { padding: 8px 56px 0; }
+:root[data-den="v9"] .lib-read > .lib-reading-card > .lib-card-foot { margin-inline: -56px; margin-top: auto; }
+:root[data-den="v9"] .lib-read-toggle { grid-column: 1 / -1; justify-self: end; margin-bottom: -12px; }
+/* A page that holds pages keeps to its own height, so what it holds is in sight under a short text. */
+:root[data-den="v9"] .lib-read[data-inside] > .lib-content-card { min-height: 0; }
+:root[data-den="v9"] .lib-read[data-inside] :is([data-editor] .ProseMirror, [data-reading] .lib-doc) { min-height: 6rem; }
+/* A proposed page's text, on the sheet it would be read on: no bar above it, so its first line stands clear of the edge. */
+:root[data-den="v9"] .lib-read > .lib-proposed-sheet { min-height: 40vh; padding-top: 32px; }
+:root[data-den="v9"] .lib-read[data-aside="closed"]:not(:has(.lib-read-comments:not(:empty))) > .lib-read-aside { display: none; }
+/* Under 900px the sheet keeps its border down to a phone's width (639px, above), so its text keeps a gutter inside it. */
+@media (max-width: 899px) { :root[data-den="v9"] .lib-read > .lib-reading-card { padding-inline: 16px; } :root[data-den="v9"] .lib-read > .lib-reading-card > .lib-card-foot { margin-inline: -16px; } }
+@media (max-width: 639px) { :root[data-den="v9"] .lib-read > .lib-reading-card { padding-inline: 0; } :root[data-den="v9"] .lib-read > .lib-reading-card > .lib-card-foot { margin-inline: 0; } }
+/* The byline under a record's title: one quiet line, the head's last. */
+/* On the scope line's own rhythm (6px under the head, 18px a line), so a page's head band is the height of a space's:
+   the person's mark is 20px, and sits centred on the line without making it taller. */
+:root[data-den="v9"] .lib-head-band > .lib-byline { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; width: 100%; margin-top: 6px; }
+:root[data-den="v9"] .lib-byline .lib-part { display: inline-flex; align-items: center; gap: 6px; height: 18px; white-space: nowrap; }
+:root[data-den="v9"] .lib-read-aside, :root[data-den="v9"] .lib-read-aside-head { display: grid; gap: 22px; align-content: start; min-width: 0; }
+:root[data-den="v9"] .lib-read-aside-head:empty, :root[data-den="v9"] .lib-read-comments:empty { display: none; }
+/* The column beside the sheet is decided by the page's own width, not the window's: with a page read in the side panel
+   beside it (components/preview), a 1440px window left the sheet a 125px strip between the details and the panel. The
+   page is a container, and the details sit beside the sheet only where it is at least 900px wide (what the window's
+   1200px gave with the rail open); narrower, they follow the sheet, without the outline. */
+:root[data-den="v9"] .lib-page-view { container: lib-page / inline-size; }
+@container lib-page (min-width: 900px) {
+  :root[data-den="v9"] .lib-read { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 24px; }
+  :root[data-den="v9"] .lib-read[data-aside="closed"]:not(:has(.lib-read-comments:not(:empty))) { grid-template-columns: minmax(0, 1fr); }
+  :root[data-den="v9"] .lib-read-aside { position: sticky; top: 16px; max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; padding: 4px 4px 4px 0; scrollbar-width: thin; }
+  /* Open, with nothing to show (no outline, properties, connections or comments), the details take no column. */
+  :root[data-den="v9"] .lib-read:not(:has(> .lib-read-aside > :not(:empty))) { grid-template-columns: minmax(0, 1fr); }
+}
+@container lib-page (max-width: 899.98px) { :root[data-den="v9"] .lib-outline { display: none; } }
+:root[data-den="v9"] .lib-read:not(:has(> .lib-read-aside > :not(:empty))) > .lib-read-aside { display: none; }
+@media (min-width: 1200px) {
+  /* The editor's bar reaches 10px into the sheet's padding each side; its status line is the first row, and the
+     page's tools the row under it (PageEditor's Tools). */
+  :root[data-den="v9"] .lib-read .lib-reading-card [data-bar] { margin-inline: -10px; padding-inline: 10px; }
+  /* Its tables may run 14px into the card's right padding, so a six-column table fits rather than scrolling a few
+     pixels sideways. Only here: a phone's card has no padding (above), so a table there keeps to the page's gutter. */
+  :root[data-den="v9"] .lib-read .lib-reading-card .tableWrapper { margin-inline-end: -14px; }
+}
+/* A section of the column: a label (§9) over its body. */
+:root[data-den="v9"] .lib-aside-title { margin: 0 0 8px; font-family: var(--brand-font-body), sans-serif; font-size: var(--fx-text-xs); font-weight: 600; letter-spacing: 0; line-height: 16px; text-transform: none; color: var(--fx-muted); }
+/* "On this page": the doc's headings on a hairline, the one being read on the accent's stroke. */
+:root[data-den="v9"] .lib-outline ol { display: grid; margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--fx-line); }
+:root[data-den="v9"] .lib-outline button { display: block; width: 100%; margin-left: -1px; padding: 4px 8px 4px 12px; border: 0; border-left: 2px solid transparent; background: none; color: var(--fx-muted); font: inherit; font-size: var(--fx-text-sm); line-height: 18px; text-align: left; cursor: pointer; overflow-wrap: anywhere; text-wrap: pretty; }
+:root[data-den="v9"] .lib-outline li[data-depth="1"] button { padding-left: 24px; }
+:root[data-den="v9"] .lib-outline li[data-depth="2"] button { padding-left: 36px; }
+:root[data-den="v9"] .lib-outline button:hover { color: var(--fx-ink); }
+:root[data-den="v9"] .lib-outline button[aria-current] { border-left-color: var(--fx-accent); color: var(--fx-accent-ink); font-weight: 600; }
+:root[data-den="v9"] .lib-outline button:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: -2px; border-radius: 3px; }
+/* The doc's properties: its key and value rows; the card no longer draws them over the first sentence. */
+:root[data-den="v9"] .lib-read [data-reading] .lib-frontmatter { display: none; }
+/* Its connections in the column: the graph over what links here. */
+:root[data-den="v9"] .lib-read-aside .lib-connections-grid { grid-template-columns: minmax(0, 1fr); max-width: none; gap: var(--fx-space-4); }
+:root[data-den="v9"] .lib-read-aside .lib-graph-local .lib-graph-mini-stage { height: 240px; }
+/* The comments' column, in the page's own column: it scrolls with it, never on its own. */
+:root[data-den="v9"] .lib-read-comments .lib-comments-rail { position: static; max-height: none; overflow: visible; }
+
+/* The editor's bar: a paper ground and a hairline, so the page never shows through it as it scrolls under. Everything
+   in it is always there (owner: Comments, Suggest, Save a version and the Markdown view waited for the
+   pointer to be on the bar, so nobody found them). */
+:root[data-den="v9"] .lib-reading-card [data-bar] { background: var(--fx-surface); border-bottom: 1px solid var(--fx-line-soft); }
+/* A doc's tables read in the canon's table register, 14px with 8px sides to a cell (§7.5, §9), wherever the page is a
+   card. On a phone a table cell is body text, at 16px or more like the rest, and scrolls in its frame. */
+@media (min-width: 640px) {
+  :root[data-den="v9"] .lib-reading-card .tableWrapper table { font-size: 14px; }
+  :root[data-den="v9"] .lib-reading-card .tableWrapper :is(th, td) { padding-inline: 8px; }
+}
+/* How many comments are open, on the bar's Comments. */
+:root[data-den="v9"] .lib-bar-count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-size: var(--fx-text-xs); font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+@media (max-width: 639px) {
+  /* A phone's bar: the status line, then the page's tools as a row of their own that scrolls sideways. */
+  :root[data-den="v9"] .lib-reading-card [data-bar] { padding: 0; }
+  :root[data-den="v9"] .lib-reading-card [data-bar] > [role="toolbar"] { min-height: 44px; }
+  /* Each control in it is a finger's size. */
+  :root[data-den="v9"] .lib-reading-card [data-bar] .fx-editor-tool { min-width: 44px; min-height: 44px; }
+}
+
+/* The record's head carries the page's own actions in one row, as the lab draws it. */
+:root[data-den="v9"] .lib-record .lib-head-actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* Share and Export to PDF keep the margins of their old place under the head; in the row they sit on its line. */
+:root[data-den="v9"] .lib-record .lib-head-actions :is(.lib-share-action, .lib-export) { margin: 0; }
+:root[data-den="v9"] .lib-tree-chevron { display: inline-flex; }
+/* The axis keeps its own measure; narrower than that (a phone), it scrolls inside itself. */
+:root[data-den="v9"] .lib-timeline { overflow-x: auto; padding-bottom: 2px; border-radius: var(--fx-radius); }
+:root[data-den="v9"] .lib-timeline:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+:root[data-den="v9"] .lib-timeline .fx-axis { --fx-axis-lane: 132px; }
+/* Every label reads to the right of its square, as the lab draws them (the shared axis turns every past mark's label
+   to the left); one near the end reads to the left; one that would sit on its neighbour drops below the track. */
+:root[data-den="v9"] .lib-timeline .fx-axis-mark > .fx-axis-label { left: calc(var(--fx-mark, 10px) / 2 + 6px); right: auto; }
+:root[data-den="v9"] .lib-timeline .fx-axis-mark:has(.lib-axis-flip) > .fx-axis-label { left: auto; right: calc(var(--fx-mark, 10px) / 2 + 6px); }
+:root[data-den="v9"] .lib-timeline .fx-axis-mark:has(.lib-axis-below) > .fx-axis-label { top: 9px; }
+:root[data-den="v9"] .lib-timeline .fx-axis-lane { min-height: 62px; }
+:root[data-den="v9"] .lib-axis-text a { color: inherit; text-decoration: none; border-radius: 3px; }
+:root[data-den="v9"] .lib-axis-text a::after { content: ""; position: absolute; inset: -4px -4px -4px -24px; }
+:root[data-den="v9"] .lib-axis-text a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+:root[data-den="v9"] .lib-axis-text a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+/* A phone fits the whole axis to its width, so the latest end and "now" are in view: a narrow lane name, the days
+   said by the table below. */
+@media (max-width: 639px) {
+  :root[data-den="v9"] .lib-timeline .fx-axis { --fx-axis-lane: 64px; min-width: 0; }
+  :root[data-den="v9"] .lib-timeline .fx-axis-label > small { display: none; }
+  :root[data-den="v9"] .lib-timeline .fx-axis-name > small { display: none; }
+}
+/* A version the time line points to wears the selection while it is the address's target. */
+:root[data-den="v9"] .lib-versions tr:target td { background: var(--fx-accent-soft); }
+:root[data-den="v9"] .lib-versions tr { scroll-margin-top: 72px; }
+/* A version's row: its note on one line (its full text on hover), then who, the day and how, the parts dotted. */
+:root[data-den="v9"] .lib-versions .lib-version-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-den="v9"] .lib-version-how > * + *::before { content: "·" / ""; margin-right: 6px; color: var(--fx-muted-soft); }
+
+/* A record's slot for its open tab's actions: they sit in the head's row as its own would. */
+:root[data-den="v9"] .lib-head-slot { display: contents; }
+:root[data-den="v9"] .lib-head-band .fx-page-actions:has(> .lib-head-slot:empty) { display: none; }
+
+/* ---------- a list's toolbar band (§7.4) when it is not the first thing in a table card ---------- */
+:root[data-den="v9"] .lib-band-gap { margin-bottom: var(--fx-space-4); }
+/* In a table card it is the card's top edge, its header row straight under it, as every band is drawn. */
+:root[data-den="v9"] .fx-table-wrap > .lib-band-gap { margin-bottom: 0; }
+:root[data-den="v9"] .fx-table-wrap > form > .fx-toolbar-band { border-bottom: 1px solid var(--fx-line); border-radius: 0; }
+:root[data-den="v9"] .fx-table-wrap > form { margin: 0; }
+:root[data-den="v9"] .lib-search-all { display: inline-flex; align-items: center; min-height: 28px; color: var(--fx-accent-ink); font-weight: 600; text-decoration: none; }
+:root[data-den="v9"] .lib-search-all:hover { text-decoration: underline; }
+@media (pointer: coarse), (max-width: 639px) { :root[data-den="v9"] .lib-search-all { min-height: 44px; } }
+:root[data-den="v9"] .fx-toolbar-band form.lib-row { margin: 0; }
+
+
+/* ---------- a collection (§4.1): the table owns the width ---------- */
+:root[data-den="v9"] .lib-page.lib-wide { max-width: none; }
+/* The head's actions keep one place on every screen (owner): pinned to the title's row, where they end level
+   with a one-line sentence, so a sentence that wraps or a head without one never moves them. */
+:root[data-den="v9"] .lib-head-band .fx-page-head { align-items: flex-start; }
+@media (min-width: 900px) { :root[data-den="v9"] .lib-head-band .fx-page-head > .fx-page-actions { margin-top: 20px; } }
+/* One inline run, as the showroom's scope line wraps: words break where words do, not part by part. */
+:root[data-den="v9"] .lib-scope { display: block; }
+:root[data-den="v9"] .lib-scope > svg { display: inline-block; margin-right: 6px; vertical-align: -2px; color: var(--fx-muted-soft); }
+/* One band on every list (owner): its field the controls' 36px beside a squared Filter, the count at its end. */
+:root[data-den="v9"] .fx-toolbar-band .fx-input { min-height: var(--fx-control-h); }
+:root[data-den="v9"] .lib-ident { display: flex; align-items: center; gap: 12px; min-width: 0; }
+:root[data-den="v9"] .lib-ident > div { display: grid; min-width: 0; }
+:root[data-den="v9"] .lib-ident small { margin-top: 1px; font-size: var(--fx-text-xs); color: var(--fx-muted-soft); white-space: nowrap; }
+:root[data-den="v9"] .lib-ident-name { overflow: hidden; font-weight: 600; color: var(--fx-ink); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-den="v9"] .lib-ident-name:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+/* A kind's tile (the lab's .ic): its icon on the panel, 28px. */
+:root[data-den="v9"] .lib-tile { display: inline-grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--fx-panel); color: var(--fx-muted); }
+:root[data-den="v9"] .lib-tile .lib-glyph { color: inherit; }
+/* Below the rail's breakpoint a head stacks: its title and sentence, then its actions, never squeezed beside them. */
+@media (max-width: 899px) {
+  :root[data-den="v9"] .lib-head-band .fx-page-head { flex-direction: column; align-items: stretch; gap: var(--fx-space-3); }
+  :root[data-den="v9"] .lib-head-band .fx-page-actions { justify-content: flex-start; }
+  :root[data-den="v9"] .lib-record .lib-head-actions { justify-content: flex-start; }
+}
+/* The head's links in the line under it (History) read as links, in the accent's ink. */
+:root[data-den="v9"] :is(.lib-scope, .lib-provenance) a { color: var(--fx-accent-ink); font-weight: 600; text-decoration: none; }
+:root[data-den="v9"] :is(.lib-scope, .lib-provenance) a:hover { text-decoration: underline; }
+
+/* ---------- a list in one card (search, rooms): the toolbar band at its top, the list flush beneath ---------- */
+:root[data-den="v9"] .lib-card-list { overflow: hidden; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); box-shadow: var(--fx-shadow-card); }
+:root[data-den="v9"] .lib-card-list .fx-toolbar-band { margin: 0; border-bottom: 1px solid var(--fx-line); border-radius: 0; }
+:root[data-den="v9"] .lib-card-list > ul { border: 0; border-radius: 0; }
+/* Search's results in the table grammar: a hit's words under its name. */
+:root[data-den="v9"] .lib-hit-table td { padding-top: 9px; padding-bottom: 9px; vertical-align: top; }
+:root[data-den="v9"] .lib-hit-table .lib-snippet { margin: 2px 0 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+:root[data-den="v9"] .lib-hit-table .lib-ident { align-items: flex-start; }
+/* On a phone a result is one row (stack="line"): its space under its words, past its tile. */
+:root[data-den="v9"] .lib-hit-table tbody tr { --fx-table-indent: 40px; }
+@container table (width < 640px) { :root[data-den="v9"] .lib-hit-table td:not(:first-child) { padding: 0; } }
+
+/* Under a finger the collection's search takes the 44px floor too (after its desk height above). */
+@media (pointer: coarse), (max-width: 639px) { :root[data-den="v9"] .lib-collection .fx-toolbar-band .fx-input { min-height: 44px; } }
+
+/* ---------- Home's figures (ruling A): the figures band under the scope line ---------- */
+/* Home is an overview (§4.4): its title at 28px, only its. */
+:root[data-den="v9"] .lib-home .fx-page-title { font-size: 28px; }
+:root[data-den="v9"] .lib-head-band > .lib-home-tiles { margin-top: 16px; }
+/* A phone's way to the rarer ways to add (AddPages): a chevron beside New page, so it never reads as the page's own "…". */
+:root[data-den="v9"] .lib-add-menu svg { transform: rotate(90deg); }
+/* Filter is drawn like the buttons beside it (the lab's toolbar): the control's corner, not a pill. */
+:root[data-den="v9"] .fx-toolbar-band .fx-filter { border-radius: var(--fx-radius); }
+/* Under a finger: the head line's links and the time line's marks take the 44px floor, their margins giving back what
+   they add, so the line keeps its rhythm. */
+@media (pointer: coarse), (max-width: 639px) {
+  :root[data-den="v9"] .lib-scope a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -13px 0; }
+  :root[data-den="v9"] .lib-axis-text a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -14px -18px; }
+  :root[data-den="v9"] .lib-axis-text a::after { content: none; }
+}
+/* A list's search reads at the toolbar's 14px on a desk, as the lab draws it (a phone keeps 16px, so it never zooms). */
+@media (min-width: 640px) { :root[data-den="v9"] .fx-toolbar-band .fx-input { font-size: var(--fx-text-ui); } }
+
+/* The sign-in screen's submit and its doors span the card, as ui.css draws them: the kit's hugging button
+   (kit/forms.css, `.fx-btn { width: fit-content }`) outranks ui.css' own width inside their shared layer. */
+:root[data-den="v9"] .fx-btn:is(.fx-screen-submit, .fx-screen-cta) { width: 100%; }
+
+/* Bulk select on a list (den canon v9, 7.5; components/bulk/Bulk.tsx): the box sits over the row's leading tile and
+   shows on hover, on focus, and on every row while anything is picked (the kit draws that inside its own Table; these
+   lists are older tables). A row with no tile (Rooms) keeps a box's room before its name. While anything is picked the
+   bar stands where the toolbar was, and a picked row wears the selection's wash. The tile is lifted over the name's
+   whole-cell link, as the fold's chevron is, so a press on the box picks rather than opens. */
+:root[data-den="v9"] .lib-bulk .lib-tile { position: relative; z-index: 1; }
+:root[data-den="v9"] .lib-bulk tr:is(:hover, :focus-within) .fx-pick-overlay { opacity: 1; }
+:root[data-den="v9"] .lib-pick-solo { position: relative; display: inline-grid; flex: none; width: 28px; height: 28px; margin-right: 4px; }
+:root[data-den="v9"] .lib-bulk[data-picking] > :is(form[role="search"], .fx-toolbar-band:not(.fx-bulk-bar)) { display: none; }
+:root[data-den="v9"] .lib-bulk-toolbar:not([hidden]) { display: contents; }
+:root[data-den="v9"] .lib-bulk tbody tr:has(.fx-pick-box :checked) { --fx-table-row: var(--fx-accent-soft); --fx-table-fixed-row: var(--fx-accent-soft); background: var(--fx-accent-soft); }
+/* A dead address or a screen that failed (components/shell/NotFoundBody.tsx, app/(app)/error.tsx): the ways on, in a
+   row under the words, the search as wide as a sentence. */
+:root[data-den="v9"] .lib-not-found-ways { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--fx-space-2) var(--fx-space-3); width: min(560px, 100%); margin-inline: auto; }
+:root[data-den="v9"] .lib-not-found-ways > form { flex: 1 1 320px; max-width: none; }

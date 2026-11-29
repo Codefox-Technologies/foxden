@@ -1,0 +1,6 @@
+{
+  "data": [
+    { "id": "nda-signed", "createdAt": "2026-11-02T11:42:00Z", "readAt": null, "who": "Priya Raman", "doc": "Mutual NDA" },
+    { "id": "msa-signed", "createdAt": "2026-11-01T09:10:00Z", "readAt": "2026-11-01T10:00:00Z", "who": "Marcus Ellery", "doc": "Master services agreement" }
+  ]
+}

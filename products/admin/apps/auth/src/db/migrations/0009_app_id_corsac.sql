@@ -1,0 +1,33 @@
+-- 0009_app_id_corsac: add the `corsac` label to the app_id enum.
+--
+-- Corsac Sign shipped as the fifth stack on the box (sign.codefox.ai) and
+-- joined `APP_IDS` in the shared contract. `db/schema/enums.ts` builds
+-- `pgEnum("app_id", APP_IDS)` from that array by VALUE import, precisely so
+-- the contract and these columns cannot drift — which means the array growing
+-- is a migration, not just a code change. Same rule the `llm_tier` comment
+-- states and 0008 set the precedent for.
+--
+-- `app_id` types four columns: `app_identities.app`, `access_events.app`,
+-- `llm_app_limits.app` and `llm_routing_policy.app`. Without this label the
+-- integration suite's "app_id is exactly APP_IDS" assertion fails, and the
+-- console's usage page — whose app Select is built from the shared registry,
+-- which now carries a Corsac tile — would 500 the first time anyone filtered
+-- by it.
+--
+-- Behaviourally inert on its own. `APP_ROLE_VOCABULARY.corsac` is empty, so
+-- `isRoleValid('corsac', …)` is false for every word and no corsac grant can
+-- be minted; Corsac authenticates against its own local `/setup` admin and
+-- reads no access feed. This migration exists so the database is not the thing
+-- that discovers the fifth product later, at an insert.
+--
+-- Ordering matters: the assertion compares `enumsortorder` against `APP_IDS`
+-- element for element. A bare ADD VALUE appends, and `corsac` is last in the
+-- array, so the two line up. Adding it anywhere else would need BEFORE/AFTER.
+--
+-- ADD VALUE inside the runner's per-migration transaction is fine on our
+-- Postgres (17; allowed since 12) because nothing here USES the new label —
+-- the ledger insert sharing the transaction touches only schema_migrations.
+-- IF NOT EXISTS keeps a hand-applied hotfix from failing the checksum-ledgered
+-- run later. Additive only; no backfill, no seed rows.
+
+ALTER TYPE app_id ADD VALUE IF NOT EXISTS 'corsac';

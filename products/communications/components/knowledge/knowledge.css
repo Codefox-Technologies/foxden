@@ -1,0 +1,350 @@
+/* Knowledge: the register, and one source.
+
+   It used to be a 310px column of sources beside the detail pane, and that
+   column is why every width below a desktop read badly — neither half had the
+   room, and under 700px the column was hidden anyway, so the phone already
+   had the one-pane shape and the "Back to sources" button. The register is the
+   den library's `Table` now (SourceList.tsx), which cannot live in 310px, so
+   one pane is what both widths get.
+
+   Almost nothing is written here any more. The register's toolbar is
+   `ToolbarBand`, its sort a `MenuButton` of radio items (canon and the
+   library both rule a sortable column header out outside Fennec), the version
+   strip is `Tabs`, the history a `Timeline`, the facts a `Facts` list, the
+   file input a `FileDrop`, the notices `Alert`s, and every head a `PageHeader`
+   or a `SectionHead`. What is left is this screen's own two things: where its
+   columns are, and the reading surface for extracted text.
+
+   One left edge for the whole screen. `app/globals.css`'s `.page` owns the
+   inset; nothing below adds a second one, which is what `--knowledge-inset`
+   used to do — 32px inside the page's own 24px, so the detail pane's head
+   and its sections started at two different left edges.
+
+   AppShell imports this file, so it loads on every staff screen: every rule
+   below stays scoped to a `.knowledge-*` or `.version-*` ancestor. */
+
+/* ---------- the register ---------- */
+/* Two chips can share the state cell: what answers now, and the draft
+   waiting behind it. */
+.knowledge-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.knowledge-more {
+  display: flex;
+  padding: var(--fx-space-3) var(--fx-space-4);
+}
+
+/* ---------- one source ----------
+   A document column on the shell's dotted ground (no bare white
+   page ground); its own blocks (the version record, the notices) are the
+   surfaces. The register beside it is a card on the same ground. */
+.knowledge-detail {
+  /* A document column, not the register's. 1180px is right for a six-column
+     table and wrong for prose, a version record and a form: the register and
+     the source are the same `.page` frame at two deliberate widths. */
+  --page-max: 880px;
+  min-width: 0;
+}
+.knowledge-message {
+  max-width: 65ch;
+  margin: auto;
+  padding: var(--fx-space-8) 0;
+}
+.knowledge-message p {
+  color: var(--fx-muted);
+}
+/* The inset comes from the page frame; the empty state must not add one. */
+.knowledge-message .fx-empty {
+  padding-inline: 0;
+}
+
+/* ---------- the version strip ----------
+   `Tabs` draws the strip, its roving focus, its overflow and the one marker
+   for "here". What is Culpeo's is the state's word beside the version number,
+   which is there so the state is never colour alone (canon §7.9). */
+.version-strip .version-state {
+  margin-left: 5px;
+  color: var(--fx-muted);
+  font-weight: 400;
+}
+.version-strip .fx-tab[data-current] .version-state {
+  color: var(--fx-ink);
+}
+.knowledge-version-nav {
+  display: grid;
+  gap: var(--fx-space-2);
+  min-width: 0;
+}
+
+/* ---------- knowledge search ---------- */
+.knowledge-search {
+  max-width: 420px;
+}
+.knowledge-search .fx-input {
+  padding-right: 36px;
+}
+.knowledge-search-menu {
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+}
+/* On a phone the field is the band's whole width; the menu matches it rather
+   than a viewport sum that ran past the right edge from the field's inset. */
+@media (max-width: 639px) {
+  .knowledge-search-menu {
+    width: 100%;
+  }
+}
+.knowledge-passage {
+  align-items: flex-start;
+}
+.knowledge-passage .search-icon {
+  margin-top: 1px;
+}
+.knowledge-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fx-muted);
+}
+.knowledge-snippet mark {
+  color: var(--fx-ink);
+  background: var(--culpeo-waiting-soft);
+  border-radius: 3px;
+  padding: 0 2px;
+  font-weight: 600;
+}
+.knowledge-search-menu .fx-chip {
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+/* The verdict is the useful half of a text search: what a visitor asking the
+   same thing would be answered from. One tone per outcome, from the six the
+   register's states already use. */
+.knowledge-verdict {
+  --tone-ink: var(--fx-muted);
+  --tone-soft: var(--fx-surface-2);
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin: 6px 4px 0;
+  padding: 9px 10px;
+  border-radius: var(--fx-radius);
+  background: var(--tone-soft);
+  color: var(--tone-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.knowledge-verdict[data-tone="live"] {
+  --tone-ink: var(--fx-success);
+  --tone-soft: var(--culpeo-resolved-soft);
+}
+.knowledge-verdict[data-tone="scheduled"] {
+  --tone-ink: var(--culpeo-waiting-ink);
+  --tone-soft: var(--culpeo-waiting-soft);
+}
+.knowledge-verdict[data-tone="withdrawn"] {
+  --tone-ink: var(--fx-danger);
+  --tone-soft: var(--fx-danger-soft);
+}
+.knowledge-corrected {
+  margin: 4px 10px 6px;
+  font-size: 13px;
+  color: var(--fx-muted);
+}
+.knowledge-corrected s {
+  opacity: 0.7;
+}
+.knowledge-corrected strong {
+  color: var(--fx-ink);
+}
+
+/* ---------- version details ----------
+   A record, not a caption. The wash is the state's soft role fading into
+   paper, so a live version reads green and a replaced one recedes; the state's
+   own word is on the chip in the head. */
+.knowledge-version-meta {
+  --tone-soft: var(--fx-surface-2);
+  /* The record's two columns split on THIS block's width, not the viewport's
+     (see the query at the end of this section). */
+  container: version-meta / inline-size;
+  padding-bottom: var(--fx-space-6);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--tone-soft) 70%, transparent), transparent 132px),
+    var(--fx-surface);
+  border-bottom: 1px solid var(--fx-line);
+}
+.knowledge-version-meta[data-tone="live"] {
+  --tone-soft: var(--culpeo-resolved-soft);
+}
+.knowledge-version-meta[data-tone="staff"],
+.knowledge-version-meta[data-tone="draft"] {
+  --tone-soft: var(--culpeo-open-soft);
+}
+.knowledge-version-meta[data-tone="scheduled"] {
+  --tone-soft: var(--culpeo-waiting-soft);
+}
+.knowledge-version-meta[data-tone="withdrawn"] {
+  --tone-soft: var(--fx-danger-soft);
+}
+.version-meta-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--fx-space-6) var(--fx-space-10);
+  margin-top: var(--fx-space-5);
+}
+.version-facts {
+  align-content: start;
+  padding-left: var(--fx-space-6);
+  border-left: 1px solid var(--fx-line);
+}
+/* The file's three facts are one value: its name, its size and the download. */
+.version-facts .version-facts-file {
+  display: block;
+  color: var(--fx-ink);
+  font-family: var(--font-mono), monospace;
+  font-size: var(--fx-text-xs);
+  overflow-wrap: anywhere;
+}
+.version-facts .version-facts-size {
+  display: block;
+  margin: 2px 0 var(--fx-space-2);
+  color: var(--fx-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* This was `@media (max-width: 719px)`, and the column it lays out is the
+   viewport LESS the rail and the page's gutters — so from 900px, where the
+   rail appears, up to about 1015px the block was 604 to 719px wide with the
+   media query still unfired. Measured at 900: the facts column was 235px, it
+   broke "text/markdown" across two lines mid-word, and "Download file" wrapped
+   inside an 82px button at the page's right edge. Querying the block itself
+   fires on the same 719px it always meant. */
+@container version-meta (max-width: 719px) {
+  .version-meta-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .version-facts {
+    padding: var(--fx-space-4) 0 0;
+    border-top: 1px solid var(--fx-line);
+    border-left: 0;
+  }
+}
+
+/* ---------- the extracted text ---------- */
+.knowledge-text {
+  padding-bottom: var(--fx-space-6);
+}
+.knowledge-chunk {
+  margin-top: var(--fx-space-6);
+  max-width: 70ch;
+}
+.knowledge-chunk-text p {
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  margin: 0 0 12px;
+}
+.knowledge-chunk-text h1,
+.knowledge-chunk-text h2,
+.knowledge-chunk-text h3,
+.knowledge-chunk-text h4 {
+  margin: 20px 0 8px;
+  line-height: 1.3;
+}
+.knowledge-chunk-text ul,
+.knowledge-chunk-text ol {
+  margin: 0 0 12px;
+  padding-left: 24px;
+}
+.knowledge-chunk-text table {
+  border-collapse: collapse;
+  margin: 0 0 12px;
+}
+.knowledge-chunk-text th,
+.knowledge-chunk-text td {
+  border: 1px solid var(--fx-line);
+  padding: 4px 10px;
+  text-align: left;
+}
+/* The passage a search hit opened on, marked so the eye lands on it. */
+.knowledge-chunk.is-found {
+  margin-left: calc(-1 * var(--fx-space-4));
+  padding: 12px 14px;
+  border-left: 3px solid var(--culpeo-waiting);
+  border-radius: 0 var(--fx-radius) var(--fx-radius) 0;
+  background: var(--culpeo-waiting-soft);
+}
+.knowledge-page-label {
+  display: block;
+  font-size: 12px;
+  color: var(--fx-muted);
+  margin-bottom: 8px;
+}
+/* Not the library's `Pagination`: that one is two links over a cursor in the
+   URL, and these two pages are local state that also moves focus to the
+   heading. */
+.knowledge-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: var(--fx-space-6);
+  padding-top: var(--fx-space-4);
+  border-top: 1px solid var(--fx-line-soft);
+}
+.knowledge-pagination span {
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+
+/* ---------- the three admin surfaces ----------
+   Cards on the ground: the editor, the publication form and the withdrawal.
+   Their heads, fields, hints, notices and actions are all the library's, so
+   only the form's own grid is written here. */
+.knowledge-form {
+  display: grid;
+  gap: var(--fx-space-4);
+  padding: var(--fx-space-5);
+}
+.knowledge-dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--fx-space-4);
+}
+.knowledge-supersede {
+  display: grid;
+  gap: var(--fx-space-3);
+  border: 1px solid var(--fx-line-strong);
+  border-radius: var(--fx-radius);
+  padding: var(--fx-space-4);
+  background: var(--fx-ground);
+}
+.knowledge-withdraw-body {
+  display: grid;
+  justify-items: start;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-4) var(--fx-space-5);
+}
+/* The direct child only: the "Reload source" button inside the notice below it
+   is not the danger. */
+.knowledge-withdraw-body > .fx-btn {
+  color: var(--fx-danger);
+}
+
+@media (max-width: 699px) {
+  .knowledge-message {
+    padding-block: var(--fx-space-6);
+  }
+  .knowledge-chunk.is-found {
+    margin-left: calc(-1 * var(--fx-space-3));
+  }
+  .knowledge-pagination .fx-btn {
+    padding-inline: 10px;
+  }
+}

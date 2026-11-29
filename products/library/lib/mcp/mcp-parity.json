@@ -1,0 +1,839 @@
+{
+  "action:app/(app)/actions.ts#addAgentAction": "add_agent",
+  "action:app/(app)/actions.ts#addMemberAction": "set_space_member",
+  "action:app/(app)/actions.ts#addPersonAction": "add_person",
+  "action:app/(app)/actions.ts#answerAccessRequestAction": "answer_access_request",
+  "action:app/(app)/actions.ts#askForSpaceAccessAction": "request_space_access",
+  "action:app/(app)/actions.ts#changePasswordAction": {
+    "exempt": "human",
+    "why": "A person's own password: it never enters a tool (packages/shared/src/mcp/AGENTS.md, no credential in a tool), and set_my_name says a person changes it on screen."
+  },
+  "action:app/(app)/actions.ts#createLinkedPageAction": "save_page",
+  "action:app/(app)/actions.ts#createPageAction": "save_page",
+  "action:app/(app)/actions.ts#createSpaceAction": "create_space",
+  "action:app/(app)/actions.ts#duplicatePageAction": "duplicate_page",
+  "action:app/(app)/actions.ts#movePageAction": "move_page",
+  "action:app/(app)/actions.ts#movePagesUnderAction": "move_page",
+  "action:app/(app)/actions.ts#moveUnderAction": "move_page",
+  "action:app/(app)/actions.ts#passwordLinkAction": {
+    "exempt": "human",
+    "why": "Makes a set-your-password link, a credential shown once to the manager: no tool returns a credential (packages/shared/src/mcp/AGENTS.md)."
+  },
+  "action:app/(app)/actions.ts#renamePageAction": "move_page",
+  "action:app/(app)/actions.ts#renameSelfAction": "set_my_name",
+  "action:app/(app)/actions.ts#renameSpaceAction": "set_space_settings",
+  "action:app/(app)/actions.ts#resolveClashAction": {
+    "exempt": "human",
+    "why": "A clash (an AI's save met unsaved live edits) is resolved by a person in the editor: the refusal's fix names a person (lib/mcp/refusals.ts 'clash', who a-person) and save_page answers clash_ids for one."
+  },
+  "action:app/(app)/actions.ts#restorePageAction": "move_page",
+  "action:app/(app)/actions.ts#restorePagesAction": "move_page",
+  "action:app/(app)/actions.ts#rotateWebhookSecretAction": "set_space_mirror",
+  "action:app/(app)/actions.ts#setActiveAction": "set_person",
+  "action:app/(app)/actions.ts#setAiWritesAction": {
+    "exempt": "human",
+    "why": "'AI edits save at once' decides what AI may do in a space, so no tool sets it (phase 3's question 4; lib/mcp/settings.ts and pinned in lib/mcp/tools.contract.test.ts); read_space_settings reads it."
+  },
+  "action:app/(app)/actions.ts#setFavouriteAction": "set_favourite",
+  "action:app/(app)/actions.ts#setGraphColourAction": "set_space_settings",
+  "action:app/(app)/actions.ts#setMemberRightAction": "set_space_member",
+  "action:app/(app)/actions.ts#setMirrorAction": "set_space_mirror",
+  "action:app/(app)/actions.ts#setPageClassificationAction": "classify_page",
+  "action:app/(app)/actions.ts#setPageKeyAction": "set_page_key",
+  "action:app/(app)/actions.ts#setRoleAction": "set_person",
+  "action:app/(app)/actions.ts#setSpaceQuotaAction": "set_space_quota",
+  "action:app/(app)/actions.ts#setVisibilityAction": "set_space_settings",
+  "action:app/(app)/actions.ts#trashPageAction": "move_page",
+  "action:app/(app)/actions.ts#trashPagesAction": "move_page",
+  "action:app/(app)/ai-sessions/[id]/actions.ts#revertSessionAction": "revert_ai_session",
+  "action:app/(app)/inbox/waiting-actions.ts#decideWaitingAction": {
+    "exempt": "human",
+    "why": "Accepting what waits is the person's review of what an AI proposed before it lands (lib/mcp/review-tools.ts); turning down is decline_proposal and decline_proposed_page, and a gardener's suggestion is resolved with comment."
+  },
+  "action:app/(app)/p/[id]/comments/actions.ts#commentViewerAction": "describe_library",
+  "action:app/(app)/p/[id]/comments/actions.ts#deleteCommentAction": "delete_comment",
+  "action:app/(app)/p/[id]/comments/actions.ts#editCommentAction": "edit_comment",
+  "action:app/(app)/p/[id]/comments/actions.ts#mentionPeopleAction": "list_people",
+  "action:app/(app)/p/[id]/comments/actions.ts#replyAction": "comment",
+  "action:app/(app)/p/[id]/comments/actions.ts#resolvedThreadsAction": "read_page",
+  "action:app/(app)/p/[id]/comments/actions.ts#setResolvedAction": "comment",
+  "action:app/(app)/p/[id]/comments/actions.ts#startThreadAction": "comment",
+  "action:app/(app)/p/[id]/history/actions.ts#nameLatestVersionAction": "name_version",
+  "action:app/(app)/p/[id]/history/actions.ts#nameVersionAction": "name_version",
+  "action:app/(app)/p/[id]/history/actions.ts#recordSentAction": "record_sent",
+  "action:app/(app)/p/[id]/history/actions.ts#restoreVersionAction": "restore_version",
+  "action:app/(app)/p/[id]/history/actions.ts#versionNameTakenAction": [
+    "page_history",
+    "name_version"
+  ],
+  "action:app/(app)/p/[id]/history/actions.ts#withdrawSentAction": "record_sent",
+  "action:app/(app)/p/[id]/move/actions.ts#moveManyToSpaceAction": "move_page",
+  "action:app/(app)/p/[id]/move/actions.ts#moveToSpaceAction": "move_page",
+  "action:app/(app)/p/[id]/proposals/actions.ts#decideChangesAction": {
+    "exempt": "human",
+    "why": "Accepting a suggestion's changes is the person's review of proposed text before it lands, kept off MCP so an AI never lands its own proposals (lib/mcp/review-tools.ts); turning changes down is decline_proposal."
+  },
+  "action:app/(app)/p/[id]/proposals/actions.ts#rejectProposalAction": "decline_proposal",
+  "action:app/(app)/p/[id]/proposals/actions.ts#saveSuggestionAction": "propose_edit",
+  "action:app/(app)/p/[id]/proposals/actions.ts#startReviewThreadAction": "comment",
+  "action:app/(app)/p/[id]/proposals/actions.ts#startSuggestingAction": [
+    "read_page",
+    "propose_edit"
+  ],
+  "action:app/(app)/p/[id]/proposals/actions.ts#withdrawProposalAction": "withdraw_proposal",
+  "action:app/(app)/p/[id]/release/actions.ts#releaseFileAction": {
+    "exempt": "human",
+    "why": "Releasing a file version a scan held for a credential is a manager's look before agents may read it (\u00a716.4; lib/files/release.ts, and the 'not-scanned' refusal in lib/mcp/refusals.ts names a manager on the file's page)."
+  },
+  "action:app/(app)/rooms/[id]/builder-actions.ts#addItemsAction": "add_room_items",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#addWholeAction": "add_whole_to_room",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#askRoomsMayShowAction": "request_rooms_may_show",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#findPagesAction": "find_pages_for_room",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#itemVersionsAction": "page_history",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#letRoomsShowAction": "set_space_settings",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#removeEntryAction": "remove_whole_from_room",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#removeItemsAction": "remove_room_item",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#reorderContentAction": "order_room",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#reorderItemsAction": "order_room",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#saveItemAction": "set_room_item",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#setEntryOpensAction": "set_whole_opens",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#setItemOpensAction": "set_room_item",
+  "action:app/(app)/rooms/[id]/builder-actions.ts#setKeepsUpAction": "set_room_keeps_up",
+  "action:app/(app)/rooms/[id]/followup-actions.ts#discardFollowupAction": "discard_followup",
+  "action:app/(app)/rooms/[id]/followup-actions.ts#markFollowupSentAction": "mark_followup_sent",
+  "action:app/(app)/rooms/[id]/followup-actions.ts#requestFollowupAction": "draft_followup",
+  "action:app/(app)/rooms/[id]/followup-actions.ts#sendDraftAnswerAction": "send_followup_answer",
+  "action:app/(app)/rooms/[id]/front-actions.ts#addFrontPageAction": "set_room_front_page",
+  "action:app/(app)/rooms/[id]/front-actions.ts#arrangeAction": [
+    "order_room",
+    "set_room_sections"
+  ],
+  "action:app/(app)/rooms/[id]/front-actions.ts#discardFrontDraftAction": "use_front_draft",
+  "action:app/(app)/rooms/[id]/front-actions.ts#editorFrameAction": {
+    "exempt": "browser",
+    "why": "Mints a sandboxed frame for the room page's browser to draw an interactive page in; read_room and read_page read it."
+  },
+  "action:app/(app)/rooms/[id]/front-actions.ts#editorReportFrameAction": {
+    "exempt": "browser",
+    "why": "The browser reports a sandboxed frame that tried to leave; nothing a person chooses."
+  },
+  "action:app/(app)/rooms/[id]/front-actions.ts#findInteractivePagesAction": "find_pages_for_room",
+  "action:app/(app)/rooms/[id]/front-actions.ts#frontFromLayoutAction": "make_room_front_page",
+  "action:app/(app)/rooms/[id]/front-actions.ts#frontLayoutsAction": "list_front_layouts",
+  "action:app/(app)/rooms/[id]/front-actions.ts#makeFrontPageAction": "make_room_front_page",
+  "action:app/(app)/rooms/[id]/front-actions.ts#setFrontPageAction": "set_room_front_page",
+  "action:app/(app)/rooms/[id]/front-actions.ts#setSectionsAction": "set_room_sections",
+  "action:app/(app)/rooms/[id]/front-actions.ts#useFrontDraftAction": "use_front_draft",
+  "action:app/(app)/rooms/[id]/gate/actions.ts#addStepAction": "set_room_gate_step",
+  "action:app/(app)/rooms/[id]/gate/actions.ts#decideAction": "decide_room_approval",
+  "action:app/(app)/rooms/[id]/gate/actions.ts#moveStepAction": "set_room_gate_step",
+  "action:app/(app)/rooms/[id]/gate/actions.ts#publishTermsAction": "publish_room_terms",
+  "action:app/(app)/rooms/[id]/gate/actions.ts#removeStepAction": "remove_room_gate_step",
+  "action:app/(app)/rooms/[id]/gate/actions.ts#updateStepAction": "set_room_gate_step",
+  "action:app/(app)/rooms/[id]/gate/corsac-actions.ts#corsacTemplateAction": "list_signing_templates",
+  "action:app/(app)/rooms/[id]/gate/corsac-actions.ts#corsacTemplatesAction": "list_signing_templates",
+  "action:app/(app)/rooms/[id]/gate/corsac-actions.ts#sendNewDocumentAction": "send_room_document",
+  "action:app/(app)/rooms/[id]/people-actions.ts#copyLinkAction": {
+    "exempt": "human",
+    "why": "Copies a person's own room link, which opens the room as them: a credential, and no tool returns one (packages/shared/src/mcp/AGENTS.md); new_invitee_link makes a new one, mailed, and a person copies links from Share."
+  },
+  "action:app/(app)/rooms/[id]/people-actions.ts#removeUnopenedAction": "remove_unopened_joiners",
+  "action:app/(app)/rooms/[id]/people-actions.ts#saveMessageAction": "set_room_message",
+  "action:app/(app)/rooms/[id]/people-actions.ts#sendInvitationsAction": "send_room_invitations",
+  "action:app/(app)/rooms/[id]/people-actions.ts#shareAction": "invite_to_room",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#newRoomLinkAction": "new_room_link",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#publishPreparedAction": "publish_room",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#publishRoomAction": "publish_room",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#removePlannedPersonAction": "prepare_room",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#roomLinkAgainAction": "read_room_link",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#setAccessAction": "set_room_access",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#setOpenJoinsAction": "set_room_access",
+  "action:app/(app)/rooms/[id]/publish-actions.ts#unpublishRoomAction": "unpublish_room",
+  "action:app/(app)/rooms/[id]/question-actions.ts#markAnsweredAction": "answer_room_question",
+  "action:app/(app)/rooms/[id]/question-actions.ts#replyAction": "answer_room_question",
+  "action:app/(app)/rooms/[id]/settings/alerts-actions.ts#setRoomAlertsAction": "set_room_alerts",
+  "action:app/(app)/rooms/[id]/settings/delete-actions.ts#deleteRoomAction": "delete_room",
+  "action:app/(app)/rooms/[id]/settings/delete-actions.ts#deleteRoomsAction": "delete_room",
+  "action:app/(app)/rooms/[id]/settings/delete-actions.ts#restoreRoomAction": "restore_room",
+  "action:app/(app)/rooms/[id]/settings/delete-actions.ts#restoreRoomsAction": "restore_room",
+  "action:app/(app)/rooms/actions.ts#addPageToRoomAction": "add_room_items",
+  "action:app/(app)/rooms/actions.ts#createRoomAction": "create_room",
+  "action:app/(app)/rooms/actions.ts#newInviteeLinkAction": "new_invitee_link",
+  "action:app/(app)/rooms/actions.ts#publishAction": "set_room_item",
+  "action:app/(app)/rooms/actions.ts#readFennecDealAction": "refresh_room_deal",
+  "action:app/(app)/rooms/actions.ts#removeItemAction": "remove_room_item",
+  "action:app/(app)/rooms/actions.ts#renameRoomAction": "rename_room",
+  "action:app/(app)/rooms/actions.ts#revokeInviteeAction": "revoke_room_invitee",
+  "action:app/(app)/rooms/actions.ts#setLogoAction": "set_room_look",
+  "action:app/(app)/rooms/actions.ts#setLookAction": "set_room_look",
+  "action:app/(app)/rooms/actions.ts#setRoomsMayShowAction": "set_space_settings",
+  "action:app/(app)/rooms/actions.ts#shareDocsAction": "find_pages_for_room",
+  "action:app/(app)/rooms/actions.ts#shareLaterAction": "create_room",
+  "action:app/(app)/rooms/actions.ts#shareNewRoomAction": [
+    "create_room",
+    "share_space"
+  ],
+  "action:app/(app)/rooms/actions.ts#shareSpaceAction": "share_space",
+  "action:app/(app)/rooms/actions.ts#updateRoomSettingsAction": "set_room_settings",
+  "action:app/(app)/rooms/reference-actions.ts#addReferenceAction": "add_room_reference",
+  "action:app/(app)/rooms/reference-actions.ts#findDocumentsAction": "find_room_references",
+  "action:app/(app)/s/[slug]/proposed/actions.ts#acceptPageProposalAction": {
+    "exempt": "human",
+    "why": "Accepting a proposed page is the person's review of what an AI (or a person) proposed before it joins the space (lib/mcp/review-tools.ts); declining is decline_proposed_page."
+  },
+  "action:app/(app)/s/[slug]/proposed/actions.ts#declinePageProposalAction": "decline_proposed_page",
+  "action:app/(app)/settings/brand/actions.ts#setBrandAction": "set_brand",
+  "action:app/(app)/settings/company-actions.ts#renameCompanyAction": "set_company_name",
+  "action:app/(app)/settings/fennec-actions.ts#makeSpacesForCompaniesAction": "make_company_spaces",
+  "action:app/(app)/settings/fennec-actions.ts#setFennecManagerAction": "set_fennec_manager",
+  "action:app/(app)/settings/notification-actions.ts#saveNoticeDefaultsAction": "set_notification_defaults",
+  "action:app/(app)/settings/notification-actions.ts#saveNotificationsAction": "set_notification_choices",
+  "action:app/(app)/settings/notification-actions.ts#setPageWatchAction": "watch",
+  "action:app/(app)/settings/notification-actions.ts#setSpaceWatchAction": "watch",
+  "action:app/(app)/settings/room-types/actions.ts#deleteRoomTypeAction": "delete_room_type",
+  "action:app/(app)/settings/room-types/actions.ts#saveRoomTypeAction": "set_room_type",
+  "action:app/(app)/settings/room-types/actions.ts#setRoomTypeOfferedAction": "set_room_type",
+  "action:app/(app)/settings/room-types/actions.ts#setUsualRoomTypeAction": "set_room_type",
+  "action:app/(app)/settings/search-actions.ts#setHybridOnAction": "set_hybrid_search",
+  "action:app/(app)/settings/setup-actions.ts#applySetupAction": "apply_configuration",
+  "action:app/(app)/settings/setup-actions.ts#previewSetupAction": "apply_configuration",
+  "action:app/(app)/settings/space-types/actions.ts#reorderSpaceTypesAction": "order_space_types",
+  "action:app/(app)/settings/suite-actions.ts#setAskOnAction": {
+    "exempt": "human",
+    "why": "Whether Ask is on is a person's switch on screen (lib/suite/settings.ts setAskOn needs a person who manages Library; lib/mcp/suite.ts says so); describe_settings reads it."
+  },
+  "action:app/(app)/settings/suite-actions.ts#setSuiteLinksAction": "set_suite_links",
+  "action:app/(app)/spaces/actions.ts#archiveSpaceAction": "archive_space",
+  "action:app/(app)/spaces/actions.ts#changeSpaceSlugAction": "set_space_settings",
+  "action:app/(app)/spaces/actions.ts#defineSpaceTypeAction": "define_space_type",
+  "action:app/(app)/spaces/actions.ts#deleteSpaceAction": "delete_space",
+  "action:app/(app)/spaces/actions.ts#deleteSpaceTypeAction": "delete_space_type",
+  "action:app/(app)/spaces/actions.ts#fillSpacesOfTypeAction": "fill_spaces_of_type",
+  "action:app/(app)/spaces/actions.ts#pinSpaceAction": "pin_space",
+  "action:app/(app)/spaces/actions.ts#pinSpacesAction": "pin_space",
+  "action:app/(app)/spaces/actions.ts#restoreDeletedSpaceAction": "restore_space",
+  "action:app/(app)/spaces/actions.ts#setSpaceLookAction": "set_space_look",
+  "action:app/(app)/spaces/actions.ts#setSpaceRecordAction": "link_space_to_record",
+  "action:app/(app)/spaces/actions.ts#setSpaceTypeAction": "set_space_type",
+  "action:app/(app)/spaces/actions.ts#spaceHoldingsAction": "space_holdings",
+  "action:app/(app)/spaces/actions.ts#unarchiveSpaceAction": "restore_space",
+  "action:app/(outside)/r/%5Fs/[token]/actions.ts#checkCodeAction": {
+    "exempt": "visitor",
+    "why": "A step of a public share page (its code, password or frame), taken by the outside person holding the link."
+  },
+  "action:app/(outside)/r/%5Fs/[token]/actions.ts#linkFrameAction": {
+    "exempt": "visitor",
+    "why": "A step of a public share page (its code, password or frame), taken by the outside person holding the link."
+  },
+  "action:app/(outside)/r/%5Fs/[token]/actions.ts#linkReportFrameAction": {
+    "exempt": "visitor",
+    "why": "A step of a public share page (its code, password or frame), taken by the outside person holding the link."
+  },
+  "action:app/(outside)/r/%5Fs/[token]/actions.ts#passwordAction": {
+    "exempt": "visitor",
+    "why": "A step of a public share page (its code, password or frame), taken by the outside person holding the link."
+  },
+  "action:app/(outside)/r/%5Fs/[token]/actions.ts#requestCodeAction": {
+    "exempt": "visitor",
+    "why": "A step of a public share page (its code, password or frame), taken by the outside person holding the link."
+  },
+  "action:app/(outside)/r/[token]/actions.ts#joinCheckCodeAction": {
+    "exempt": "visitor",
+    "why": "A room's way in (joining, its address code, its frames), taken by the outside visitor holding its link."
+  },
+  "action:app/(outside)/r/[token]/actions.ts#joinOpenAction": {
+    "exempt": "visitor",
+    "why": "A room's way in (joining, its address code, its frames), taken by the outside visitor holding its link."
+  },
+  "action:app/(outside)/r/[token]/actions.ts#joinRequestCodeAction": {
+    "exempt": "visitor",
+    "why": "A room's way in (joining, its address code, its frames), taken by the outside visitor holding its link."
+  },
+  "action:app/(outside)/r/[token]/actions.ts#roomCheckCodeAction": {
+    "exempt": "visitor",
+    "why": "A room's way in (joining, its address code, its frames), taken by the outside visitor holding its link."
+  },
+  "action:app/(outside)/r/[token]/actions.ts#roomFrameAction": {
+    "exempt": "visitor",
+    "why": "A room's way in (joining, its address code, its frames), taken by the outside visitor holding its link."
+  },
+  "action:app/(outside)/r/[token]/actions.ts#roomReportFrameAction": {
+    "exempt": "visitor",
+    "why": "A room's way in (joining, its address code, its frames), taken by the outside visitor holding its link."
+  },
+  "action:app/(outside)/r/[token]/actions.ts#roomRequestCodeAction": {
+    "exempt": "visitor",
+    "why": "A room's way in (joining, its address code, its frames), taken by the outside visitor holding its link."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#acceptTermsAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#answerAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#askAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#dealDocumentCodeCheckAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#dealDocumentCodeRequestAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#gateCheckCodeAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#gateRequestCodeAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/actions.ts#signDealDocumentAction": {
+    "exempt": "visitor",
+    "why": "A room's gate step (terms, questions, codes, signing) taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/corsac-actions.ts#askForDocumentAction": {
+    "exempt": "visitor",
+    "why": "A room's Corsac signing step, taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/corsac-actions.ts#nominateAction": {
+    "exempt": "visitor",
+    "why": "A room's Corsac signing step, taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/corsac-actions.ts#openSigningAction": {
+    "exempt": "visitor",
+    "why": "A room's Corsac signing step, taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/corsac-actions.ts#signingCodeCheckAction": {
+    "exempt": "visitor",
+    "why": "A room's Corsac signing step, taken by its outside visitor."
+  },
+  "action:app/(outside)/r/[token]/gate/corsac-actions.ts#signingCodeRequestAction": {
+    "exempt": "visitor",
+    "why": "A room's Corsac signing step, taken by its outside visitor."
+  },
+  "action:components/artifacts/actions.ts#allowScriptsAction": "allow_artifact_scripts",
+  "action:components/artifacts/actions.ts#artifactFrameAction": {
+    "exempt": "browser",
+    "why": "Mints a sandboxed frame for the browser to run an interactive page in; read_page reads its source and folder."
+  },
+  "action:components/artifacts/actions.ts#artifactSourceAction": "read_page",
+  "action:components/artifacts/actions.ts#reportFrameAction": {
+    "exempt": "browser",
+    "why": "The browser reports a sandboxed frame that tried to leave; nothing a person chooses."
+  },
+  "action:components/brain/brain-actions.ts#countPastCallsAction": "load_past_calls",
+  "action:components/brain/brain-actions.ts#setBrainIdentityAction": "set_brain",
+  "action:components/brain/brain-actions.ts#setBrainPartAction": "set_brain",
+  "action:components/brain/brain-actions.ts#setReportReaderAction": "grant_brain_report",
+  "action:components/brain/brain-actions.ts#setSpaceBrainAction": "set_brain",
+  "action:components/brain/brain-actions.ts#startPastCallsAction": "load_past_calls",
+  "action:components/brain/brain-actions.ts#stopPastCallsAction": "load_past_calls",
+  "action:components/brain/brain-actions.ts#tendNowAction": "tend_space",
+  "action:components/brain/brief-actions.ts#briefMeAction": "client_briefing",
+  "action:components/brain/brief-actions.ts#refreshOverviewAction": "refresh_overview",
+  "action:components/brain/brief-actions.ts#setBriefOptionsAction": "set_brain",
+  "action:components/pages/instructions-actions.ts#writeInstructionsAction": [
+    "describe_library",
+    "save_page"
+  ],
+  "action:components/pages/quick-actions.ts#createUntitledPageAction": "save_page",
+  "action:components/shares/actions.ts#colleagueAddressAction": "share_page",
+  "action:components/shares/actions.ts#createShareAction": "share_page",
+  "action:components/shares/actions.ts#memberShareFrameAction": {
+    "exempt": "browser",
+    "why": "Mints a sandboxed frame for the browser to run an interactive page shared with this colleague; open_shared reads its HTML."
+  },
+  "action:components/shares/actions.ts#reportMemberShareFrameAction": {
+    "exempt": "browser",
+    "why": "The browser reports a shared frame that tried to leave; nothing a person chooses."
+  },
+  "action:components/shares/actions.ts#revokeShareAction": "revoke_share",
+  "action:components/shares/actions.ts#sendTestMailAction": "send_test_email",
+  "action:components/shares/actions.ts#setOutsideSharingAction": "set_space_sharing",
+  "action:components/spaces/ask-reads-actions.ts#setAskReadsAction": {
+    "exempt": "human",
+    "why": "Whether Ask may read a space decides what AI may read, so no tool sets it (phase 3's question 4, pinned by lib/mcp/tools.contract.test.ts); read_space_settings reads it."
+  },
+  "action:components/spaces/collaboration-actions.ts#setCollaborationAction": "set_space_collaboration",
+  "action:components/spaces/hybrid-search-actions.ts#setSpaceHybridAction": {
+    "exempt": "human",
+    "why": "Whether a space's text reaches the embedding model is its managers' choice on screen (lib/mcp/search-settings.ts: set by a person, only shown over MCP); read_space_settings reads it."
+  },
+  "action:components/templates/actions.ts#addStarterTemplatesAction": "add_starter_templates",
+  "action:components/templates/actions.ts#newPageAction": "save_page",
+  "action:components/templates/actions.ts#setOfferOrganisationTemplatesAction": "set_space_collaboration",
+  "action:components/templates/actions.ts#setTemplateScopeAction": "set_template_scope",
+  "action:components/templates/actions.ts#templateTextAction": "read_page",
+  "action:components/templates/actions.ts#templatesForAction": [
+    "describe_library",
+    "search"
+  ],
+  "page:/": [
+    "read_home",
+    "describe_library",
+    "list_waiting"
+  ],
+  "page:/ai-sessions/[id]": [
+    "read_ai_session",
+    "revert_ai_session"
+  ],
+  "page:/changes": "changes",
+  "page:/clients": [
+    "list_space_types",
+    "list_spaces"
+  ],
+  "page:/clients/[fennecCompanyId]": [
+    "list_spaces",
+    "read_space_settings"
+  ],
+  "page:/graph": "graph",
+  "page:/inbox": [
+    "list_notifications",
+    "list_waiting"
+  ],
+  "page:/lab/editor": {
+    "exempt": "browser",
+    "why": "A developer lab for the editor's browser tests, served only when LIBRARY_LAB=1 and never in a workspace (app/lab/editor/page.tsx)."
+  },
+  "page:/lab/graph": {
+    "exempt": "browser",
+    "why": "A developer lab that draws the graph over a synthetic company for browser checks, served only when LIBRARY_LAB=1 (app/lab/graph/page.tsx)."
+  },
+  "page:/login": {
+    "exempt": "browser",
+    "why": "The sign-in page."
+  },
+  "page:/p/[id]": [
+    "read_page",
+    "page_history",
+    "page_authors"
+  ],
+  "page:/p/[id]/cited": "read_page",
+  "page:/p/[id]/history": "page_history",
+  "page:/p/[id]/history/compare": "diff_versions",
+  "page:/p/[id]/move": "move_page",
+  "page:/p/[id]/proposals": "read_page",
+  "page:/p/[id]/proposals/[pid]": "read_page",
+  "page:/password/[token]": {
+    "exempt": "browser",
+    "why": "Where a person spends a set-your-password link and signs in: a sign-in door."
+  },
+  "page:/r/%5Fs/[token]": {
+    "exempt": "visitor",
+    "why": "A public share page an outside person opens by its link."
+  },
+  "page:/r/[token]": {
+    "exempt": "visitor",
+    "why": "A room as an outside visitor opens it by their link."
+  },
+  "page:/r/[token]/doc/[slug]": {
+    "exempt": "visitor",
+    "why": "A room's document as an outside visitor reads it by their link."
+  },
+  "page:/r/[token]/gate": {
+    "exempt": "visitor",
+    "why": "A room's steps (terms, code, questions, signing) an outside visitor takes by their link."
+  },
+  "page:/r/[token]/privacy": {
+    "exempt": "visitor",
+    "why": "A room's privacy notice shown to its outside visitors."
+  },
+  "page:/rooms": "list_rooms",
+  "page:/rooms/[id]": [
+    "read_room",
+    "list_room_people",
+    "read_room_settings"
+  ],
+  "page:/rooms/[id]/activity": [
+    "room_activity",
+    "list_followups",
+    "list_room_people"
+  ],
+  "page:/rooms/[id]/gate": [
+    "read_room",
+    "list_room_people"
+  ],
+  "page:/rooms/[id]/invitees": "list_room_people",
+  "page:/rooms/[id]/settings": "read_room_settings",
+  "page:/rooms/new": [
+    "create_room",
+    "list_room_types"
+  ],
+  "page:/rooms/presets": "list_room_types",
+  "page:/s/[slug]": [
+    "list_pages",
+    "read_space_settings"
+  ],
+  "page:/s/[slug]/briefing": "client_briefing",
+  "page:/s/[slug]/contents": "list_pages",
+  "page:/s/[slug]/proposed/[id]": "read_proposed_page",
+  "page:/s/[slug]/settings": "read_space_settings",
+  "page:/s/[slug]/settings/access": "read_space_settings",
+  "page:/s/[slug]/settings/behaviour": [
+    "read_space_settings",
+    "describe_brain"
+  ],
+  "page:/s/[slug]/settings/closing": [
+    "space_holdings",
+    "list_page_shares"
+  ],
+  "page:/s/[slug]/settings/look": "read_space_settings",
+  "page:/s/[slug]/settings/people": "read_space_settings",
+  "page:/s/[slug]/trash": "list_trash",
+  "page:/search": "search",
+  "page:/settings": [
+    "describe_settings",
+    "set_notification_choices",
+    "list_ai_sessions"
+  ],
+  "page:/settings/account": "list_people",
+  "page:/settings/ai-sessions": "list_ai_sessions",
+  "page:/settings/brain": [
+    "describe_brain",
+    "brain_runs",
+    "brain_report"
+  ],
+  "page:/settings/brand": "describe_brand",
+  "page:/settings/connections": [
+    "describe_connections",
+    "describe_settings"
+  ],
+  "page:/settings/email": "send_test_email",
+  "page:/settings/notifications": [
+    "set_notification_choices",
+    "set_notification_defaults"
+  ],
+  "page:/settings/organisation": [
+    "export_configuration",
+    "describe_brand"
+  ],
+  "page:/settings/people": "list_people",
+  "page:/settings/room-types": "list_room_types",
+  "page:/settings/search": "describe_settings",
+  "page:/settings/setup": [
+    "export_configuration",
+    "apply_configuration"
+  ],
+  "page:/settings/space-types": "list_space_types",
+  "page:/settings/space-types/[key]": "list_space_types",
+  "page:/settings/templates": [
+    "describe_library",
+    "add_starter_templates"
+  ],
+  "page:/settings/updates": "describe_updates",
+  "page:/setup": {
+    "exempt": "browser",
+    "why": "First boot: the page that makes the first account before anyone can sign in, a sign-in door."
+  },
+  "page:/shared": "shared_with_me",
+  "page:/shared/[id]": "open_shared",
+  "page:/spaces": "list_spaces",
+  "page:/spaces/[key]": [
+    "list_space_types",
+    "list_spaces"
+  ],
+  "route:DELETE /api/brand/logo": "set_brand",
+  "route:DELETE /api/notifications": "clear_notifications",
+  "route:DELETE /api/suite/objects/[...key]": {
+    "exempt": "machine",
+    "why": "Every product's file store in Library: another product deletes its own bytes, signed with its files secret (lib/integrations/suite/objects.ts)."
+  },
+  "route:GET /%5Ff/[token]": {
+    "exempt": "browser",
+    "why": "A sandboxed frame serving an interactive page to the browser that minted its token; the page itself is read with read_page."
+  },
+  "route:GET /%5Ff/[token]/[...path]": {
+    "exempt": "browser",
+    "why": "A file inside a sandboxed interactive page's frame, fetched by the browser; read_page reads the folder."
+  },
+  "route:GET /%5Fm/[token]/[hash]": {
+    "exempt": "browser",
+    "why": "Media inside a sandboxed interactive page's frame, fetched by the browser; read_page reads the folder."
+  },
+  "route:GET /api/admin/activity": {
+    "exempt": "machine",
+    "why": "Foxden Admin's Activity log reads Library's audit here, signed with the feed secret."
+  },
+  "route:GET /api/admin/mirror": {
+    "exempt": "machine",
+    "why": "Foxden Admin's Suite panel reads Library's row here, signed with the feed secret."
+  },
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Foxden Admin reads Library's update status here, signed with the feed secret."
+  },
+  "route:GET /api/artifacts/[pageId]/[version]": "read_page",
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The sign-in callback from Foxden Admin."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts sign-in through Foxden Admin."
+  },
+  "route:GET /api/auth/google/callback": {
+    "exempt": "browser",
+    "why": "Google's sign-in callback."
+  },
+  "route:GET /api/auth/google/start": {
+    "exempt": "browser",
+    "why": "Starts sign-in with Google."
+  },
+  "route:GET /api/auth/microsoft/callback": {
+    "exempt": "browser",
+    "why": "Microsoft's sign-in callback."
+  },
+  "route:GET /api/auth/microsoft/start": {
+    "exempt": "browser",
+    "why": "Starts sign-in with Microsoft."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/brand/logo": "describe_brand",
+  "route:GET /api/collab/token": {
+    "exempt": "browser",
+    "why": "A live-editing token for the browser's websocket to the collab service; an agent edits with edit_page and save_page."
+  },
+  "route:GET /api/export": "export_archive",
+  "route:GET /api/export/vault": "export_vault",
+  "route:GET /api/files/[pageId]/[version]": "read_page",
+  "route:GET /api/graph": "graph",
+  "route:GET /api/graph/pages/[id]": [
+    "graph",
+    "related"
+  ],
+  "route:GET /api/graph/path": "graph",
+  "route:GET /api/graph/suggestions": [
+    "graph",
+    "lint"
+  ],
+  "route:GET /api/graph/suite": "related",
+  "route:GET /api/health": {
+    "exempt": "machine",
+    "why": "The health check the updater and foxden read."
+  },
+  "route:GET /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend."
+  },
+  "route:GET /api/notifications": "list_notifications",
+  "route:GET /api/notifications/email": "set_notification_choices",
+  "route:GET /api/ops/metrics": {
+    "exempt": "machine",
+    "why": "Box-local metrics deploy/monitor.sh reads from 127.0.0.1; not on the public edge."
+  },
+  "route:GET /api/pages/[id]/authors": "page_authors",
+  "route:GET /api/pages/[id]/images/[hash]": "read_page_image",
+  "route:GET /api/pages/[id]/link": [
+    "search",
+    "read_page"
+  ],
+  "route:GET /api/pages/[id]/pdf": "list_pdfs",
+  "route:GET /api/pages/[id]/preview": "read_page",
+  "route:GET /api/pages/[id]/rooms": [
+    "list_rooms",
+    "page_history"
+  ],
+  "route:GET /api/pages/[id]/shares": "list_page_shares",
+  "route:GET /api/pages/search": "search",
+  "route:GET /api/pages/titles": "search",
+  "route:GET /api/pages/tree": "list_pages",
+  "route:GET /api/pdfjs/[version]/[dir]/[file]": {
+    "exempt": "browser",
+    "why": "PDF.js's own fonts and decoders for the browser's PDF preview: static library files, no workspace data."
+  },
+  "route:GET /api/search": "search",
+  "route:GET /api/settings/updates": "describe_updates",
+  "route:GET /api/setup": "export_configuration",
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "The rail's app switcher: the sibling products' addresses for navigation tiles, no workspace data (describe_settings says which products' links are live)."
+  },
+  "route:GET /api/suite/fennec/files/[versionId]": {
+    "exempt": "machine",
+    "why": "Fennec fetches a version published to a deal room, signed with the pair's secret."
+  },
+  "route:GET /api/suite/find": "find_suite_records",
+  "route:GET /api/suite/objects/[...key]": {
+    "exempt": "machine",
+    "why": "Every product's file store in Library: another product reads its own bytes, signed with its files secret."
+  },
+  "route:GET /api/transfer/[token]": {
+    "exempt": "machine",
+    "why": "The single-use transfer link an MCP client downloads a large file by (lib/files/transfer.ts), minted by read_page itself."
+  },
+  "route:GET /icons/[file]": {
+    "exempt": "browser",
+    "why": "Static icon files the browser loads."
+  },
+  "route:GET /p/[id]/history/download": "read_page",
+  "route:GET /p/[id]/link": [
+    "search",
+    "read_page"
+  ],
+  "route:GET /r/%5Ff/[token]": {
+    "exempt": "visitor",
+    "why": "An outside visitor's sandboxed interactive page frame, on the rooms origin."
+  },
+  "route:GET /r/%5Ff/[token]/[...path]": {
+    "exempt": "visitor",
+    "why": "A file inside an outside visitor's interactive page frame."
+  },
+  "route:GET /r/%5Fm/[token]/[hash]": {
+    "exempt": "visitor",
+    "why": "Media inside an outside visitor's interactive page frame."
+  },
+  "route:GET /r/%5Fs/[token]/file": {
+    "exempt": "visitor",
+    "why": "A shared file's bytes, served to the outside person holding the share link."
+  },
+  "route:GET /r/%5Fs/[token]/i/[hash]": {
+    "exempt": "visitor",
+    "why": "An image of a shared doc, served to the outside person holding the share link."
+  },
+  "route:GET /r/%5Fs/[token]/pdfjs/[version]/[dir]/[file]": {
+    "exempt": "visitor",
+    "why": "PDF.js's static files for a shared PDF's preview, on the visitor's link."
+  },
+  "route:GET /r/[token]/[name]": {
+    "exempt": "visitor",
+    "why": "A room's download address, for its outside visitor."
+  },
+  "route:GET /r/[token]/file/[item]": {
+    "exempt": "visitor",
+    "why": "A room item's file, served to its outside visitor."
+  },
+  "route:GET /r/[token]/i/[item]/[hash]": {
+    "exempt": "visitor",
+    "why": "An image of a room's doc, served to its outside visitor."
+  },
+  "route:GET /r/[token]/logo": {
+    "exempt": "visitor",
+    "why": "A room's logo, drawn for its outside visitor."
+  },
+  "route:GET /r/[token]/pdfjs/[version]/[dir]/[file]": {
+    "exempt": "visitor",
+    "why": "PDF.js's static files for a room's PDF preview, on the visitor's link."
+  },
+  "route:GET /rooms/[id]/logo": "read_room_settings",
+  "route:GET /rooms/[id]/preview": {
+    "exempt": "human",
+    "why": "Preview mints a 30-minute bearer link that opens the room as a visitor: a link that hands over access is a credential, and no tool returns one (packages/shared/src/mcp/AGENTS.md); a person opens the preview on the room's page."
+  },
+  "route:GET /s/[slug]/logo": "read_space_settings",
+  "route:GET /shared/[id]/file": "open_shared",
+  "route:GET /shared/[id]/i/[hash]": "open_shared",
+  "route:PATCH /api/notifications/email": "set_notification_choices",
+  "route:POST /api/admin/members": {
+    "exempt": "machine",
+    "why": "Foxden Admin provisions a person or an agent here, signed with the feed secret."
+  },
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Foxden Admin asks for an update here, signed with the feed secret."
+  },
+  "route:POST /api/artifacts/[pageId]": "save_page",
+  "route:POST /api/artifacts/[pageId]/preview": {
+    "exempt": "browser",
+    "why": "A sandboxed frame for the editor's unsaved HTML, drawn in the browser; nothing is saved (save_page's dry_run checks a save)."
+  },
+  "route:POST /api/ask": {
+    "exempt": "human",
+    "why": "Ask is a person's, on screen (\u00a713.2): pinned by lib/mcp/tools.contract.test.ts ('there is no ask tool'); an agent reads the pages itself with search and read_page."
+  },
+  "route:POST /api/ask/save": {
+    "exempt": "human",
+    "why": "Saving an Ask answer is part of Ask, a person's on screen (\u00a713.2, pinned by lib/mcp/tools.contract.test.ts); an agent saves its own findings with save_page."
+  },
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Foxden Admin signs a browser out of the suite here."
+  },
+  "route:POST /api/auth/login": {
+    "exempt": "browser",
+    "why": "The password sign-in door."
+  },
+  "route:POST /api/auth/logout": {
+    "exempt": "browser",
+    "why": "Sign-out: ends the browser session and clears its cookie."
+  },
+  "route:POST /api/auth/password": {
+    "exempt": "browser",
+    "why": "Spends a set-your-password link and signs the person in: a sign-in door, and a password never enters a tool."
+  },
+  "route:POST /api/auth/setup": {
+    "exempt": "browser",
+    "why": "First boot's first account, before anyone can sign in."
+  },
+  "route:POST /api/brand/logo": "set_brand",
+  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/files": "save_page",
+  "route:POST /api/files/[pageId]": "save_page",
+  "route:POST /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend."
+  },
+  "route:POST /api/mirrors/[spaceId]/github": {
+    "exempt": "machine",
+    "why": "GitHub's webhook for a mirrored space, signed with the mirror's secret."
+  },
+  "route:POST /api/notifications/read": "mark_notifications_read",
+  "route:POST /api/pages/[id]/draft": "draft_page",
+  "route:POST /api/pages/[id]/images": "add_page_image",
+  "route:POST /api/pages/[id]/pdf": "render_pdf",
+  "route:POST /api/rooms/[id]/front-design": "make_room_front_page",
+  "route:POST /api/settings/updates": "apply_update",
+  "route:POST /api/slack/events": {
+    "exempt": "machine",
+    "why": "Slack's Events API, signed by Slack."
+  },
+  "route:POST /api/suite/arctic": {
+    "exempt": "machine",
+    "why": "Arctic's meeting events, signed with the pair's secret."
+  },
+  "route:POST /api/suite/documents": {
+    "exempt": "machine",
+    "why": "Every product files its documents here, signed with the pair's secret."
+  },
+  "route:POST /api/suite/events": {
+    "exempt": "machine",
+    "why": "Foxden Admin's event router delivers suite events here."
+  },
+  "route:POST /api/suite/fennec": {
+    "exempt": "machine",
+    "why": "Everything Fennec sends, signed with the pair's secret."
+  },
+  "route:POST /api/suite/links": "related",
+  "route:POST /api/webhooks/corsac": {
+    "exempt": "machine",
+    "why": "Corsac's webhooks for a gate's documents, signed with its secret."
+  },
+  "route:POST /r/[token]/api/ask": {
+    "exempt": "visitor",
+    "why": "An outside visitor asks a question in a room."
+  },
+  "route:POST /r/[token]/api/beat": {
+    "exempt": "visitor",
+    "why": "An outside visitor's reading heartbeat in a room."
+  },
+  "route:POST /r/[token]/api/open": {
+    "exempt": "visitor",
+    "why": "An outside visitor arriving on a room item."
+  },
+  "route:PUT /api/suite/objects/[...key]": {
+    "exempt": "machine",
+    "why": "Every product's file store in Library: another product writes its own bytes, signed with its files secret."
+  },
+  "route:PUT /api/transfer/[token]": {
+    "exempt": "machine",
+    "why": "The single-use transfer link an MCP client uploads a large file by, minted by save_page's upload_size."
+  }
+}

@@ -1,0 +1,14 @@
+/* The caller tape (plan 02 P2): a column per month on one rule, each contact a library Dot stacked oldest at the bottom,
+   the call the page came from ringed in the "here" mark. States are never the mark alone: the legend and every row say them. */
+.tape { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: end; }
+.month { display: grid; grid-template-rows: auto auto; min-width: 0; }
+.stack { display: flex; flex-direction: column-reverse; align-items: center; justify-content: flex-start; gap: 5px; box-sizing: border-box;
+  height: calc(max(var(--tallest, 1), 3) * 13px + 12px); padding: 6px 0; border-bottom: 1px solid var(--fx-line-strong); }
+.month + .month .stack { box-shadow: inset 1px 0 0 var(--fx-line-soft); }
+.more { font-size: 12px; font-weight: 500; color: var(--fx-muted); line-height: 12px; }
+.monthLabel { padding-top: 8px; text-align: center; font-size: 12px; font-weight: 600; color: var(--fx-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 16px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--fx-muted); }
+.legend li { display: inline-flex; align-items: center; gap: 8px; }
+.legend b { font-weight: 600; color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+.tape [data-anchor], .legend [data-anchor] { outline: 2px solid var(--fx-accent-ink); outline-offset: 2px; }
+.note { display: block; margin-top: 4px; color: var(--fx-ink); }

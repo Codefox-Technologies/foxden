@@ -1,0 +1,31 @@
+/* A follow-up draft's sources (B5): which room item, page and version each point rests on. Chassis vars only. */
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  padding-inline-start: var(--fx-space-3);
+  border-inline-start: 2px solid var(--fx-line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quote {
+  color: var(--fx-muted);
+}
+
+.drafted {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  min-width: 0;
+}

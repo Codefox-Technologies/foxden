@@ -1,0 +1,34 @@
+# Cape paths the browser bundle never compiles, relative to products/cape. A change only under these (or to tests and
+# Markdown) skips the browser checks in .github/workflows/cape-verify.yml; check.cjs fails the day the screens import
+# from one, so a folder the console starts to use has to leave this list.
+app/api/
+lib/access/
+lib/admin/
+lib/agent/
+lib/auth/
+lib/callbacks/
+lib/calls/
+lib/config/
+lib/db/
+lib/driver/
+lib/executor/
+lib/inbox/
+lib/lead/
+lib/mcp/
+lib/provider/
+lib/test/
+lib/tokens/
+lib/voice/
+lib/worker/
+lib/worklist/
+deploy/
+docs/
+public/
+scripts/harness/
+Dockerfile
+docker-compose.deploy.yml
+instrumentation.ts
+proxy.ts
+vitest.config.ts
+vitest.integration.config.ts
+playwright.config.ts

@@ -1,0 +1,21 @@
+-- 0008_llm_tier_realtime: add the `realtime` label to the llm_tier enum.
+--
+-- Shared's `ModelTier` grew a third value, `realtime` (live in-call assist for
+-- Sidecar Agent Assist — see policy.ts's defaultRouting for the routing note).
+-- `llm_tier` types two columns: `llm_routing_policy.tier` and
+-- `llm_usage.tier`. Without this label, the FIRST gateway call carrying
+-- tier='realtime' fails at the usage insert — Postgres refuses the value the
+-- TypeScript schema (db/schema/enums.ts) now claims the column accepts — and
+-- an operator cannot pin a realtime routing row from the console.
+--
+-- ADD VALUE inside the runner's per-migration transaction is fine on our
+-- Postgres (17; allowed since 12) because nothing in this migration USES the
+-- new label — the ledger insert that shares the transaction touches only
+-- schema_migrations. IF NOT EXISTS keeps a hand-applied hotfix from failing
+-- the checksum-ledgered run later.
+--
+-- Additive only. No routing/limits seed rows: production deliberately runs on
+-- policy.ts's compile-time fallback until an operator says otherwise, and 0007
+-- seeded fennec for a governance gap this tier does not have yet.
+
+ALTER TYPE llm_tier ADD VALUE IF NOT EXISTS 'realtime';

@@ -1,0 +1,342 @@
+/*
+ * A room's activity, as its owner sees it. Chassis roles only. The heat views follow the
+ * dataviz method's sequential rule: one hue (the app's accent), light to dark, mixed in OKLCH from the
+ * chassis' own surface, accent and ink, so a dark canvas flips the anchor by itself and no hex is typed
+ * here. Every cell prints its value, so the shade is never the only way to read it.
+ */
+
+/* The heat ramp, for the tables and their key alike. */
+.activity {
+  --heat-1: color-mix(in oklch, var(--fx-accent) 14%, var(--fx-surface));
+  --heat-2: color-mix(in oklch, var(--fx-accent) 34%, var(--fx-surface));
+  --heat-3: color-mix(in oklch, var(--fx-accent) 58%, var(--fx-surface));
+  --heat-4: var(--fx-accent);
+  --heat-5: color-mix(in oklch, var(--fx-accent) 62%, var(--fx-ink));
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-6);
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  min-width: 0;
+}
+
+.sectionHead {
+  margin: 0;
+  font-size: var(--fx-text-ui);
+  font-weight: var(--fx-weight-label);
+  color: var(--fx-muted);
+  letter-spacing: var(--fx-track-caps);
+  text-transform: uppercase;
+}
+
+/* Den canon v9 (§9): a section's heading is Sora 600 18px, never the uppercase micro-label. */
+:global(:root[data-den="v9"]) .sectionHead {
+  font-family: var(--brand-font-display), sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--fx-ink);
+}
+
+.hint {
+  margin: 0;
+  color: var(--fx-muted);
+}
+
+.live {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+}
+
+.liveRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2) var(--fx-space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--fx-space-3) var(--fx-space-4);
+  min-height: 56px;
+}
+
+.liveRow + .liveRow {
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.liveWhere {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.pulse {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 999px;
+  background: var(--fx-accent);
+  flex: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse {
+    animation: pulse 1.6s var(--fx-ease, ease) infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ---- the heat views ---- */
+
+.heat {
+  font-size: var(--fx-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.heatCorner,
+.heatRowHead {
+  min-width: 160px;
+}
+
+.heatRowHead {
+  font-size: var(--fx-text-sm);
+  font-weight: 400;
+  color: var(--fx-ink);
+}
+
+@media (max-width: 600px) {
+  .heatCorner,
+  .heatRowHead {
+    min-width: 120px;
+  }
+}
+
+.heatCorner {
+  vertical-align: bottom;
+}
+
+.heatHead {
+  vertical-align: bottom;
+  text-align: center;
+  padding-inline: var(--fx-space-1);
+  min-width: 72px;
+  max-width: 140px;
+}
+
+.heatHead span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.heatPart {
+  overflow-wrap: anywhere;
+}
+
+.heatTd {
+  padding: 1px;
+}
+
+.heatCell,
+.heatEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  min-width: 64px;
+  border-radius: 4px;
+}
+
+.heatEmpty {
+  color: var(--fx-muted);
+}
+
+.heatCell {
+  cursor: default;
+  color: var(--fx-ink);
+}
+
+.heatCell[data-step="1"],
+.heatSwatch[data-step="1"] {
+  background: var(--heat-1);
+}
+.heatCell[data-step="2"],
+.heatSwatch[data-step="2"] {
+  background: var(--heat-2);
+}
+.heatCell[data-step="3"],
+.heatSwatch[data-step="3"] {
+  background: var(--heat-3);
+}
+.heatCell[data-step="4"],
+.heatSwatch[data-step="4"] {
+  background: var(--heat-4);
+}
+.heatCell[data-step="5"],
+.heatSwatch[data-step="5"] {
+  background: var(--heat-5);
+}
+
+/* The two deep shades carry the text the accent's fill carries. */
+.heatCell[data-step="4"],
+.heatCell[data-step="5"] {
+  color: var(--fx-accent-fill-ink);
+}
+
+.heatCell:hover,
+.heatCell:focus-visible {
+  outline: 2px solid var(--fx-ink);
+  outline-offset: 1px;
+}
+
+.heatKey {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+  font-size: var(--fx-text-xs);
+  color: var(--fx-muted);
+}
+
+.heatRamp {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.heatSwatch {
+  inline-size: 20px;
+  block-size: 12px;
+  border-radius: 3px;
+}
+
+/* ---- questions and the timeline ---- */
+
+.questions,
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+}
+
+.question,
+.event {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  padding: var(--fx-space-3) var(--fx-space-4);
+}
+
+.question + .question,
+.event + .event {
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+/* A question still to answer is drawn by the side panel's own row (QuestionReply), which brings no inset: here it
+   takes the list's, and the rule between rows, as an answered one does. */
+.questions > li {
+  padding: var(--fx-space-3) var(--fx-space-4);
+}
+
+.questions > li + li {
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.questionBody {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+  align-items: center;
+  font-size: var(--fx-text-sm);
+  color: var(--fx-muted);
+}
+
+.event {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-2) var(--fx-space-4);
+}
+
+.eventText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The room's figures: four across from a tablet up; on a phone the kit lays them one per row, each the band's full
+   width (kit/instruments.css), which the two-by-two this file used to force left half empty (rooms redesign §1). */
+
+
+/* An answer given in the room (0045), under the question it answers. */
+.answer {
+  margin: 0;
+  padding-left: var(--fx-space-3);
+  border-left: 2px solid var(--fx-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--fx-leading-body);
+}
+
+/* The full report's own head, under the room's bar: the way back, and what this screen is. */
+/* The full report (/rooms/<id>/activity), the Activity panel's "see everything": the page's own inset and measure
+   under the room's bar, the way back and its name first, the room in one line, then each part in a card. */
+.report {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1120px;
+  padding: var(--fx-space-5) var(--fx-page-px) var(--fx-space-10);
+  gap: var(--fx-space-5);
+}
+
+.reportHead {
+  display: grid;
+  justify-items: start;
+  gap: var(--fx-space-2);
+}
+
+.reportHead > :global(.fx-btn) {
+  margin-inline-start: calc(-1 * var(--fx-space-2));
+}
+
+.reportTitle {
+  margin: 0;
+  font-family: var(--fx-font-display);
+  font-size: var(--fx-text-xl, 1.375rem);
+  font-weight: 600;
+  line-height: var(--fx-leading-title);
+}
+
+.summary {
+  margin: 0;
+  color: var(--fx-ink);
+  font-weight: var(--fx-weight-label);
+}

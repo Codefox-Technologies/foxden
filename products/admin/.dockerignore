@@ -1,0 +1,51 @@
+# Repo-root build context. Both app images are built from here so that
+# packages/shared is inside the context:
+#
+#   docker build -f apps/recall/Dockerfile -t codefox-recall-app .
+#   docker build -f apps/crm/Dockerfile    -t codefox-crm       .
+#
+# Two images keep an app-scoped context and are governed by their own
+# .dockerignore, not this one: apps/recall/bot-service and
+# apps/crm/services/acquisition-worker (neither consumes @codefox/shared).
+
+# Installed deps and build output — always reinstalled/rebuilt in the image.
+**/node_modules
+**/.next
+**/.turbo
+**/*.tsbuildinfo
+
+# Repo, CI and agent metadata.
+.git
+.gitignore
+.github
+.claude
+
+# Local tooling / scratch artifacts.
+**/graphify-out
+scratchpad
+**/.DS_Store
+
+# e2e + coverage output.
+**/test-results
+**/playwright-report
+**/blob-report
+**/coverage
+
+# Docs never affect a build.
+docs
+**/*.md
+
+# Real env files never enter a build context; the examples are checked in and
+# harmless (recall's Dockerfile documents the prod one).
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.prod.example
+
+# Built as its own image from its own context — never part of the app image.
+apps/recall/bot-service
+
+# App-local data the images must never carry.
+apps/crm/data
+apps/crm/backups
+**/*.log

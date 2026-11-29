@@ -1,0 +1,121 @@
+name: communications
+x-communications-image: &communications-image
+  image: ${COMMUNICATIONS_IMAGE:-communications:local}
+  build:
+    context: ../..
+    dockerfile: products/communications/Dockerfile
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-communications}
+      POSTGRES_USER: ${POSTGRES_USER:-communications}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-54425}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  app:
+    <<: *communications-image
+    environment:
+      APP_SECRET: ${APP_SECRET:?APP_SECRET is required}
+      DATABASE_URL: postgres://${POSTGRES_USER:-communications}@postgres:5432/${POSTGRES_DB:-communications}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      BASE_URL: ${BASE_URL:-http://127.0.0.1:3024}
+      ORG_NAME: ${ORG_NAME:-Your team}
+      CODEFOX_AUTH_ORIGIN: ${CODEFOX_AUTH_ORIGIN:-}
+      CODEFOX_AUTH_FEED_SECRET: ${CODEFOX_AUTH_FEED_SECRET:-}
+      # What to do with Admin's access answer (lib/access/feed.ts). Blank is the schema's
+      # own default, `shadow`: evaluate and log, deny nobody. Forwarded explicitly like
+      # every other contract key, so `enforce` set in .env is not silently ignored here —
+      # docker-compose.deploy.yml takes the whole file through `env_file:` instead.
+      ACCESS_ENFORCEMENT: ${ACCESS_ENFORCEMENT:-}
+      # Slack's install-time answer, imported once by fingerprint. Blank is the
+      # normal case; a value here never overwrites a later change in Settings.
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      # Which connectors may be configured (lib/connectors.ts). Blank is the default — every
+      # connector this build carries — and `none` is how an operator turns them all off; the
+      # deploy compose takes the whole .env through `env_file:` and gets it either way.
+      COMMUNICATIONS_CONNECTORS: ${COMMUNICATIONS_CONNECTORS:-}
+      COMMUNICATIONS_AI_EVALUATION_WINDOW_DAYS: ${COMMUNICATIONS_AI_EVALUATION_WINDOW_DAYS:-}
+      COMMUNICATIONS_AI_OPERATOR_REQUESTS_PER_MINUTE: ${COMMUNICATIONS_AI_OPERATOR_REQUESTS_PER_MINUTE:-}
+      COMMUNICATIONS_EMBED_ORIGINS_MAX: ${COMMUNICATIONS_EMBED_ORIGINS_MAX:-}
+      COMMUNICATIONS_VISITOR_SESSIONS_PER_5_MINUTES: ${COMMUNICATIONS_VISITOR_SESSIONS_PER_5_MINUTES:-}
+      COMMUNICATIONS_TURNSTILE_SITE_KEY: ${COMMUNICATIONS_TURNSTILE_SITE_KEY:-}
+      COMMUNICATIONS_TURNSTILE_SECRET_KEY: ${COMMUNICATIONS_TURNSTILE_SECRET_KEY:-}
+      COMMUNICATIONS_TURNSTILE_HOSTNAMES: ${COMMUNICATIONS_TURNSTILE_HOSTNAMES:-}
+      COMMUNICATIONS_EMBED_POLICY_TTL_SECONDS: ${COMMUNICATIONS_EMBED_POLICY_TTL_SECONDS:-}
+      COMMUNICATIONS_RESEND_API_KEY: ${COMMUNICATIONS_RESEND_API_KEY:-}
+      COMMUNICATIONS_EMAIL_FROM: ${COMMUNICATIONS_EMAIL_FROM:-}
+      STORAGE_DIR: /data
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - culpeo-data:/data
+    ports:
+      - "${COMMUNICATIONS_BIND:-127.0.0.1}:${COMMUNICATIONS_PORT:-3024}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    image: ${COMMUNICATIONS_IMAGE:-communications:local}
+    pull_policy: never
+    command: ["sh", "-c", "npm run db:migrate && exec node --import tsx scripts/ai-worker.ts"]
+    environment:
+      APP_SECRET: ${APP_SECRET:?APP_SECRET is required}
+      DATABASE_URL: postgres://${POSTGRES_USER:-communications}@postgres:5432/${POSTGRES_DB:-communications}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      BASE_URL: ${BASE_URL:-http://127.0.0.1:3024}
+      ORG_NAME: ${ORG_NAME:-Your team}
+      CODEFOX_AUTH_ORIGIN: ${CODEFOX_AUTH_ORIGIN:-}
+      CODEFOX_AUTH_FEED_SECRET: ${CODEFOX_AUTH_FEED_SECRET:-}
+      # What to do with Admin's access answer (lib/access/feed.ts). Blank is the schema's
+      # own default, `shadow`: evaluate and log, deny nobody. Forwarded explicitly like
+      # every other contract key, so `enforce` set in .env is not silently ignored here —
+      # docker-compose.deploy.yml takes the whole file through `env_file:` instead.
+      ACCESS_ENFORCEMENT: ${ACCESS_ENFORCEMENT:-}
+      # Slack's install-time answer, imported once by fingerprint. Blank is the
+      # normal case; a value here never overwrites a later change in Settings.
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_APP_TOKEN: ${SLACK_APP_TOKEN:-}
+      # Which connectors may be configured (lib/connectors.ts). Blank is the default — every
+      # connector this build carries — and `none` is how an operator turns them all off; the
+      # deploy compose takes the whole .env through `env_file:` and gets it either way.
+      COMMUNICATIONS_CONNECTORS: ${COMMUNICATIONS_CONNECTORS:-}
+      COMMUNICATIONS_AI_EVALUATION_WINDOW_DAYS: ${COMMUNICATIONS_AI_EVALUATION_WINDOW_DAYS:-}
+      COMMUNICATIONS_AI_OPERATOR_REQUESTS_PER_MINUTE: ${COMMUNICATIONS_AI_OPERATOR_REQUESTS_PER_MINUTE:-}
+      COMMUNICATIONS_KNOWLEDGE_LANGUAGE: ${COMMUNICATIONS_KNOWLEDGE_LANGUAGE:-}
+      COMMUNICATIONS_RESEND_API_KEY: ${COMMUNICATIONS_RESEND_API_KEY:-}
+      COMMUNICATIONS_EMAIL_FROM: ${COMMUNICATIONS_EMAIL_FROM:-}
+      COMMUNICATIONS_AI_WORKER_HEARTBEAT: /tmp/communications-ai-worker-heartbeat
+      STORAGE_DIR: /data
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - culpeo-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:fs').stat('/tmp/communications-ai-worker-heartbeat',(e,s)=>process.exit(e||Date.now()-s.mtimeMs>10000?1:0))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    stop_grace_period: 55s
+
+volumes:
+  postgres-data:
+  culpeo-data:

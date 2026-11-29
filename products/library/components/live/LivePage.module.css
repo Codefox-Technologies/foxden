@@ -1,0 +1,114 @@
+/* The live page (LivePage.tsx): its save line and people in the editor's bar, and clashes drawn inline. Chassis variables only. */
+
+.live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 12rem;
+}
+
+/* The save line: a dot and a word, quiet until something is wrong. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.status:not(:empty)::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--fx-radius-pill);
+  background: var(--fx-success);
+}
+
+.status[data-status="saving"]::before,
+.status[data-status="connecting"]::before {
+  background: var(--fx-line-strong);
+}
+
+/* --fx-danger is danger as text; --fx-danger-ink is the white that goes on its fill. */
+.status[data-status="offline"],
+.status[data-status="updating"],
+.status[data-status="too-large"],
+.status[data-status="refused"] {
+  color: var(--fx-danger);
+  font-weight: var(--fx-weight-label);
+}
+
+.status[data-status="offline"]::before,
+.status[data-status="updating"]::before,
+.status[data-status="too-large"]::before,
+.status[data-status="refused"]::before {
+  background: var(--fx-danger);
+}
+
+/* A sentence that says what to do, so it wraps rather than pushing the bar wider than a phone. */
+.status[data-status="too-large"],
+.status[data-status="refused"] {
+  white-space: normal;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.status[data-status="too-large"]::before,
+.status[data-status="refused"]::before {
+  flex: none;
+}
+
+.readOnly {
+  padding: 0 var(--fx-space-2);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-pill);
+  font-size: var(--fx-text-xs);
+}
+
+.presence {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* A clash's card: right after its live side in the doc, or under the banner when it cannot be placed. */
+.slot {
+  margin: var(--fx-space-2) 0 var(--fx-space-4);
+  white-space: normal;
+  user-select: text;
+}
+
+.unplaced {
+  display: grid;
+  gap: var(--fx-space-3);
+}
+
+.clash {
+  display: grid;
+  gap: var(--fx-space-2);
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid var(--fx-line-strong);
+  border-left: 3px solid var(--fx-accent);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+  color: var(--fx-ink);
+  font-size: var(--fx-text-ui);
+}
+
+.side {
+  margin: 0;
+  font-size: var(--fx-text-sm);
+  font-weight: var(--fx-weight-label);
+  color: var(--fx-muted);
+}
+
+.incoming {
+  padding-left: var(--fx-space-3);
+  border-left: 3px solid var(--fx-line-strong);
+}
+
+/* The live side of a clash, marked in place in the editor. */
+.live :global(.lib-clash-live) {
+  box-shadow: -12px 0 0 -9px var(--fx-accent);
+  background: var(--fx-accent-soft);
+}
+
+/* The saved text standing in for the live page until it arrives. */
+.standIn { display: grid; gap: var(--fx-space-3); padding-top: var(--fx-space-3); }

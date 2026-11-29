@@ -1,0 +1,14 @@
+-- 0006_sso: SSO users have no local password.
+--
+-- `password_hash` was NOT NULL because every account arrived through /setup, an
+-- invite or a reset, and all three set one. A Google sign-in creates a user
+-- with no password at all. The alternatives are worse: a sentinel digest makes
+-- "has no local password" indistinguishable from "has one" in every query and
+-- every UI, and argon2's verify() rejects a malformed digest by throwing —
+-- lib/auth/password.ts only survives that by catching. Fennec settled the same
+-- question the same way (its migration 0016).
+--
+-- Nothing else changes for SSO: users are keyed by email match/creation, and
+-- the Google `sub` is reported to admin (POST /api/apps/link) rather than
+-- stored here.
+ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;

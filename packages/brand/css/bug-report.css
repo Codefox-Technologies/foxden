@@ -1,0 +1,966 @@
+/* The bug-report button and its dialog — the one piece of suite UI that has to
+ * render inside FIVE different design languages.
+ *
+ * Every other file here dresses den-family products, which all import the
+ * chassis. This one also has to look right in Arctic (Tailwind semantic tokens,
+ * no chassis), Fennec (its own `sidebar-*` palette) and Admin (machine family,
+ * dark-only) — three apps that import `dist/core.css` for tokens and nothing
+ * else. So it cannot say `var(--fx-ink)` and hope.
+ *
+ * The rule it follows instead: **every colour is a `--fxbug-*` variable whose
+ * default is the chassis variable, falling back to the brand token that
+ * variable is made of.** In Corsac and Pampas that resolves to the product's
+ * own themed chassis and the dialog wears the species accent. In the other
+ * three it resolves to the den paper-and-ink the whole estate is drawn from,
+ * which is what `dist/core.css` already puts on the page. One file, no product
+ * fork, and a product that later adopts the chassis needs no edit here.
+ *
+ * Theme: `auto` follows the chassis and then `prefers-color-scheme`;
+ * `data-fxbug-theme="dark"|"light"` pins it, which is what Admin passes,
+ * because a dark-only console must not show a white dialog to somebody whose
+ * OS is set to light.
+ *
+ * Hex here is a documented copy of a brand token or a declared derivation,
+ * re-checked by tests/chassis.test.mjs alongside den.css — the fallbacks are
+ * the only reason any literal appears at all.
+ */
+
+@layer components {
+  /* ---------- tokens ----------
+     The whole palette, in one block, so a product that wants to override the
+     dialog overrides variables rather than rules. */
+  .fxbug {
+    --fxbug-surface: var(--fx-surface, #ffffff);
+    --fxbug-surface-2: var(--fx-surface-2, #f0ede8);
+    --fxbug-ground: var(--fx-ground, #faf8f5);
+    --fxbug-ink: var(--fx-ink, #221f1a);
+    --fxbug-muted: var(--fx-muted, #5e584f);
+    --fxbug-muted-soft: var(--fx-muted-soft, #777068);
+    --fxbug-line: var(--fx-line, #e6e1d8);
+    --fxbug-line-soft: var(--fx-line-soft, #ede9e1);
+    --fxbug-line-strong: var(--fx-line-strong, #d8d2c6);
+
+    --fxbug-danger: var(--fx-danger, #c0362c);
+    --fxbug-danger-soft: var(--fx-danger-soft, #fdf5f4);
+    --fxbug-success: var(--fx-success, #2f7b68);
+
+    /* The machine accent is the fallback because the three products with no
+       chassis are the ones that carry it — Admin literally, Arctic and Fennec
+       through core.css. A den product overrides it with its species accent
+       before this line is ever read. */
+    --fxbug-accent: var(--fx-accent, var(--brand-accent, #e9843a));
+    --fxbug-accent-fill: var(--fx-accent-fill, var(--brand-accent-fill, #e9843a));
+    --fxbug-accent-ink: var(--fx-accent-fill-ink, #ffffff);
+    --fxbug-accent-soft: color-mix(in srgb, var(--fxbug-accent) 12%, var(--fxbug-surface));
+
+    --fxbug-scrim: var(--fx-scrim, color-mix(in srgb, #221f1a 55%, transparent));
+    --fxbug-shadow: var(--fx-shadow-lg, 0 12px 40px color-mix(in srgb, #221f1a 18%, transparent));
+
+    --fxbug-radius: var(--fx-radius, 8px);
+    --fxbug-radius-lg: var(--fx-radius-lg, 12px);
+    --fxbug-motion: var(--fx-motion, 180ms);
+    --fxbug-motion-slow: var(--fx-motion-slow, 260ms);
+    --fxbug-ease: var(--fx-ease, cubic-bezier(0.22, 1, 0.36, 1));
+    /* Overshoots ~6%. Only ever on something that ARRIVES — a card, a
+       thumbnail, the indicator that slides. Never on something leaving, where
+       an overshoot reads as a bounce off the edge of the screen. */
+    --fxbug-spring: var(--fx-ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1));
+    --fxbug-press: var(--fx-press-scale, 0.98);
+  }
+
+  /* The ink canvas, for the three products with no chassis to inherit one
+     from. A chassis product has already answered every one of these through
+     den-dark.css, and its `var(--fx-*)` wins the moment it is defined — so
+     this block only ever bites where nothing else did. */
+  @media (prefers-color-scheme: dark) {
+    .fxbug:not([data-fxbug-theme="light"]) {
+      --fxbug-surface: var(--fx-surface, #1e1b14);
+      --fxbug-surface-2: var(--fx-surface-2, #26221a);
+      --fxbug-ground: var(--fx-ground, #15130e);
+      --fxbug-ink: var(--fx-ink, #f3eee2);
+      --fxbug-muted: var(--fx-muted, #b9b09c);
+      --fxbug-muted-soft: var(--fx-muted-soft, #948b78);
+      --fxbug-line: var(--fx-line, #2c2721);
+      --fxbug-line-soft: var(--fx-line-soft, #262019);
+      --fxbug-line-strong: var(--fx-line-strong, #3a342c);
+      --fxbug-danger: var(--fx-danger, #e07a6a);
+      --fxbug-danger-soft: var(--fx-danger-soft, #2a1d1a);
+      --fxbug-success: var(--fx-success, #5cb79f);
+      --fxbug-scrim: var(--fx-scrim, color-mix(in srgb, #15130e 72%, transparent));
+      --fxbug-shadow: var(--fx-shadow-lg, 0 12px 40px color-mix(in srgb, #15130e 70%, transparent));
+    }
+  }
+
+  /* Pinned dark — what a dark-only console passes, so the dialog does not
+     follow an OS preference the app around it ignores. */
+  .fxbug[data-fxbug-theme="dark"] {
+    --fxbug-surface: #1e1b14;
+    --fxbug-surface-2: #26221a;
+    --fxbug-ground: #15130e;
+    --fxbug-ink: #f3eee2;
+    --fxbug-muted: #b9b09c;
+    --fxbug-muted-soft: #948b78;
+    --fxbug-line: #2c2721;
+    --fxbug-line-soft: #262019;
+    --fxbug-line-strong: #3a342c;
+    --fxbug-danger: #e07a6a;
+    --fxbug-danger-soft: #2a1d1a;
+    --fxbug-success: #5cb79f;
+    --fxbug-scrim: color-mix(in srgb, #15130e 72%, transparent);
+    --fxbug-shadow: 0 12px 40px color-mix(in srgb, #15130e 70%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fxbug {
+      --fxbug-motion: 0.01ms;
+      --fxbug-motion-slow: 0.01ms;
+      --fxbug-spring: var(--fxbug-ease);
+      --fxbug-press: 1;
+    }
+  }
+
+  /* ---------- the trigger ----------
+     It lives at the foot of a rail, under the account block or beside it, and
+     it has to read as "a small quiet thing you can press" in five different
+     sidebars. So: no fill at rest, the product's own ground on hover, and the
+     only loud thing about it is the mark, which is the one part that moves. */
+  .fxbug-trigger {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--fxbug-radius);
+    background: transparent;
+    color: var(--fxbug-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+      background-color var(--fxbug-motion) var(--fxbug-ease),
+      border-color var(--fxbug-motion) var(--fxbug-ease),
+      color var(--fxbug-motion) var(--fxbug-ease),
+      transform 100ms var(--fxbug-ease);
+  }
+
+  .fxbug-trigger:hover {
+    background: var(--fxbug-surface-2);
+    border-color: var(--fxbug-line);
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-trigger:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 2px;
+  }
+
+  .fxbug-trigger:active {
+    transform: scale(var(--fxbug-press));
+  }
+
+  /* The mark: a small tile that warms up under the cursor. Two properties
+     move and no layout does — the row must not reflow when you hover it, or
+     every other row in the rail nudges. */
+  .fxbug-trigger-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--fxbug-surface-2);
+    color: var(--fxbug-muted-soft);
+    transition:
+      background-color var(--fxbug-motion) var(--fxbug-ease),
+      color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  .fxbug-trigger:hover .fxbug-trigger-mark {
+    background: var(--fxbug-danger-soft);
+    color: var(--fxbug-danger);
+  }
+
+  /* The one flourish: the bug's antennae twitch once when you arrive. It runs
+     on the icon, not on the button, so it cannot disturb the row; and it runs
+     once rather than looping, because a sidebar with something permanently
+     wiggling in it is a sidebar you stop reading. */
+  @media (hover: hover) and (pointer: fine) {
+    /* Touch fires a false hover on tap; the twitch is for a pointer that rests. */
+    .fxbug-trigger:hover .fxbug-trigger-icon {
+      animation: fxbug-twitch 480ms var(--fxbug-ease);
+    }
+  }
+
+  @keyframes fxbug-twitch {
+    0% { transform: rotate(0deg); }
+    28% { transform: rotate(-11deg); }
+    58% { transform: rotate(8deg); }
+    100% { transform: rotate(0deg); }
+  }
+
+  /* Help wears the same row in the rail's foot (Help.tsx, `row`); its mark warms to the accent, not the danger. */
+  .fx-help-row:hover .fxbug-trigger-mark {
+    background: var(--fxbug-accent-soft);
+    color: var(--fxbug-accent-ink);
+  }
+
+  /* The antennae twitch is the bug's own. */
+  .fx-help-row:hover .fxbug-trigger-icon {
+    animation: none;
+  }
+
+  /* In the phone's drawer the row is a 44px target under a finger, as the drawer's other rows are (it was 38px). */
+  @media (pointer: coarse), (max-width: 639px) {
+    .fx-drawer .fx-help-row {
+      min-height: 44px;
+      box-sizing: border-box;
+    }
+  }
+
+  .fxbug-trigger-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Collapsed rail: the label is gone and the row becomes the mark. Driven by
+     a data attribute rather than a container query so the product's own
+     collapse state is the single source of truth. */
+  .fxbug-trigger[data-fxbug-compact="true"] {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .fxbug-trigger[data-fxbug-compact="true"] .fxbug-trigger-label {
+    display: none;
+  }
+
+  /* ---------- the dialog ----------
+     A real <dialog> opened with showModal(), not a fixed-position div in a
+     portal. The top layer is above every stacking context on the page, so it
+     cannot be clipped by a rail's `overflow` or re-anchored by a transformed
+     ancestor — and this component renders inside five different shells, one of
+     which slides its drawer with a transform. The browser also traps focus and
+     makes the rest of the page inert, which is the half of a modal that is
+     usually reimplemented and usually slightly wrong. */
+  .fxbug-dialog {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 16px;
+    border: 0;
+    background: transparent;
+    color: var(--fxbug-ink);
+    overflow: visible;
+  }
+
+  .fxbug-dialog:not([open]) {
+    display: none;
+  }
+
+  /* The literal is the fallback, not the value: `::backdrop` only inherits
+     custom properties from its originating element in browsers that shipped
+     the 2023 spec change, and a scrim that silently resolves to transparent is
+     a modal with no modality. Where the variable does arrive, the chassis
+     scrim wins. */
+  .fxbug-dialog::backdrop {
+    background: var(--fxbug-scrim, rgb(0 0 0 / 0.45));
+    animation: fxbug-fade var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  @supports (backdrop-filter: blur(2px)) {
+    .fxbug-dialog::backdrop {
+      backdrop-filter: blur(2px);
+    }
+  }
+
+  @keyframes fxbug-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .fxbug-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(540px, 100%);
+    max-height: min(88dvh, 760px);
+    overflow: hidden;
+    border: 1px solid var(--fxbug-line);
+    border-radius: var(--fxbug-radius-lg);
+    background: var(--fxbug-surface);
+    color: var(--fxbug-ink);
+    box-shadow: var(--fxbug-shadow);
+    /* Rises AND settles: the spring is what makes it feel like the dialog
+       arrived rather than appeared. Only on the way in — see the token. */
+    animation: fxbug-rise var(--fxbug-motion-slow) var(--fxbug-spring);
+  }
+
+  @keyframes fxbug-rise {
+    from { opacity: 0; transform: translateY(12px) scale(0.97); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* The stripe is the dialog's whole identity — one 3px line of the product's
+     accent, so a Fennec report and an Arctic report are visibly different
+     dialogs without a second colour anywhere else. */
+  .fxbug-stripe {
+    flex: none;
+    height: 3px;
+    background: linear-gradient(
+      90deg,
+      var(--fxbug-accent) 0%,
+      color-mix(in srgb, var(--fxbug-accent) 45%, transparent) 100%
+    );
+  }
+
+  .fxbug-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 18px 20px 4px;
+  }
+
+  .fxbug-head-mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    background: var(--fxbug-danger-soft);
+    color: var(--fxbug-danger);
+  }
+
+  .fxbug-head[data-fxbug-kind="feature"] .fxbug-head-mark {
+    background: var(--fxbug-accent-soft);
+    color: var(--fxbug-accent);
+  }
+
+  .fxbug-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.011em;
+  }
+
+  .fxbug-subtitle {
+    margin: 3px 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--fxbug-muted);
+  }
+
+  .fxbug-close {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-left: auto;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--fxbug-muted-soft);
+    cursor: pointer;
+    transition:
+      background-color var(--fxbug-motion) var(--fxbug-ease),
+      color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  .fxbug-close:hover:not(:disabled) {
+    background: var(--fxbug-surface-2);
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-close:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .fxbug-close:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 2px;
+  }
+
+  .fxbug-body {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px 20px 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .fxbug-field-label {
+    display: block;
+    margin: 0 0 7px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fxbug-muted);
+  }
+
+  /* A field label with a hint pushed to the far end of the row — the character
+     counter, the screenshot count. The label loses its own bottom margin here
+     because the row carries it, or the hint sits a hair high against it. */
+  .fxbug-field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+  }
+
+  .fxbug-field-head .fxbug-field-label {
+    margin-bottom: 0;
+  }
+
+  /* ---------- the kind switch ----------
+     Two options, so a segmented control rather than a select: both choices are
+     visible and picking one is a single press. The indicator is a real element
+     that slides, which is the cheapest way to make a toggle read as ONE control
+     with a state rather than two buttons that light up. */
+  .fxbug-segments {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    padding: 3px;
+    border: 1px solid var(--fxbug-line);
+    border-radius: var(--fxbug-radius);
+    background: var(--fxbug-ground);
+  }
+
+  .fxbug-segments-indicator {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc(50% - 3px);
+    border-radius: calc(var(--fxbug-radius) - 2px);
+    background: var(--fxbug-surface);
+    box-shadow: var(--fx-shadow-sm, 0 1px 2px color-mix(in srgb, #221f1a 8%, transparent));
+    transition: transform var(--fxbug-motion) var(--fxbug-spring);
+  }
+
+  .fxbug-segments[data-fxbug-index="1"] .fxbug-segments-indicator {
+    transform: translateX(100%);
+  }
+
+  .fxbug-segment {
+    position: relative;
+    appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--fxbug-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  .fxbug-segment[aria-pressed="true"] {
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-segment:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: -2px;
+    border-radius: calc(var(--fxbug-radius) - 2px);
+  }
+
+  /* ---------- severity ----------
+     Four cells, and the ONLY thing that changes with the choice is which one is
+     lit. Colouring all four at rest would make the row read as a status
+     display rather than a question. */
+  .fxbug-severities {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .fxbug-severity {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 9px 4px;
+    border: 1px solid var(--fxbug-line);
+    border-radius: var(--fxbug-radius);
+    background: var(--fxbug-surface);
+    color: var(--fxbug-muted);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      background-color var(--fxbug-motion) var(--fxbug-ease),
+      border-color var(--fxbug-motion) var(--fxbug-ease),
+      color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  .fxbug-severity:hover {
+    border-color: var(--fxbug-line-strong);
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-severity:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 2px;
+  }
+
+  .fxbug-severity[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--fxbug-sev, var(--fxbug-muted)) 55%, transparent);
+    background: color-mix(in srgb, var(--fxbug-sev, var(--fxbug-muted)) 10%, var(--fxbug-surface));
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-severity[aria-pressed="true"] .fxbug-severity-dot {
+    background: var(--fxbug-sev, var(--fxbug-muted));
+    /* One pulse on selection: it confirms the press without a layout change,
+       and it is over before you have finished moving the mouse away. */
+    animation: fxbug-pulse 420ms var(--fxbug-ease);
+  }
+
+  .fxbug-severity-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--fxbug-line-strong);
+    transition: background-color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  @keyframes fxbug-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
+    100% { box-shadow: 0 0 0 7px color-mix(in srgb, currentColor 0%, transparent); }
+  }
+
+  .fxbug-severity[data-fxbug-severity="low"] { --fxbug-sev: var(--fxbug-success); }
+  .fxbug-severity[data-fxbug-severity="medium"] { --fxbug-sev: var(--fxbug-accent); }
+  .fxbug-severity[data-fxbug-severity="high"] { --fxbug-sev: var(--fxbug-danger); }
+  .fxbug-severity[data-fxbug-severity="critical"] { --fxbug-sev: var(--fxbug-danger); }
+
+  /* ---------- the one field the reporter actually fills in ---------- */
+  .fxbug-textarea {
+    display: block;
+    width: 100%;
+    min-height: 116px;
+    max-height: 260px;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--fxbug-line-strong);
+    border-radius: var(--fxbug-radius);
+    background: var(--fxbug-surface);
+    color: var(--fxbug-ink);
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.55;
+    resize: vertical;
+    transition: border-color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  /* Under 16px iOS zooms the page on focus and never zooms back. */
+  @media (pointer: coarse) {
+    .fxbug-textarea {
+      font-size: 16px;
+    }
+  }
+
+  .fxbug-textarea::placeholder {
+    color: var(--fxbug-muted-soft);
+  }
+
+  /* `:focus`, not `:focus-visible`, and only here. A textarea focused with the
+     mouse gets no `:focus-visible` from the browser, so the one field the
+     reporter is typing into was the one control in the dialog with no focus
+     state at all. Every other control keeps `:focus-visible` — a ring around a
+     button somebody just clicked is noise. */
+  .fxbug-textarea:focus {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 2px;
+    border-color: var(--fxbug-accent);
+  }
+
+  .fxbug-textarea[aria-invalid="true"] {
+    border-color: var(--fxbug-danger);
+  }
+
+  .fxbug-error {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--fxbug-danger);
+  }
+
+  .fxbug-hint {
+    margin: 0;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fxbug-muted-soft);
+    transition: color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  /* Nothing left in the field. The count is already on screen by this point,
+     so the colour is the whole message — it is the only thing that changes at
+     the moment the next keystroke stops arriving. */
+  .fxbug-hint[data-fxbug-spent="true"] {
+    color: var(--fxbug-danger);
+  }
+
+  /* ---------- screenshots ---------- */
+  .fxbug-capture {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--fxbug-muted);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--fxbug-motion) var(--fxbug-ease),
+      color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  .fxbug-capture:hover:not(:disabled) {
+    background: var(--fxbug-surface-2);
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-capture:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .fxbug-capture:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 2px;
+  }
+
+  /* A real <button>, not a div with an onClick: the drop zone is the only way
+     to add a file with a keyboard, and the file input is its sibling rather
+     than its child because a control may not nest inside a button. */
+  .fxbug-dropzone {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 14px;
+    border: 1px dashed var(--fxbug-line-strong);
+    border-radius: var(--fxbug-radius);
+    background: var(--fxbug-ground);
+    color: var(--fxbug-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      background-color var(--fxbug-motion) var(--fxbug-ease),
+      border-color var(--fxbug-motion) var(--fxbug-ease),
+      color var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  .fxbug-dropzone:hover:not(:disabled) {
+    border-color: var(--fxbug-accent);
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-dropzone:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 2px;
+  }
+
+  .fxbug-dropzone:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  /* Dragging over it: the border goes solid accent and the whole zone breathes
+     once per second, so it is obvious WHICH element will catch the file. */
+  .fxbug-dropzone[data-fxbug-dragging="true"] {
+    border-style: solid;
+    border-color: var(--fxbug-accent);
+    background: var(--fxbug-accent-soft);
+    color: var(--fxbug-ink);
+    animation: fxbug-breathe 1s var(--fxbug-ease) infinite;
+  }
+
+  @keyframes fxbug-breathe {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.012); }
+  }
+
+  .fxbug-spin {
+    animation: fxbug-spin 700ms linear infinite;
+  }
+
+  @keyframes fxbug-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .fxbug-thumbs {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .fxbug-thumb {
+    position: relative;
+    width: 58px;
+    height: 58px;
+    border-radius: var(--fxbug-radius);
+    /* Pops in with the spring, because a thumbnail appearing is the app
+       confirming it took the file. */
+    animation: fxbug-pop var(--fxbug-motion-slow) var(--fxbug-spring);
+  }
+
+  @keyframes fxbug-pop {
+    from { opacity: 0; transform: scale(0.9); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .fxbug-thumb img {
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--fxbug-line);
+    border-radius: var(--fxbug-radius);
+    object-fit: cover;
+  }
+
+  .fxbug-thumb-remove {
+    appearance: none;
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--fxbug-line);
+    border-radius: 999px;
+    background: var(--fxbug-surface);
+    color: var(--fxbug-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--fxbug-motion) var(--fxbug-ease);
+  }
+
+  /* Revealed on hover for a mouse, and always for a keyboard — an invisible
+     control a Tab can land on is a control nobody can use. */
+  .fxbug-thumb:hover .fxbug-thumb-remove,
+  .fxbug-thumb-remove:focus-visible {
+    opacity: 1;
+  }
+
+  .fxbug-thumb-remove:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 1px;
+  }
+
+  /* ---------- foot ---------- */
+  .fxbug-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex: none;
+    padding: 13px 20px;
+    border-top: 1px solid var(--fxbug-line-soft);
+    background: var(--fxbug-ground);
+  }
+
+  .fxbug-foot-note {
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--fxbug-muted-soft);
+  }
+
+  .fxbug-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .fxbug-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 13px;
+    border: 1px solid transparent;
+    border-radius: var(--fxbug-radius);
+    background: transparent;
+    color: var(--fxbug-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      background-color var(--fxbug-motion) var(--fxbug-ease),
+      color var(--fxbug-motion) var(--fxbug-ease),
+      transform 100ms var(--fxbug-ease);
+  }
+
+  .fxbug-btn:not(:disabled):active {
+    transform: scale(var(--fxbug-press));
+  }
+
+  .fxbug-btn:focus-visible {
+    outline: 2px solid var(--fxbug-accent);
+    outline-offset: 2px;
+  }
+
+  .fxbug-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .fxbug-btn-quiet:hover:not(:disabled) {
+    background: var(--fxbug-surface-2);
+    color: var(--fxbug-ink);
+  }
+
+  .fxbug-btn-primary {
+    min-width: 104px;
+    border-color: var(--fxbug-accent-fill);
+    background: var(--fxbug-accent-fill);
+    color: var(--fxbug-accent-ink);
+  }
+
+  /* The chord badge inside a button. Drawn from `currentColor` so it reads on
+     the accent fill and on a quiet button without knowing which it is in, and
+     so a product re-pointing `--fxbug-accent-ink` gets a badge that follows. */
+  .fxbug-kbd {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 2px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    opacity: 0.85;
+  }
+
+  .fxbug-btn-primary:hover:not(:disabled) {
+    background: var(--fx-accent-fill-hover, color-mix(in srgb, var(--fxbug-accent-fill) 85%, #221f1a));
+  }
+
+  /* ---------- sent ----------
+     The card does not vanish on success: it swaps to the ticket's name, which
+     is the single most useful thing a bug dialog can tell somebody, and closes
+     itself a beat later. */
+  .fxbug-sent {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 34px 20px 30px;
+    text-align: center;
+    animation: fxbug-fade var(--fxbug-motion-slow) var(--fxbug-ease);
+  }
+
+  .fxbug-sent-mark {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fxbug-success) 14%, var(--fxbug-surface));
+    color: var(--fxbug-success);
+  }
+
+  /* The tick draws itself. 60 units is comfortably longer than the path, so
+     the dash offset animates from "not drawn" to "drawn" without measuring. */
+  .fxbug-sent-mark path {
+    stroke-dasharray: 60;
+    stroke-dashoffset: 60;
+    animation: fxbug-draw 420ms var(--fxbug-ease) forwards;
+  }
+
+  @keyframes fxbug-draw {
+    to { stroke-dashoffset: 0; }
+  }
+
+  .fxbug-sent-ref {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .fxbug-sent-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--fxbug-muted);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fxbug-trigger:hover .fxbug-trigger-icon,
+    .fxbug-dropzone[data-fxbug-dragging="true"],
+    .fxbug-severity[aria-pressed="true"] .fxbug-severity-dot,
+    .fxbug-thumb,
+    .fxbug-card,
+    .fxbug-dialog::backdrop,
+    .fxbug-sent,
+    .fxbug-sent-mark path {
+      animation: none;
+    }
+
+    .fxbug-sent-mark path {
+      stroke-dashoffset: 0;
+    }
+
+    /* The spinner is the one thing that keeps moving: it is not decoration,
+       it is the only evidence the upload is still running. */
+    .fxbug-spin {
+      animation: fxbug-spin 1.4s linear infinite;
+    }
+  }
+}

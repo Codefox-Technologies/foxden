@@ -1,0 +1,123 @@
+/* Settings (components/settings/SettingsFrame.tsx): the menu of its pages beside each one, the home's index, and each
+   page's sections in the column. Layout only, in chassis variables; the menu's own look is the den library's settings
+   nav (kit/layout.css). */
+
+/* A settings page runs wider than a reading page: the menu takes a column of its own beside the content. */
+.lib-page.lib-settings { max-width: calc(1180px + 2 * var(--fx-page-px)); }
+.lib-settings-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--fx-space-5); align-items: start; margin-top: var(--fx-space-6); }
+.lib-settings-content { min-width: 0; }
+.lib-settings-content > :first-child { margin-top: 0; }
+/* Below a desk the menu is one row that names this page and opens the list (the kit's picker). */
+.lib-settings-side { display: none; }
+.lib-settings-pick { display: block; }
+.lib-settings-pick > .fx-settings-nav { box-shadow: var(--fx-shadow-pop, none); }
+.lib-settings-out { margin-inline-start: auto; }
+@media (min-width: 1100px) {
+  .lib-settings-layout { grid-template-columns: 208px minmax(0, 1fr); gap: var(--fx-space-10); }
+  .lib-settings-side { display: block; position: sticky; top: calc(var(--lib-topbar-h, 52px) + var(--fx-space-5)); max-height: calc(100dvh - var(--lib-topbar-h, 52px) - var(--fx-space-8)); overflow-y: auto; overscroll-behavior: contain; }
+  .lib-settings-pick { display: none; }
+}
+
+/* One measure for a settings page's cards and forms, so their right edges agree down the page. */
+:root[data-den="v9"] .lib-settings-content .lib-measure { max-width: 860px; }
+.lib-settings-content .fx-section-head + .fx-sortable-frame { margin-top: var(--fx-space-3); }
+
+@media (max-width: 639px) { .lib-settings .fx-form-section-description { max-width: none; } }
+
+/* The home: who you are, then a card of rows per part. A row's state sits at its end and never crowds its name. */
+.lib-settings-me { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-3); margin-top: var(--fx-space-6); }
+.lib-settings-home > :is(.lib-settings-me, .lib-section, .lib-settings-foot) { max-width: 860px; }
+.lib-settings-home .lib-section { margin-top: var(--fx-space-6); }
+.lib-settings-home .fx-list-item + .fx-list-item { border-top: 1px solid var(--fx-line-soft); }
+.lib-settings-home .lib-section > h2 { margin-bottom: 0; }
+.lib-settings-home .fx-list-meta { color: var(--fx-muted); }
+.lib-settings-home > .lib-settings-foot { margin-top: var(--fx-space-5); }
+@media (max-width: 639px) { .lib-settings-home .fx-list-meta { display: none; } }
+
+/* A long form's Save (components/settings/SaveBar.tsx): its wrapper takes no box, so the suite's sticky action row
+   sticks within the form itself. */
+.lib-save-bar { display: contents; }
+
+.lib-settings .lib-section > h2 { margin-bottom: var(--fx-space-3); }
+/* A note under a preview or a list keeps a step of air above it. */
+.lib-settings .lib-section > :is(.lib-brand-preview, .lib-card-list, .lib-rows) + .fx-hint { margin-top: var(--fx-space-3); }
+/* A group inside a settings section is headed as a heading, in the display face one step under the section's: the
+   12px muted label read as a caption, quieter than the hint beneath it. */
+:root[data-den="v9"] .lib-settings :is(legend, h3).lib-group-label { margin-bottom: var(--fx-space-1); padding: 0; font-family: var(--brand-font-display), sans-serif; font-size: 16px; color: var(--fx-ink); }
+/* A long form's Save stays in reach (the kit's sticky action row), at the form's own leading edge. */
+.lib-settings .lib-form-save { padding: var(--fx-space-3) var(--fx-space-4); margin-inline: calc(-1 * var(--fx-space-4)); }
+.lib-settings .lib-form-save > .fx-hint { margin-inline-end: auto; }
+/* A setting drawn as a card (Ask, Search): its switch and notes run the card's width. */
+.lib-settings .lib-setting-body { max-width: none; }
+.lib-settings .lib-setting-body > p { margin: 0; }
+/* The roster's band: its two ways to add someone lead, the count ends it. */
+.lib-settings .lib-card-list .fx-toolbar-band .fx-toolbar-note { margin-inline-start: auto; }
+
+/* The people, as every list is drawn (den canon v9, 7.4): one card, its toolbar band and count at the top, the rows
+   flush beneath it on the card's own inset. */
+.lib-settings .lib-card-list > .lib-people { border-top: 0; }
+.lib-settings .lib-card-list > .lib-people > .lib-person-row { padding-inline: 18px; }
+.lib-settings .lib-card-list > .lib-people > .lib-person-row:last-child { border-bottom: 0; }
+@media (max-width: 639px) { .lib-settings .lib-card-list > .lib-people > .lib-person-row { padding-inline: 12px; } }
+
+/* Fields read in the UI register beside the 14px buttons on a desk (den canon v9, §9), as a room's forms do
+   (rooms.module.css). The app's unlayered `font: inherit` reset (globals.css) outranks the chassis' layered 14px, so
+   it is said here again; under a finger or below the rail's breakpoint they keep 16px, so a phone never zooms on focus. */
+@media (min-width: 900px) and (pointer: fine) {
+  .lib-settings :is(.fx-input, .fx-textarea, .fx-select, .fx-select-trigger) { font-size: var(--fx-text-ui); }
+}
+
+/* A file field is a field (ui.css' fx-input): its browser button drawn as the suite's small button inside it. */
+.fx-input[type="file"] { display: flex; align-items: center; padding: 3px 12px 3px 3px; color: var(--fx-muted); cursor: pointer; }
+.fx-input[type="file"]::file-selector-button {
+  height: 28px;
+  margin-right: 10px;
+  padding: 0 12px;
+  border: 1px solid var(--fx-line-strong);
+  border-radius: calc(var(--fx-radius) - 2px);
+  background: var(--fx-surface);
+  color: var(--fx-ink);
+  font: inherit;
+  font-size: var(--fx-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+.fx-input[type="file"]:hover::file-selector-button { background: var(--fx-hover, var(--fx-surface-2)); }
+@media (pointer: coarse), (max-width: 639px) { .fx-input[type="file"]::file-selector-button { height: 36px; } }
+
+/* A person's set-your-password link, made from their row menu, under the row's controls at the row's full width. */
+.lib-member-controls > .lib-person-link { flex-basis: 100%; }
+/* A link in a settings sentence (Admin's People page, the directory) wears the accent's ink, never the browser's blue. */
+.lib-settings-form p > a { color: var(--fx-accent-ink); }
+
+/* A list of switches (Connections, Links to other products): one card, a row per switch, ruled between. */
+.lib-settings .lib-switch-rows { margin: 0; padding: 0; list-style: none; }
+.lib-settings .lib-switch-rows > li { padding: var(--fx-space-3) var(--fx-space-4); border-top: 1px solid var(--fx-line); }
+.lib-settings .lib-switch-rows > li:first-child { border-top: 0; }
+
+/* The brand's preview reads as the top of a page: the head as set, then a few lines of the page under it, drawn in
+   the chassis' own rule colour, so the name, the logo and the accent are seen where they will sit. */
+.lib-settings .lib-brand-preview { position: relative; min-height: 64px; margin-bottom: 80px; border-radius: var(--fx-radius) var(--fx-radius) 0 0; }
+.lib-settings .lib-brand-preview::after {
+  content: "";
+  position: absolute;
+  inset: calc(100% + 3px) -1px auto -1px;
+  height: 68px;
+  border: 1px solid var(--fx-line);
+  border-top: 0;
+  border-radius: 0 0 var(--fx-radius) var(--fx-radius);
+  background:
+    linear-gradient(var(--fx-line), var(--fx-line)) 16px 18px / 62% 8px no-repeat,
+    linear-gradient(var(--fx-line), var(--fx-line)) 16px 34px / 78% 8px no-repeat,
+    linear-gradient(var(--fx-line), var(--fx-line)) 16px 50px / 44% 8px no-repeat,
+    var(--fx-surface);
+}
+
+/* Room types (components/settings/RoomTypes.tsx): a row is its name, what it does in a sentence (read in ink and
+   whole: it is the row's point), then what it is for, quieter, on a line of its own. Its editor is two headed parts
+   under the name, each parted from what is above it by a rule. */
+.lib-room-types .fx-list-sub { white-space: normal; }
+.lib-room-types .fx-list-sub > span { display: block; }
+.lib-room-types .fx-list-sub > span:first-child { color: var(--fx-ink); }
+.lib-room-type-part { min-width: 0; margin: var(--fx-space-2) 0 0; padding: var(--fx-space-4) 0 0; border: 0; border-top: 1px solid var(--fx-line-soft); }
+.lib-room-type-part > .fx-hint { margin: 0; }

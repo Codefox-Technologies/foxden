@@ -1,0 +1,229 @@
+# Pulse (product id: pulse): the delivery console. Operate-only.
+#
+# Sources of truth: products/pulse/docker-compose.prod.yml (the prod compose,
+# run from /opt/pulse), products/pulse/.env.example (the env contract, pinned
+# to this file by the drift test), and .github/workflows/pulse-deploy.yml,
+# which rolls the stack with `foxden update` through the sidecar below.
+#
+# OPERATE, NOT INSTALL: compiled in so `foxden update`, `status`, `backup`,
+# `restore`, `logs` and `doctor` work on Codefox's own box, but `operateOnly`
+# below, so `foxden init` neither offers nor accepts Pulse. Nothing has built
+# an install path for it: half its .env is secrets minted on other boxes
+# (Admin's FEED_SECRET_PULSE, every product's PULSE_BUG_INTAKE_SECRET, Fennec's
+# handoff secret) and the GitHub and Slack apps, and no wizard step asks for
+# any of them. Until one does, a self-hoster stands it up with compose.
+
+id: pulse
+name: Pulse
+# Turning it off is a decision to build Pulse's install path, not a default.
+operateOnly: true
+installDir: /opt/pulse
+productPath: products/pulse
+envExample: products/pulse/.env.example
+
+stack:
+  # `pulse`, the install directory's basename: no `name:` in the compose file,
+  # so it is the project name the volumes carry (pulse_pgdata, pulse_miniodata)
+  # and the network backup.sh's `mc` joins (pulse_default).
+  name: pulse
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.prod.yml
+  # The updater sidecar (packages/updater): what `foxden update` drives.
+  profiles:
+    - updater
+  overlays: []
+
+sizing:
+  # 4 / 8 / 60 [ESTIMATE].
+  # The drivers no other product has are semgrep over a fresh clone and the
+  # audit scanners in the API image; idle it is 0.8 to 1.2 GB, also estimated.
+  tiers:
+    - id: baseline
+      vcpu: 4
+      ramGb: 8
+      diskGb: 60
+  headroomGb: 1.0
+
+# Loopback-only (api 127.0.0.1:3001, web 127.0.0.1:8080) behind the host nginx
+# (infra/nginx/pulse.vps.conf): no host ports of its own.
+ports: []
+
+# ONE origin: pulse.<domain> serves the portal and the console; nginx sends
+# /api to the API and everything else to the web container.
+ingress:
+  mode: shared
+  subdomain: pulse
+  upstreamPort: 8080
+
+health:
+  # The API's loopback port directly, past nginx. `version` is the image's
+  # GIT_SHA (apps/api/Dockerfile), which the sidecar waits for.
+  url: http://127.0.0.1:3001/api/health
+  versionField: version
+
+images:
+  registryEnv: PULSE_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  # The API first: it is the compose file's UPDATER_IMAGE, whose `:latest`
+  # automatic updates follow. The updater is the suite's, published by
+  # pulse-deploy.yml at the same commit.
+  repos:
+    - codefox-pulse-api
+    - codefox-pulse-web
+    - codefox-updater
+
+backup:
+  # Two artifacts per run: pg_dump AND a tar of the attachment bucket, mirrored
+  # out of MinIO (the database stores only object keys). 01:20, pulse-deploy's
+  # install-backup-schedule slot.
+  script: deploy/backup.sh
+  cron: "20 1 * * *"
+
+restore:
+  # deploy/restore.sh restores both halves; restore-verify.sh refuses a dump
+  # without its attachments sibling first.
+  script: deploy/restore.sh
+  # NOT APP_SECRET: it keys every stored HMAC (MCP key hashes, GitHub install
+  # state) and signs sessions, so a new one revokes every key a client holds.
+  # NOT MINIO_PASSWORD or POSTGRES_PASSWORD: the archive restores into stores
+  # this .env already opens.
+  regenerateSecrets:
+    # A pairing with this box's own sidecar; the new box's first update re-pairs.
+    - UPDATER_SECRET
+    # NOT PULSE_DB_APP_PASSWORD: no archive carries it (roles are not in a
+    # pg_dump), and restore.sh's `migrate` one-shot has already set this .env's
+    # value on pulse_app by the time a re-key would run; a new value written
+    # after it would part .env from the database until the next `migrate`.
+  providerHandoff:
+    - name: "Codefox Admin"
+      note: "point Admin's PULSE_ORIGIN (or its CODEFOX_APEX) at https://pulse.<new-domain>: the sign-in client, the MCP audit rail and the `codefox` gateway all reach Pulse there."
+    - name: "The other products' bug-report button"
+      note: "every product's PULSE_ORIGIN (or their CODEFOX_APEX) must name the new box, or reports go to the old one."
+    - name: "The Codefox GitHub App"
+      note: "if GITHUB_APP_ID is set, move its webhook URL to https://pulse.<new-domain>/api/webhooks/github and its setup URL to /api/github/setup."
+    - name: "Google sign-in client"
+      note: "if GOOGLE_CLIENT_ID is set, add https://pulse.<new-domain>/api/auth/callback/google to the client's redirect URIs."
+    - name: "Microsoft sign-in app"
+      note: "if ENTRA_CLIENT_ID is set, add https://pulse.<new-domain>/api/auth/callback/microsoft to the Entra app's redirect URIs."
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox: re-issue if the old host was shared or is being decommissioned."
+
+migrate:
+  # As the owner (`pulse`); it then makes the runtime login pulse_app the API
+  # connects as (apps/api/scripts/runtime-role.mjs). The API no longer migrates
+  # on boot.
+  service: migrate
+
+updater:
+  container: updater
+  secretEnv: UPDATER_SECRET
+  appId: pulse-updater
+
+# Resend only, and optional: unset, mail is logged instead of sent.
+email:
+  used: true
+  optional: true
+  sendingDomainEnv: RESEND_FROM_EMAIL
+  resendApiKeyEnv: RESEND_API_KEY
+  fromEnv: RESEND_FROM_EMAIL
+
+env:
+  # --- generated: the four secrets docker-compose.prod.yml demands (`:?`) or
+  # the API refuses to boot without in production.
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  # The runtime login pulse_app's (the API's); random, never derived from
+  # CODEFOX_BOX_KEY. Compose refuses to start without it.
+  - key: PULSE_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: MINIO_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - shared: updater-secret
+
+  # --- derived: the public origin, which signs every link and anchors the
+  # OAuth callbacks.
+  - key: APP_ORIGIN
+    kind: derived
+    from: domain
+    shape: https-url
+
+  - shared: updater-pull
+
+  # --- fixed
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "updater"
+
+  # --- optional: the version pin, the compose file, the sidecar's tunables,
+  # the apex, and the registry for a self-built image.
+  - shared: tag-pin
+  - shared: compose-file
+  - shared: updater-knobs
+  - shared: apex
+  - key: PULSE_REGISTRY
+    kind: optional
+
+# Operator-set; the CLI writes none of these.
+unmanaged:
+  # Sign-in: the direct Google and Microsoft clients, and Codefox Admin's issuer.
+  - GOOGLE_CLIENT_ID
+  - GOOGLE_CLIENT_SECRET
+  - ENTRA_CLIENT_ID
+  - ENTRA_CLIENT_SECRET
+  - ENTRA_ALLOWED_TENANTS
+  - CODEFOX_AUTH_ISSUER
+  # Outbound mail (Resend).
+  - RESEND_API_KEY
+  - RESEND_FROM_EMAIL
+  # The Codefox Slack and GitHub apps.
+  - SLACK_BOT_TOKEN
+  - GITHUB_APP_ID
+  - GITHUB_APP_SLUG
+  - GITHUB_APP_PRIVATE_KEY_PATH
+  - GITHUB_APP_PRIVATE_KEY
+  - GITHUB_WEBHOOK_SECRET
+  # Secrets minted on other boxes: Fennec's deal handoff, the bug intake every
+  # product signs, and Admin's feed (MCP audit rail and sign-in link report).
+  - FENNEC_HANDOFF_SECRET
+  - FENNEC_BASE_URL
+  # The console's suite switcher, the rest of its inputs: a peer's origin by
+  # name, or — under CODEFOX_APEX — the ids CODEFOX_SUITE lists.
+  - CODEFOX_SUITE
+  - RECALL_ORIGIN
+  - CORSAC_ORIGIN
+  - PAMPAS_ORIGIN
+  - COMMUNICATIONS_ORIGIN
+  - CAPE_ORIGIN
+  - LIBRARY_ORIGIN
+  - BUG_INTAKE_SECRET
+  - BUG_INTAKE_WORKSTREAM_KEY
+  - ADMIN_ORIGIN
+  - CODEFOX_AUTH_FEED_SECRET
+  # Admin's access feed over that same pair: blank is shadow (log, refuse
+  # nobody); enforce is an operator's call once the shadow lines are clean.
+  - ACCESS_ENFORCEMENT
+  - MCP_ALLOWED_HOSTS
+  # Backups, read on the box by deploy/backup.sh and restore-verify.sh.
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  - BACKUP_ALERT_CMD
+  - BACKUP_HEARTBEAT_CMD
+  - BACKUP_KEEP_DAYS
+  # Outbound mail through the operator's own server instead of Resend.
+  - SMTP_HOST
+  - SMTP_PORT
+  - SMTP_USER
+  - SMTP_PASS
+  - SMTP_FROM

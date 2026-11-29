@@ -1,0 +1,13 @@
+-- Dropping out (Bastian's PRD of 5 October, section 4): Fennec keeps the stage a
+-- lead had reached when it was disqualified, "dropped out after discovery
+-- booked". It is worked out from the milestone log when the lead drops out
+-- (the furthest main-funnel step among the lead's own rows in its latest
+-- cycle) and never typed, so it is a plain text column holding the step's
+-- slug, and null when the lead had reached none.
+--
+-- The disqualify reasons stay text (leads.disqualified_reason_code), so the four
+-- new ones need no change here.
+--
+-- A new nullable column with no default: safe on a live database. Leads already
+-- disqualified keep null; nothing is backfilled here.
+ALTER TABLE leads ADD COLUMN dropped_after_step text;

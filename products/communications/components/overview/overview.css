@@ -1,0 +1,43 @@
+/* The Overview board. Everything visible here is the den library's — the head
+   band, the tiles, the cards, the charts, the list — so this file is only the
+   frame around them: where the band's wash stops, how the board stacks, and
+   how the three breakdown cards share a row. No colour, no type, no hex. */
+
+.ov-period {
+  flex: 0 0 auto;
+}
+
+
+.ov-board {
+  display: grid;
+  gap: var(--fx-space-6);
+}
+/* The last answer, while the next one is in flight: dimmed says "one press out
+   of date", where emptying the board said "gone" on every filter press. */
+.ov-board[data-stale],
+.ov-stale {
+  opacity: 0.55;
+  transition: opacity var(--fx-motion) var(--fx-ease);
+}
+
+/* The four throughput facts and the fortnight share one card body, so the
+   rule above the facts, the chart's plot and the data-table toggle all start
+   at the same left edge on one vertical rhythm. */
+.ov-trend-body {
+  display: grid;
+  gap: var(--fx-space-5);
+}
+
+/* ---------- breakdowns ----------
+   Intrinsic: three abreast at 1280, two on a tablet, one on a phone, with no
+   width named anywhere but the card's own minimum. */
+.ov-breakdowns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--fx-space-4);
+}
+.ov-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

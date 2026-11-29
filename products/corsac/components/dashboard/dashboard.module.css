@@ -1,0 +1,413 @@
+/* The dashboard's own layout. Every control, card, chip, table, notice and
+   head band on these screens is the den library's (packages/brand: react/ and
+   css/kit/), worn under canon v9; what is left here is where things sit, and
+   the shell's bell. No colour is written here that is not a chassis role.
+
+   Layout: a fixed-width vertical sidebar on the left (Documents + all seven
+   Settings pages as first-class entries), and the page fills the rest. Two
+   top-level items would not earn a sidebar; seven do, and the sidebar reads
+   the app's real shape instead of hiding it under a horizontally-scrolling
+   sub-rail one click deep. */
+
+.shellFlex {
+  composes: fx-shell from global;
+  font-family: var(--font-source-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* The page column: it clears the mobile bar on narrow screens and sits
+   beside the rail above 900px. Both are the shell's job now — the offset was
+   64px here against a 56px bar, eight pixels nobody chose. */
+.shellMain {
+  composes: fx-shell-main from global;
+}
+
+/* ---------- sidebar ----------
+
+   The rail's chrome is the suite's, in @codefox/brand's css/shell.css —
+   width, ground, the head, the link rows and their active grammar, the
+   account block, the collapse to 72px, the mobile bar and drawer. Pampas'
+   operator nav wears the same classes, so the two apps' shells are one
+   design rather than two that resemble each other. Nothing about the
+   collapse lives here any more: it used to, in a heavier form, and moving it
+   to the chassis is what let Pampas have it too. */
+
+/* ---------- notification bell ---------- */
+
+.bellRoot {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.bellBtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fx-muted);
+  cursor: pointer;
+  transition:
+    color var(--fx-motion) var(--fx-ease),
+    background-color var(--fx-motion) var(--fx-ease),
+    transform var(--fx-motion-press) var(--fx-ease);
+}
+
+.bellBtn:active {
+  transform: scale(var(--fx-press-scale));
+}
+
+.bellBtn:hover {
+  color: var(--fx-ink);
+  background: var(--fx-ground);
+}
+
+.bellBtn:focus-visible {
+  outline: 2px solid var(--fx-focus);
+  outline-offset: 2px;
+}
+
+/* Desktop: the bell lives in the rail's head, between the brand and the
+   collapse control. It used to dock in a bar of its own across the top of the
+   page column — 46px of chrome holding one 18px icon, above every page
+   including the builder and the signing ceremony, which want the height. The
+   rail clips (`overflow: hidden`, so a collapsed one doesn't leak labels),
+   which is why the panel is fixed-positioned from the button rather than
+   absolute inside it. Below 900px the mobile bar carries the bell instead. */
+.bellRail {
+  composes: bellRoot;
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .bellRail {
+    display: block;
+  }
+}
+
+/* Mobile bar: the bell sits beside the hamburger on the right. */
+
+/* The nav owns the middle. Grouped by category with a quiet section label —
+   the same "Settings" the top bar used to say, now above the pages it names
+   rather than in place of them. */
+
+/* Identity and its one control, read as a single unit at the rail's foot. */
+
+/* ---------- mobile chrome ---------- */
+
+/* Below 900px the sidebar folds into a slide-over. A slim bar keeps the brand
+   and the trigger visible; the drawer opens over the page. */
+
+/* border-box, not the app's usual content-box: `width: 100%` plus a 24px
+   gutter each side measured 48px WIDER than the viewport on anything narrower
+   than 1148px, so every dashboard page scrolled sideways by exactly its own
+   padding on a tablet or a phone. */
+.main {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  padding: var(--fx-page-py) var(--fx-page-px) var(--fx-space-12);
+}
+
+/* The side padding is the fluid column's only gutter, so a phone hands most
+   of it back to the content. Same 720px step the tables restack on. */
+@media (max-width: 720px) {
+  .main {
+    padding: var(--fx-space-4) var(--fx-space-4) var(--fx-space-12);
+  }
+}
+
+/* The head band (canon 4) is full bleed: its wash runs to both edges of the
+   page column, so it takes back the page's own padding, and its content
+   pads by the same amount, which puts the title, the scope line and the
+   figures on the left edge of the toolbar and the table beneath them.
+   Measured before this rule: the band's content sat 24px inside the table at
+   1440, 1024 and 768. Unlayered on purpose, so it outranks the kit's band
+   padding at the phone step, where .main narrows its own gutter. */
+.band {
+  margin: calc(-1 * var(--fx-page-py)) calc(-1 * var(--fx-page-px)) var(--fx-space-5);
+}
+
+@media (max-width: 720px) {
+  .band {
+    margin: calc(-1 * var(--fx-space-4)) calc(-1 * var(--fx-space-4)) var(--fx-space-4);
+    padding-inline: var(--fx-space-4);
+  }
+}
+
+/* ---------- buttons ---------- */
+
+/* The suite control layer owns the button now: geometry, ground, hover,
+   disabled and the focus ring all come from `.fx-btn` in @codefox/brand —
+   the same class Pampas' <Button> carries. What used to live here was a
+   second, independently-tuned copy of it (36px rows, 8px radius, 600 weight,
+   a stone fill white could sit on), which is exactly the drift the chassis
+   exists to stop. The fill is the chassis' --fx-accent-fill: under den
+   canon v9 that is the species accent itself (6.52:1 under white), which
+   retired the gated darker stone cut Corsac needed while its accent was a
+   stone at 3.32:1 (lib/test/contrast.test.ts measures it by name). */
+.btn {
+  composes: fx-btn from global;
+}
+
+/* Every class below re-states the global classes its local `composes` target
+   already carries. That looks redundant and is not: Turbopack's CSS-Modules
+   pass does not carry a `from global` composition through a LOCAL one, so
+   `.btnPrimary { composes: btn }` shipped `btnPrimary btn fx-btn-primary` —
+   the `fx-btn` that `.btn` composes was dropped, and every primary button in
+   the app lost its geometry, ground and `text-decoration: none`. Composing the
+   global directly is the only form that survives the compiler. Never bring
+   a chain like that back. */
+
+.btnPrimary {
+  composes: btn;
+  composes: fx-btn from global;
+  composes: fx-btn-primary from global;
+}
+
+.btnSmall {
+  composes: fx-btn-sm from global;
+}
+
+/* ---------- page headers ---------- */
+
+/* ---------- status chips ---------- */
+
+/* ---------- documents table ---------- */
+
+.card {
+  composes: fx-card from global;
+  /* Corsac's cards hold full-bleed tables, so the radius has to clip — with
+     `clip`, not `hidden`, so the card is not a scroll container and a table
+     head inside it pins to the viewport (see "long lists scroll the page"). */
+  overflow: clip;
+}
+
+/* Every dashboard list is the suite's data table: 44px rows at the shared
+   8/14 cell padding, a 36px head in the house micro-label on the accent-tinted
+   surface (pinned while the body scrolls), soft dividers inside the surface,
+   and an accent-washed hover. What stays here is only what Corsac's lists do
+   differently. It used to be 14/16 padding and a 12px bold label band, which
+   put a one-line row at ~49px and a title-plus-owner row at ~85px. */
+.table {
+  composes: fx-table from global;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Between the phone layout and the rail (640–899px) the table is a table but
+   the mobile bar is fixed over the top of the page, so the pinned head sits
+   under it rather than behind it. */
+
+.muted {
+  color: var(--fx-muted-soft);
+}
+
+.empty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--fx-muted-soft);
+  font-size: 15px;
+}
+
+/* ---------- forms ---------- */
+
+/* Fields, from the same source as the buttons. The margin below an input is
+   Corsac's own — the app's forms are stacked labelled rows, and the chassis
+   deliberately has no opinion about the space between two of them. */
+.label {
+  composes: fx-label from global;
+  margin: 0 0 6px;
+}
+
+.input {
+  composes: fx-input from global;
+  margin-bottom: 16px;
+}
+
+/* ---------- upload dropzone (documents/new) ---------- */
+
+/* ---------- detail page ---------- */
+
+/* ---------- use-template form ---------- */
+
+/* ---------- sealed-document controls (detail page) ---------- */
+
+/* ---------- a document, the record (canon 4.1) ----------
+   Layout only: every card, chip, step, fact and notice on the page is the
+   library's. The main column is a stack of cards; a recipient's body stacks
+   their steps, mail state, access code and any reason. */
+.recordStack,
+.recipientBody {
+  display: grid;
+  gap: var(--fx-space-4);
+  min-width: 0;
+}
+
+.recipientBody {
+  gap: var(--fx-space-3);
+}
+
+.ccRow {
+  display: grid;
+  gap: var(--fx-space-2);
+  margin-top: var(--fx-space-2);
+}
+
+.verifyRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.verifyUrl {
+  font-family: var(--font-fragment-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--fx-muted);
+  overflow-wrap: anywhere;
+}
+
+.textarea {
+  composes: input;
+  composes: fx-input from global;
+  composes: fx-textarea from global;
+}
+
+/* Sub-navigation across the settings pages: a quiet underline rail, not a
+   second set of buttons — the register stays administrative. */
+
+/* ---------- long lists scroll the page ----------
+
+   A list used to scroll inside its own card, capped at the viewport less a
+   guessed 260px of chrome. The guess was wrong both ways: at 1440×990 the
+   toolbar above the list is ~70px, so the card stopped ~190px short of the
+   fold, cut a row in half and left empty page under it — and with overlay
+   scrollbars nothing said the card itself scrolled, so the rest of the list
+   read as missing. The page scrolls now, like every other page, and the head
+   still pins: `.card` clips with `overflow: clip` rather than `hidden`, which
+   rounds the corners without making the card a scroll container, so the
+   head's `position: sticky` resolves against the viewport instead of a box
+   that never scrolls. `lib/test/list-scroll.test.ts` holds both halves. */
+
+/* ---------- micro-interactions (all reduced-motion gated) ---------- */
+
+/* Every block of every page used to rise in on each navigation (`.main > *`),
+   which made the whole app wait on a flourish. None does now: the documents
+   list's rows eased in once (`rowIn`) until the list became the library's
+   Table. */
+
+/* A loading placeholder in the list's own stone. The base is a flat ground so
+   it reads even when the sweep is switched off; the sweep is a wide gradient
+   slid across it, added only under no-preference. No `color` here, so the
+   block is never a contrast pair — it holds space, it carries no text. */
+/* The press is the suite's: `.fx-btn:active` scales by --fx-press-scale and
+   reduced motion flattens it to 1. A local 1px dip used to override it here
+   (unlayered beats the components layer), so Corsac's buttons pressed
+   differently from every other den product's and dropped the chassis'
+   border and colour transitions with it. */
+
+/* A modal opens with a short rise and its backdrop fades in — an opt-in
+   `.dialog` class so a native <dialog> (the delete confirm) can carry it
+   without a bare element selector leaking out of the module. Gated: under
+   `reduce` the animations are simply not declared. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes dialogIn {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes backdropIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+}
+
+/* ---------- share-by-email panel (detail page) ---------- */
+
+/* ---------- link-sharing panel (detail page) ---------- */
+
+/* ---------- "it is waiting on you" ---------- */
+
+/* ---------- bulk send ---------- */
+
+/* ---------- a bulk batch ---------- */
+
+/* ---------- the document's small controls ----------
+   Layout only, for the access code, the sharing card's three arms and the
+   template form: every control in them is the library's (Field, Input,
+   Button, CopyButton, List, Alert), and their muted lines are `.fx-form-hint`. */
+.inlineControl,
+.inlineForm,
+.formStack {
+  display: grid;
+  gap: var(--fx-space-3);
+  min-width: 0;
+}
+
+.formStack {
+  gap: var(--fx-space-4);
+}
+
+.inlineNote,
+.inlineRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.inlineNote {
+  font-size: 13px;
+  color: var(--fx-muted);
+}
+
+.inlineRow > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.inlineStart {
+  justify-self: start;
+}
+
+.monoValue {
+  font-family: var(--fx-font-mono, var(--font-fragment-mono)), ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.pairRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--fx-space-3);
+}
+
+/* A single form's reading width (upload, bulk send): the head band runs full
+   width, the form beside nothing. */
+.narrowColumn {
+  max-width: 44rem;
+  min-width: 0;
+}
+
+/* A bulk-send row's problems, under its Needs fixing chip. */
+.rowErrors {
+  margin: var(--fx-space-1) 0 0;
+  padding-left: 1.1em;
+  font-size: 13px;
+  color: var(--fx-muted);
+}

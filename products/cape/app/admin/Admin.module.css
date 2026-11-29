@@ -1,0 +1,130 @@
+/* Admin's settings frame (AdminPage): the head band runs edge to edge across `main`, and the body under it is the
+   page column the band's text lines up with (HeadBand's maxWidth), its sections one gap apart. Every section, row,
+   field, table, chip and notice is the den library's; what is left here is what no library part knows — field
+   widths, a form's columns, and a few screens' own arrangements of library parts. */
+main.page { max-width: none; padding: 0; overflow-wrap: anywhere; }
+.body { box-sizing: border-box; display: grid; gap: 24px; align-content: start; max-width: 1180px; margin: 0 auto; padding: 24px var(--fx-page-px) 56px; }
+.body > *, .stack > * { min-width: 0; }
+.stack { display: grid; gap: 16px; }
+.capitalize { display: inline-block; }
+.capitalize::first-letter { text-transform: uppercase; }
+.mono { font-family: var(--brand-font-mono), monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+.muted, .hint { margin: 0; font-size: 13px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
+.explain { margin: 0; font-size: 14px; color: var(--fx-muted); line-height: var(--fx-leading-body); max-width: 640px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-weight: 600; font-size: 14px; }
+.check input { width: 18px; height: 18px; accent-color: var(--fx-accent-fill); margin: 0; }
+.alertTitle { margin: 0; font: inherit; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+
+/* A section's form (Editor, and the forms that draw their own save row): the fields at a reading width, the refusal,
+   then the save row under a rule. */
+.fields { display: grid; gap: 18px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.field { max-width: 560px; }
+.short { max-width: 200px; }
+.medium { max-width: 320px; }
+.fieldError { font-size: 13px; font-weight: 600; color: var(--fx-danger); }
+.refusal { display: grid; gap: 8px; margin-top: 16px; }
+.issues { margin: 0; padding: 0 0 0 18px; font-size: 13px; color: var(--fx-muted); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; padding-top: 20px; padding-bottom: 0; border-top: 1px solid var(--fx-line); }
+.saveState { margin-inline-end: auto; font-size: 13px; color: var(--fx-muted); }
+.saveState[data-dirty] { color: var(--fx-ink); font-weight: 600; }
+.withAside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 32px; align-items: start; }
+.aside { position: sticky; top: 88px; }
+.grid, .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 680px; }
+.groupNote { padding: 0 16px 12px; }
+
+/* An empty live region between sections takes no grid row (and so no gap) until it has words to say. */
+.live:empty { position: absolute; }
+
+/* Setup: each step a settings section, its number in the section's mark, and the reading under it. */
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.stepIndex { display: inline-grid; place-items: center; width: 16px; font: 12px/1 var(--brand-font-mono), monospace; }
+.reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; font-size: 13px; color: var(--fx-muted); }
+.reading > span, .readingLeds > span { display: inline-flex; align-items: center; gap: 7px; }
+.reading b { font-weight: 600; color: var(--fx-ink); }
+.readingLeds { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; color: var(--fx-ink); }
+/* A layer whose fix is outside Cape (the phone provider's own countries), said in full under its marks. */
+.reading > .readingNote { display: block; flex-basis: 100%; max-width: 640px; color: var(--fx-ink); }
+
+/* Queue: the wait against its scale. Transfers: a limit against the shared 0–2 h scale. */
+.waitMeter, .limit { display: grid; gap: 8px; }
+.waitMeter b, .limit b { font-family: var(--brand-font-mono), monospace; font-weight: 400; color: var(--fx-ink); }
+
+/* Recording: what the line records, beside the policy. */
+.facts { display: grid; gap: 10px; font-size: 14px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
+.facts p { margin: 0; }
+.facts b { font-weight: 600; color: var(--fx-ink); }
+.state { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; color: var(--fx-ink); }
+
+/* Numbers: a menu's options, and beside the fields the console's offer card as the agent will see it. */
+.menuOptions { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); max-width: 680px; container-type: inline-size; }
+.option { display: grid; grid-template-columns: 90px minmax(0, 1fr) 150px auto; gap: 12px; align-items: end; }
+.option .field { max-width: none; }
+@container (max-width: 520px) {
+  .option { grid-template-columns: 80px minmax(0, 1fr); }
+  .option > :nth-child(3) { grid-column: 1 / -1; }
+  .option > button { grid-column: 1 / -1; justify-self: start; }
+}
+.addOption { justify-self: start; }
+.preview { position: relative; overflow: hidden; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); padding: 18px; background: var(--fx-surface); box-shadow: var(--fx-shadow-md); }
+.previewTop { display: flex; align-items: center; gap: 12px; }
+.previewMark { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--fx-surface); box-shadow: 0 0 0 1px var(--fx-line); }
+.previewKicker { font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.previewBrand { display: block; margin: 14px 0 2px; font-family: var(--brand-font-display), sans-serif; font-size: 24px; font-weight: 600; line-height: 1.1; }
+.previewLine { display: block; font: 12px/1.4 var(--brand-font-mono), monospace; color: var(--fx-muted); }
+.previewGreeting { display: flex; gap: 10px; align-items: baseline; margin: 14px 0 0; padding: 10px 12px; border-radius: var(--fx-radius); background: var(--fx-surface-2); font-size: 15px; line-height: 1.4; }
+.previewGreeting > span:first-child { flex: none; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.previewAccept { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; min-height: 42px; border-radius: var(--fx-radius); background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); font-weight: 600; font-size: 16px; }
+.previewAccept kbd { padding: 2px 6px; border: 1px solid color-mix(in srgb, var(--fx-accent-fill-ink) 55%, transparent); border-radius: 4px; font: 11px/1 var(--brand-font-mono), monospace; }
+.previewCaption { margin: 10px 0 0; font-size: 12px; color: var(--fx-muted); }
+
+/* Hours: the week as rows, a day's intervals beside its name. */
+.field:has(> .week) { max-width: none; }
+.week { display: grid; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); overflow: hidden; max-width: 820px; }
+.day { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px 16px; padding: 14px 16px; border-top: 1px solid var(--fx-line); align-items: start; }
+.day:first-child { border-top: 0; }
+.day h3 { margin: 0; padding-top: 8px; font-size: 14px; font-weight: 600; }
+.dayBody { display: grid; gap: 10px; min-width: 0; }
+.closed { padding-top: 8px; font-size: 14px; color: var(--fx-muted); }
+.interval { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; }
+.interval > button { margin-top: 28px; }
+.interval .field { max-width: 150px; }
+.endOfDay { margin-top: 6px; white-space: nowrap; }
+
+/* Users and Transfers: the add forms' columns. */
+.inviteGrid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; max-width: 680px; }
+.inviteGrid .field, .destinationGrid .field { max-width: none; }
+.inviteUrl { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-top: 12px; }
+.inviteUrl .field { flex: 1 1 320px; max-width: 640px; }
+.inviteUrl input { font-family: var(--brand-font-mono), monospace; font-size: 12px; }
+.destinationGrid { display: grid; grid-template-columns: minmax(0, 1fr) 220px 150px; gap: 16px; max-width: 760px; }
+
+/* Access log: the time in mono, the action's family as its glyph. */
+.logWhen b { font-family: var(--brand-font-mono), monospace; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.logAction { display: inline-flex; align-items: center; gap: 6px; font: 12px/1.3 var(--brand-font-mono), monospace; overflow-wrap: anywhere; }
+.logAction svg { flex: none; color: var(--fx-muted); }
+/* The settings sections strip (AdminPage). Seventeen tabs are wider than
+   the page column (1180 px) at 1440 and 1280, and the library's strip scrolled them with a 12 px shadow at the cut edge as
+   its only sign, which read as cut off. From 640 px, where the library's phone rules stop, the strip wraps onto a second
+   line and every tab is in view. The library's one travelling bar is placed by a left offset on one line, so a wrapped
+   strip draws each tab's own bar under the current tab instead (the library's own bar before it measures). A phone keeps
+   the library's scroll, which brings the current tab into view. */
+@media (min-width: 640px) {
+  .sections :global(.fx-tab-list) { flex-wrap: wrap; overflow-x: visible; }
+  .sections :global(.fx-tab-list[data-indicator])::after { content: none; }
+  .sections :global(.fx-tab-list[data-indicator] > .fx-tab[data-current])::after { content: ""; }
+}
+
+@media (max-width: 999px) {
+  .withAside { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .aside { position: static; max-width: 420px; }
+}
+@media (max-width: 699px) {
+  .body { gap: 16px; padding-top: 16px; padding-bottom: 40px; }
+  .grid, .pair, .inviteGrid, .destinationGrid { grid-template-columns: minmax(0, 1fr); }
+  .day { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .day h3 { padding-top: 0; }
+  .interval .field { max-width: 140px; }
+  .interval > button { margin-top: 0; }
+}

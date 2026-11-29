@@ -1,0 +1,4119 @@
+/* The suite's control layer — one definition of a button, a field, a card
+ * and a chip, for every den-family product.
+ *
+ * Plain CSS on plain class names: Pampas is a Tailwind app and Corsac is a
+ * CSS-Modules app, and a class both can reach is the one shape that unifies
+ * them —
+ *
+ *   Pampas:  <button className={cn("fx-btn fx-btn-primary", className)}>
+ *   Corsac:  .btn { composes: fx-btn from global; }
+ *
+ * Whole screens that are the same in every product (the rail, the sign-in
+ * card) are React in `../react/`, written against these classes and nothing
+ * else, so they render identically in both apps.
+ *
+ * Every value here comes from den.css. No literal hex, no literal radius,
+ * no literal duration: a rule that needs one is a rule that belongs in the
+ * chassis instead.
+ */
+
+/* Everything below sits in the `components` layer, which is what keeps these
+ * classes overridable at the call site. Tailwind's utilities live in a later
+ * layer, so `<Input className="w-auto" />` still wins in Pampas; Corsac's
+ * module CSS is unlayered, and unlayered rules beat every layer, so a local
+ * declaration beside a `composes` still wins there. Without the layer, a
+ * shared class imported after Tailwind would quietly outrank the utility a
+ * caller reached for.
+ */
+@layer components {
+  /* ---------- focus ----------
+     One ring for the suite. Applied by every control below, and available on
+     its own for the bespoke ones (a nav link, a row title, a card that is a
+     link). Outline rather than box-shadow on purpose: box-shadow has one slot,
+     so a focus ring drawn that way is silently overwritten by a selection ring
+     on the same element. */
+  .fx-focusable:focus-visible,
+  .fx-btn:focus-visible,
+  .fx-input:focus-visible,
+  .fx-textarea:focus-visible,
+  .fx-select:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* ---------- button ---------- */
+  .fx-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    min-height: var(--fx-control-h);
+    padding: 0 var(--fx-control-px);
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    font: inherit;
+    font-size: var(--fx-text-ui);
+    font-weight: var(--fx-weight-label);
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    /* A control, not content: no double-tap-zoom wait before the click, and a
+       long press does not select the label. */
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background-color var(--fx-motion) var(--fx-ease),
+      border-color var(--fx-motion) var(--fx-ease),
+      color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  /* Press feedback, and it lands on the press rather than on the release —
+     :active fires on pointer-down in every engine, which is the whole point:
+     a control that only answers once the finger lifts feels dead no matter
+     how fast the rest of the app is. Scale rather than a ground change so it
+     reads the same on the ghost and danger variants, which have no ground to
+     change; --fx-press-scale rather than a literal so the whole suite presses
+     by the same amount and so reduced motion can flatten it to 1, leaving the
+     colour change to carry the feedback alone. */
+  .fx-btn:not(:disabled):not([aria-disabled="true"]):active {
+    transform: scale(var(--fx-press-scale));
+  }
+
+  .fx-btn:disabled,
+  .fx-btn[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+    pointer-events: none;
+  }
+
+  .fx-btn:not(:disabled):hover {
+    background: var(--fx-ground);
+    border-color: var(--fx-muted-soft);
+  }
+
+  /* The filled action. Its ground is --fx-accent-fill, which is the accent
+     only where the accent holds white at AA — see den.css. */
+  .fx-btn-primary {
+    background: var(--fx-accent-fill);
+    border-color: var(--fx-accent-fill);
+    color: var(--fx-accent-fill-ink);
+  }
+
+  .fx-btn-primary:not(:disabled):hover {
+    background: var(--fx-accent-fill-hover);
+    border-color: var(--fx-accent-fill-hover);
+  }
+
+  /* The beam: a primary that carries codefox.ai's moving light along its foot, for the one
+     call to action on a landing page (the Foxden playground's "Open Arctic"). Layered on
+     fx-btn-primary; the light is the fill's own ink, and it holds still under reduced motion.
+     It is the button people are meant to press, so it answers more than a working control
+     does: it lifts toward the pointer with a glow of its own fill, sinks further than
+     --fx-press-scale on the press, and springs back on the release. Transform and shadow only;
+     under reduced motion it neither lifts nor springs, and the press keeps its colour. */
+  .fx-btn-beam {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    transition: background-color var(--fx-motion) var(--fx-ease),
+      border-color var(--fx-motion) var(--fx-ease),
+      box-shadow var(--fx-motion-slow) var(--fx-ease),
+      transform var(--fx-motion-slow) var(--fx-ease-spring);
+  }
+
+  .fx-btn-beam::after {
+    content: "";
+    position: absolute;
+    inset: auto auto 0 -40%;
+    width: 40%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fx-accent-fill-ink) 85%, transparent), transparent);
+    animation: fx-btn-beam 2.8s var(--fx-ease) infinite;
+    pointer-events: none;
+  }
+
+  @keyframes fx-btn-beam {
+    to { left: 100%; }
+  }
+
+  .fx-btn-beam:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px -10px color-mix(in srgb, var(--fx-accent-fill) 80%, transparent),
+      0 0 0 4px color-mix(in srgb, var(--fx-accent-fill) 16%, transparent);
+  }
+  .fx-btn-beam:not(:disabled):not([aria-disabled="true"]):active {
+    transform: translateY(1px) scale(0.96);
+    box-shadow: 0 2px 8px -4px color-mix(in srgb, var(--fx-accent-fill) 70%, transparent);
+    transition-duration: var(--fx-motion-press);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-btn-beam::after { animation: none; left: 30%; }
+    .fx-btn-beam:not(:disabled):hover,
+    .fx-btn-beam:not(:disabled):not([aria-disabled="true"]):active { transform: none; }
+  }
+
+  /* No border, no ground until touched — for the icon controls that sit inside
+     other chrome (a rail, a card head) where a second box would be noise. */
+  .fx-btn-ghost {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .fx-btn-ghost:not(:disabled):hover {
+    background: var(--fx-accent-soft);
+    border-color: transparent;
+  }
+
+  /* Outlined, not filled: a red ground under the cursor reads as "already
+     pressed" on the one control in these apps that cannot be undone. */
+  .fx-btn-danger {
+    border-color: var(--fx-danger);
+    color: var(--fx-danger);
+    background: var(--fx-surface);
+  }
+
+  .fx-btn-danger:not(:disabled):hover {
+    background: var(--fx-danger-soft);
+    border-color: var(--fx-danger);
+    color: var(--fx-danger);
+  }
+
+  .fx-btn-sm {
+    min-height: var(--fx-control-h-sm);
+    padding: 0 var(--fx-control-px-sm);
+    font-size: var(--fx-text-sm);
+  }
+
+  /* The thumb size. A signing ceremony and a phone handoff are one-handed
+     surfaces where the 36px desktop row is under the 44px target every
+     platform guideline asks for, so the size is part of the suite rather
+     than something each of those screens re-invents. */
+  .fx-btn-touch {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 18px;
+    font-size: 15px;
+  }
+
+  /* The densest register: a control inside a tool panel, next to a field it
+     modifies, where a full row would break the panel's rhythm. */
+  .fx-btn-xs {
+    min-height: 26px;
+    padding: 0 8px;
+    font-size: var(--fx-text-xs);
+  }
+
+  .fx-btn-icon {
+    min-height: var(--fx-control-h-sm);
+    width: var(--fx-control-h-sm);
+    padding: 0;
+  }
+
+  /* `<Button loading>`. Slows rather than freezes under reduced motion: a
+     frozen spinner reads as a hung button. */
+  .fx-spinner {
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: var(--fx-radius-pill);
+    animation: fx-spin 700ms linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-spinner {
+      animation-duration: 1.4s;
+    }
+  }
+
+  /* The ⌘↩ key cap (submit-chord.tsx). All currentColor, so there is no
+     colour of its own for a contrast gate to measure.
+
+     It is worn by a <kbd> in most places and by a <button> where the cap is
+     the control — the ⌘K cap at the end of a search field is one. A <button>
+     brings the engine's own `2px outset` border and native appearance, and
+     this rule set a background and a padding but never took those off, so the
+     same cap rendered as a raw system button there. Both are cleared here
+     rather than at each call site: a cap is a cap whatever element draws it. */
+  .fx-kbd {
+    appearance: none;
+    border: 0;
+    display: inline-flex;
+    align-items: center;
+    margin-left: 2px;
+    padding: 2px 5px;
+    border-radius: calc(var(--fx-radius) - 3px);
+    background: color-mix(in srgb, currentColor 16%, transparent);
+    color: inherit;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    opacity: 0.85;
+  }
+
+  /* A Markdown body (Markdown.tsx). Only what every surface needs: a wide
+     code block scrolls inside itself and an image keeps to its column, so a
+     generated report or a pasted log never widens the page on a phone. How
+     the body reads (spacing, headings, link colour) is each product's. */
+  .fx-markdown pre {
+    overflow-x: auto;
+  }
+  .fx-markdown img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* ---------- fields ---------- */
+  .fx-input,
+  .fx-textarea,
+  .fx-select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: var(--fx-control-h);
+    padding: 0 12px;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    font: inherit;
+    font-size: var(--fx-text-ui);
+    transition: border-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-textarea {
+    min-height: 84px;
+    padding: 10px 12px;
+    line-height: 1.5;
+    resize: vertical;
+  }
+
+  /* The field that matches .fx-btn-sm, for the same panels. */
+  .fx-input-sm {
+    min-height: var(--fx-control-h-sm);
+    padding: 0 10px;
+    font-size: var(--fx-text-sm);
+  }
+
+  /* The field that matches .fx-btn-touch. 16px is not a rounding of 15: below
+     it, iOS zooms the page on focus, which on a signing screen throws the
+     document out of frame at the exact moment somebody is typing into it. */
+  .fx-input-touch {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  /* The same floor for every field wherever the pointer is a finger, for the
+     same reason: under 16px iOS zooms the page on focus and never zooms back.
+     A mouse keeps the 14px desktop register. */
+  @media (pointer: coarse) {
+    .fx-input,
+    .fx-input-sm,
+    .fx-textarea,
+    .fx-select {
+      font-size: 16px;
+    }
+  }
+
+  /* The UA default placeholder lands near #757575 and drifts by engine; pinned
+     to the house metadata grey so it clears the floor in both products. */
+  .fx-input::placeholder,
+  .fx-textarea::placeholder {
+    color: var(--fx-muted-soft);
+  }
+
+  .fx-input:disabled,
+  .fx-textarea:disabled,
+  .fx-select:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .fx-input[aria-invalid="true"],
+  .fx-textarea[aria-invalid="true"],
+  .fx-select[aria-invalid="true"] {
+    border-color: var(--fx-danger);
+  }
+
+  /* The select draws its own chevron. The platform arrow is a different
+     glyph, weight and inset in every engine and ignores the ink colour, so a
+     row of fields read as three widgets and a stranger. Two gradient
+     strokes rather than an SVG data URI: a URI cannot read a custom
+     property, and the chevron has to follow --fx-muted into the dark. */
+  .fx-select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-right: 34px;
+    background-image: linear-gradient(45deg, transparent calc(50% - 0.8px), var(--fx-muted) calc(50% - 0.8px),
+        var(--fx-muted) calc(50% + 0.8px), transparent calc(50% + 0.8px)),
+      linear-gradient(-45deg, transparent calc(50% - 0.8px), var(--fx-muted) calc(50% - 0.8px),
+        var(--fx-muted) calc(50% + 0.8px), transparent calc(50% + 0.8px));
+    background-position: calc(100% - 19px) 55%, calc(100% - 14px) 55%;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  /* A field answers the pointer before the press: the line under it firms
+     up. Invalid keeps its red. */
+  .fx-input:hover:not(:disabled):not(:focus):not([aria-invalid="true"]),
+  .fx-textarea:hover:not(:disabled):not(:focus):not([aria-invalid="true"]),
+  .fx-select:hover:not(:disabled):not([aria-invalid="true"]) {
+    border-color: var(--fx-muted-soft);
+  }
+
+  .fx-input:focus,
+  .fx-textarea:focus {
+    caret-color: var(--fx-accent-ink);
+  }
+
+  .fx-label {
+    display: block;
+    font-size: var(--fx-text-sm);
+    font-weight: var(--fx-weight-label);
+    color: var(--fx-ink);
+  }
+
+  /* The second label register: the caption over a control in a dense panel or
+     an inspector, where the label is orientation rather than a question. It
+     recedes — muted, a size down — which is why it is a separate class and
+     not .fx-label with a utility on top. */
+  .fx-label-sm {
+    display: block;
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    color: var(--fx-muted);
+  }
+
+  /* Sits under the field it explains. */
+  .fx-hint {
+    font-size: var(--fx-text-xs);
+    line-height: 1.5;
+    color: var(--fx-muted);
+  }
+
+  .fx-error {
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    color: var(--fx-danger);
+  }
+
+  /* `<Field>`: the gap separates hint and error, so neither carries a margin. */
+  .fx-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .fx-field > .fx-hint,
+  .fx-field > .fx-error {
+    margin: 0;
+  }
+
+  /* ---------- surfaces ---------- */
+  .fx-card {
+    background: var(--fx-surface);
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    box-shadow: var(--fx-shadow-card);
+  }
+
+  .fx-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--fx-line);
+  }
+
+  .fx-card-title {
+    margin: 0;
+    font-size: var(--fx-text-ui);
+    font-weight: var(--fx-weight-label);
+    color: var(--fx-ink);
+  }
+
+  .fx-card-sub {
+    margin: 4px 0 0;
+    font-size: var(--fx-text-xs);
+    line-height: 1.5;
+    color: var(--fx-muted);
+  }
+
+  /* ---------- type ---------- */
+  /* The small uppercase run: a group heading, a role, a column label. */
+  .fx-eyebrow {
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    line-height: 1.2;
+    letter-spacing: var(--fx-track-caps);
+    text-transform: uppercase;
+    color: var(--fx-muted);
+  }
+
+  /* ---------- chip ----------
+     A status word, never a control. Tones carry meaning: quiet is "nothing has
+     happened yet", accent is "this is the live one", danger is "this ended
+     badly". */
+  .fx-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-pill);
+    background: transparent;
+    color: var(--fx-muted);
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    white-space: nowrap;
+  }
+
+  .fx-chip-sm {
+    min-height: 20px;
+    padding: 0 6px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .fx-chip-icon {
+    display: inline-flex;
+    flex: none;
+    width: 12px;
+    height: 12px;
+    margin-right: 4px;
+    color: inherit;
+  }
+  .fx-chip-icon > :is(svg, img) {
+    width: 100%;
+    height: 100%;
+  }
+
+  .fx-chip-quiet {
+    background: var(--fx-surface-2);
+    border-color: transparent;
+    color: var(--fx-muted);
+  }
+
+  .fx-chip-accent {
+    background: var(--fx-accent-soft);
+    border-color: transparent;
+    color: var(--fx-accent-ink);
+  }
+
+  .fx-chip-danger {
+    background: var(--fx-danger-soft);
+    border-color: transparent;
+    color: var(--fx-danger);
+  }
+
+  .fx-chip-good {
+    background: color-mix(in srgb, var(--fx-success) 12%, var(--fx-surface));
+    border-color: transparent;
+    color: var(--fx-success);
+  }
+
+  .fx-chip-warn {
+    background: color-mix(in srgb, var(--fx-warn) 12%, var(--fx-surface));
+    border-color: transparent;
+    color: var(--fx-warn);
+  }
+
+  /* Info is "worth knowing, nothing to do". Its colour arrives with the v9
+     chassis (--fx-info); without it the chip reads as quiet. */
+  .fx-chip-info {
+    background: var(--fx-info-soft, var(--fx-surface-2));
+    border-color: transparent;
+    color: var(--fx-info, var(--fx-muted));
+  }
+
+  /* ---------- the standing screen ----------
+     One card alone on the ground — sign-in, an invite, a reset. The frame
+     every den product's auth screens share (`../react/SignInScreen.tsx`).
+     The ground is the species wash (the v9 chassis's --fx-wash, mixed here where a
+     product has no v9) lit from above by the accent, fading to the wash at
+     the corners, over a faint grid of the accent's dots (paper, not a
+     picture), so the white card is the one bright thing on the screen
+     (Corsac SIGN-41). Only the accent and the ground are
+     mixed, so every species and the ink canvas each get their own. */
+  .fx-screen {
+    min-height: 100dvh;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background:
+      radial-gradient(64rem 30rem at 50% -4rem, color-mix(in srgb, var(--fx-accent) 13%, transparent), transparent 75%),
+      radial-gradient(40rem 26rem at 100% 100%, color-mix(in srgb, var(--fx-accent) 8%, transparent), transparent 70%),
+      var(--fx-texture, none),
+      var(--fx-wash, color-mix(in srgb, var(--fx-accent) 4%, var(--fx-ground)));
+    color: var(--fx-ink);
+  }
+  /* The page's skip-link target (SignInScreen's main, tabindex -1): focus lands there, no ring is drawn round the page. */
+  .fx-screen:focus { outline: none; }
+  /* SignInScreen's anchor="top": every entry card starts at one height, so the
+     title stays put between screens whose cards differ in height. That
+     height is where a sign-in card (about 560px) stands centred, so the way
+     in reads as centred and a shorter card sits a little above the middle,
+     where the eye puts the middle anyway. */
+  .fx-screen[data-anchor="top"] {
+    align-items: flex-start;
+    padding-top: max(24px, calc((100dvh - 560px) / 2));
+  }
+  .fx-screen-card {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 460px;
+    padding: 36px 32px;
+    text-align: center;
+    box-shadow: var(--fx-shadow-card), var(--fx-shadow-md);
+  }
+  /* A phone keeps the card, with the gutter the screen already gives it. */
+  @media (max-width: 479px) {
+    .fx-screen {
+      padding: 20px 16px;
+    }
+    .fx-screen[data-anchor="top"] {
+      padding-top: max(20px, calc((100dvh - 600px) / 2));
+    }
+    .fx-screen-card {
+      padding: 32px 22px 26px;
+    }
+  }
+  .fx-screen-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+  .fx-screen-title {
+    margin: 0 0 10px;
+    font-family: var(--font-sora, inherit), system-ui, sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: var(--fx-leading-title);
+    letter-spacing: var(--fx-track-title);
+  }
+  .fx-screen-body {
+    margin: 0 0 20px;
+    font-size: 15px;
+    line-height: var(--fx-leading-body);
+    color: var(--fx-muted);
+  }
+  /* The refused sign-in is the one moment on this screen where somebody is
+     actually reading it, and the line otherwise teleports in under the
+     lockup. Entry only — the alert is replaced, never dismissed. */
+  .fx-screen-alert {
+    transition: opacity var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion) var(--fx-ease);
+    margin: 0 0 16px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--fx-danger) 30%, transparent);
+    border-radius: var(--fx-radius);
+    background: var(--fx-danger-soft);
+    font-size: var(--fx-text-sm);
+    font-weight: 500;
+    color: var(--fx-danger);
+    text-align: left;
+  }
+
+  /* Focused on arrival so it is read first (den gate G7), not to be typed in:
+     a ring around a sentence reads as a second border on the alert. */
+  .fx-screen-alert:focus {
+    outline: none;
+  }
+
+  @starting-style {
+    .fx-screen-alert {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  .fx-screen-cta {
+    width: 100%;
+  }
+  .fx-screen-cta + .fx-screen-cta {
+    margin-top: var(--fx-space-2);
+  }
+  .fx-screen-or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 20px 0;
+    font-size: var(--fx-text-xs);
+    color: var(--fx-muted);
+  }
+  .fx-screen-or::before,
+  .fx-screen-or::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--fx-line);
+  }
+  .fx-screen-field {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin: 0 0 12px;
+    text-align: left;
+  }
+  .fx-screen-field .fx-input {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .fx-screen-submit {
+    width: 100%;
+    margin-top: 8px;
+  }
+  /* On its way (ScreenSubmit, ActionForm's SubmitButton): the press landed,
+     so the button stays near full strength rather than reading as refused. */
+  .fx-screen-submit:is([aria-disabled="true"], :disabled) {
+    opacity: 0.8;
+  }
+  /* A field's sentence (ScreenField) sits under the input, in the field's gap. */
+  .fx-screen-field > .fx-error {
+    margin: 0;
+    text-align: left;
+  }
+  .fx-screen-foot {
+    margin: 24px 0 0;
+    font-size: var(--fx-text-sm);
+    line-height: 1.9;
+    color: var(--fx-muted);
+  }
+  /* A link in the card's foot ("Forgot your password?", "Go to sign in") is
+     the accent's ink, underlined at rest because colour alone does not mark
+     it against the muted sentence around it. Without this it drew in the
+     browser's default blue and purple (Corsac's sign-in). The
+     ring is the suite's one focus recipe. */
+  .fx-screen-foot a {
+    color: var(--fx-accent-ink);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+    border-radius: 2px;
+  }
+  .fx-screen-foot a:hover {
+    text-decoration-thickness: 2px;
+  }
+  .fx-screen-foot a:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* ---------- feedback ---------- */
+
+  /* Visually hidden, still read. */
+  .fx-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Bottom-right on a desktop; below 640px the bottom edge, where a thumb is. */
+  .fx-toaster {
+    position: fixed;
+    /* Named, not left unset: drawn as a popover (above an open modal, Toaster.tsx) the UA's
+       `inset: 0` would otherwise pin the stack to the top-left corner too. */
+    top: auto;
+    left: auto;
+    right: 16px;
+    /* Clear of the home indicator on a phone; env() is 0 everywhere else. */
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+  }
+  /* The popover's UA box (margin, border, padding, canvas ground, scrolling) is not the stack's. */
+  .fx-toaster[popover] {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    overflow: visible;
+  }
+  .fx-toaster-top {
+    /* Below the phone bar where there is one (--fx-topbar-h is set only under 900px and carries the safe area):
+       over it, a toast covered the menu and the bell, and pausing on pointerenter kept it there. */
+    top: calc(16px + var(--fx-topbar-h, env(safe-area-inset-top, 0px)));
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+  .fx-toast-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .fx-toast-list:empty {
+    display: none;
+  }
+  .fx-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 10px 12px 12px;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    box-shadow: var(--fx-shadow-md);
+    font-size: var(--fx-text-sm);
+    line-height: 1.45;
+    transition: opacity var(--fx-motion-slow) var(--fx-ease),
+      transform var(--fx-motion-slow) var(--fx-ease);
+  }
+  @starting-style {
+    .fx-toast {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  /* Leaving: Toaster.tsx keeps a dismissed toast drawn for its exit. Faster
+     than it came in, and it no longer takes a press. */
+  .fx-toast[data-leaving] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    pointer-events: none;
+    transition-duration: var(--fx-motion);
+  }
+  .fx-toast-error {
+    border-color: var(--fx-danger);
+  }
+  .fx-toast-glyph {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    margin-top: 1px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+    font-size: var(--fx-text-xs);
+    font-weight: 700;
+    line-height: 1;
+  }
+  .fx-toast-success .fx-toast-glyph {
+    background: var(--fx-surface);
+    box-shadow: inset 0 0 0 1px var(--fx-success);
+    color: var(--fx-success);
+  }
+  .fx-toast-error .fx-toast-glyph {
+    background: var(--fx-danger-soft);
+    color: var(--fx-danger);
+  }
+  .fx-toast-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .fx-toast-title {
+    margin: 0;
+    font-weight: var(--fx-weight-label);
+  }
+  .fx-toast-error .fx-toast-title {
+    color: var(--fx-danger);
+  }
+  .fx-toast-desc {
+    margin: 2px 0 0;
+    font-size: var(--fx-text-xs);
+    color: var(--fx-muted);
+  }
+  .fx-toast-close {
+    appearance: none;
+    flex: none;
+    min-width: 28px;
+    min-height: 28px;
+    margin: -4px 0 -4px -2px;
+    border: 0;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .fx-toast-close:hover {
+    background: var(--fx-surface-2);
+    color: var(--fx-ink);
+  }
+  .fx-toast-close:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+  @media (max-width: 639px) {
+    .fx-toaster {
+      left: 16px;
+      right: 16px;
+      width: auto;
+      transform: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    @starting-style {
+      .fx-toast {
+        transform: none;
+      }
+    }
+    .fx-toast[data-leaving] {
+      transform: none;
+    }
+  }
+
+  /* Dashed so it never reads as a card that failed to fill. */
+  .fx-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 40px 24px;
+    border: 1px dashed var(--fx-line-strong);
+    border-radius: var(--fx-radius-lg);
+    color: var(--fx-muted);
+    text-align: center;
+  }
+  .fx-empty-bare {
+    border: 0;
+  }
+  .fx-empty-icon {
+    width: 28px;
+    height: 28px;
+    margin-bottom: 6px;
+    color: var(--fx-muted-soft);
+  }
+  .fx-empty-title {
+    margin: 0;
+    font-size: var(--fx-text-ui);
+    font-weight: var(--fx-weight-label);
+    line-height: var(--fx-leading-title);
+    color: var(--fx-ink);
+    text-wrap: balance;
+  }
+  .fx-empty-hint {
+    max-width: 44ch;
+    margin: 0;
+    font-size: var(--fx-text-sm);
+    line-height: var(--fx-leading-body);
+    text-wrap: pretty;
+  }
+  .fx-empty-hint > * {
+    margin: 0;
+  }
+  .fx-empty-hint > * + * {
+    margin-top: 12px;
+  }
+  /* Where the fox (react/Fox.tsx) sits; it sizes itself. */
+  .fx-empty-fox {
+    margin-bottom: 6px;
+  }
+  /* Perched on the sign-in card's top edge. */
+  .fx-screen-fox {
+    position: absolute;
+    top: -34px;
+    right: 28px;
+  }
+  .fx-empty-action {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .fx-page-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 24px;
+  }
+  .fx-page-head-text {
+    min-width: 0;
+  }
+  .fx-page-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    margin-bottom: 8px;
+    border-radius: 4px;
+    font-size: var(--fx-text-sm);
+    color: var(--fx-muted);
+    text-decoration: none;
+  }
+  .fx-page-back:hover {
+    color: var(--fx-ink);
+  }
+  .fx-page-eyebrow {
+    margin: 0 0 6px;
+    color: var(--fx-accent-ink);
+  }
+  .fx-page-title {
+    margin: 0;
+    font-family: var(--font-sora, inherit), system-ui, sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: var(--fx-leading-title);
+    letter-spacing: var(--fx-track-title);
+    color: var(--fx-ink);
+    text-wrap: balance;
+  }
+  .fx-page-desc {
+    max-width: 68ch;
+    margin: 6px 0 0;
+    font-size: var(--fx-text-ui);
+    line-height: var(--fx-leading-body);
+    color: var(--fx-muted);
+    text-wrap: pretty;
+  }
+  .fx-page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Warn and bad also carry a glyph and a spoken qualifier (feedback.tsx):
+     colour is never the only cue (WCAG 1.4.1). */
+  .fx-stat {
+    display: block;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 16px 18px;
+    color: var(--fx-ink);
+    text-decoration: none;
+  }
+  .fx-stat-label {
+    margin: 0;
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    letter-spacing: var(--fx-track-caps);
+    text-transform: uppercase;
+    color: var(--fx-muted);
+  }
+  .fx-stat-value {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 8px 0 0;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: var(--fx-track-display);
+    /* Proportional figures on purpose: a lone display number is not a column. */
+  }
+  .fx-stat-glyph {
+    font-size: 16px;
+  }
+  .fx-stat-hint {
+    margin: 4px 0 0;
+    font-size: var(--fx-text-xs);
+    color: var(--fx-muted);
+  }
+  .fx-stat-accent .fx-stat-value {
+    color: var(--fx-accent-ink);
+  }
+  .fx-stat-good .fx-stat-value {
+    color: var(--fx-success);
+  }
+  .fx-stat-warn .fx-stat-value {
+    color: var(--fx-warn);
+  }
+  .fx-stat-bad .fx-stat-value {
+    color: var(--fx-danger);
+  }
+  a.fx-stat {
+    transition: border-color var(--fx-motion) var(--fx-ease),
+      box-shadow var(--fx-motion) var(--fx-ease);
+  }
+  a.fx-stat:hover {
+    border-color: var(--fx-line-strong);
+    box-shadow: var(--fx-shadow-sm);
+  }
+  a.fx-stat:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+  .fx-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+  }
+
+  /* ---------- skeleton ----------
+     Under reduced motion the durations collapse, but a keyframe loop has to
+     be told to stop. */
+  .fx-skel {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--fx-surface-2) 0%, var(--fx-line-soft) 50%, var(--fx-surface-2) 100%)
+      0 0 / 200% 100%;
+    /* Linear: a sweep that eases stalls at each end of every lap, and a loop
+       that keeps stopping reads as a hitch rather than as loading. */
+    animation: fx-skel-sweep 1.4s linear infinite;
+  }
+  .fx-skel-pill {
+    border-radius: var(--fx-radius-pill);
+  }
+  @keyframes fx-skel-sweep {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-skel {
+      animation: none;
+    }
+  }
+  .fx-skel-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .fx-skel-inline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .fx-skel-card {
+    padding: 18px;
+  }
+  .fx-skel-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+  }
+  .fx-skel-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fx-skel-table {
+    overflow-x: auto;
+  }
+  .fx-skel-table table {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+  }
+  .fx-skel-table th,
+  .fx-skel-table td {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--fx-line-soft);
+    text-align: left;
+  }
+  .fx-skel-table th {
+    background: var(--fx-surface-2);
+  }
+  .fx-skel-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding: 12px;
+  }
+  .fx-skel-board {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 16px;
+  }
+  .fx-skel-board-col {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(82vw, 288px);
+    padding: 12px 8px 8px;
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface-2);
+  }
+  .fx-skel-board-card {
+    padding: 12px;
+  }
+  .fx-skel-detail {
+    display: grid;
+    gap: 20px;
+  }
+  @media (min-width: 1024px) {
+    .fx-skel-detail {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+  }
+
+  /* ---------- copy ----------
+     The value wraps anywhere: a token has no spaces to break on. */
+  .fx-copy-field {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .fx-copy-value {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--fx-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-feature-settings: normal;
+    font-size: var(--fx-text-xs);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  code.fx-copy-value {
+    padding: 6px 10px;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface-2);
+    color: var(--fx-ink);
+  }
+  .fx-secret {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface);
+  }
+  .fx-secret > .fx-hint {
+    margin: 0;
+  }
+
+  /* ---------- overlays ----------
+     The modal layer (`../react/Dialog.tsx`: dialog, drawer, confirm) and the
+     floating one (`../react/Popover.tsx`: popover, menu, tooltip). Both are
+     top-layer elements — a `<dialog>` opened with showModal() and an HTML
+     popover — so nothing here fights a z-index; the one below is for an engine
+     without the popover API, where the panel is merely fixed.
+
+     Enter and exit are one transition each way: `@starting-style` is where an
+     opening panel comes FROM, `:not([open])` is where a closing one goes, and
+     `transition-behavior: allow-discrete` holds `display` and the top layer
+     until the fade has finished. As longhands, so an engine that does not
+     know allow-discrete still fades in. */
+  .fx-dialog {
+    --fx-dialog-w: 520px;
+    box-sizing: border-box;
+    width: min(calc(100% - 32px), var(--fx-dialog-w));
+    max-width: none;
+    max-height: min(calc(100dvh - 32px), 900px);
+    margin: auto;
+    padding: 24px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    /* A dialog is a page of its own: opened from a right-aligned table cell
+       it would otherwise inherit `text-align: right` for every label in it. */
+    text-align: start;
+    box-shadow: var(--fx-shadow-lg);
+    transition-property: opacity, transform, overlay, display;
+    transition-duration: var(--fx-motion);
+    transition-timing-function: var(--fx-ease);
+    transition-behavior: allow-discrete;
+  }
+
+  .fx-dialog:not([open]) {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+
+  @starting-style {
+    .fx-dialog[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+
+  /* Dimming is what makes the task blocking (den.css, --fx-scrim). The
+     fallback is for an engine from before ::backdrop inherited custom
+     properties, where the var would resolve to nothing and the page would not
+     dim at all. */
+  .fx-dialog::backdrop {
+    background: var(--fx-scrim, rgb(0 0 0 / 0.45));
+    transition-property: opacity, overlay, display;
+    transition-duration: var(--fx-motion);
+    transition-timing-function: var(--fx-ease);
+    transition-behavior: allow-discrete;
+  }
+
+  .fx-dialog:not([open])::backdrop {
+    opacity: 0;
+  }
+
+  @starting-style {
+    .fx-dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+
+  /* The page behind a modal does not scroll under the pointer. */
+  :root:has(.fx-dialog[open]) {
+    overflow: hidden;
+  }
+
+  .fx-dialog-title {
+    margin: 0;
+    font-family: var(--font-sora, inherit), system-ui, sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: var(--fx-leading-title);
+    letter-spacing: var(--fx-track-title);
+  }
+
+  /* Clear of the close button at whichever register it is drawn in. */
+  .fx-dialog:has(> .fx-dialog-x) > .fx-dialog-title {
+    padding-right: calc(var(--fx-control-h-sm) + 8px);
+  }
+
+  .fx-dialog-desc {
+    margin: 6px 0 0;
+    font-size: var(--fx-text-ui);
+    line-height: var(--fx-leading-body);
+    color: var(--fx-muted);
+  }
+
+  /* A confirm's message keeps the line breaks it was written with, and breaks
+     inside a word that has no other break (a list of email addresses), so it
+     never pushes the dialog wider than a 320px screen. */
+  .fx-dialog-message {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .fx-dialog-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  /* For content that lays itself out edge to edge — a header bar, a list
+     that scrolls, a footer. The min-height is Fennec's: Safari collapses a
+     `flex: 1; flex-basis: 0` body when the dialog's height is bounded only by
+     max-height, which showed such a dialog as its header alone. */
+  .fx-dialog-flush {
+    padding: 0;
+  }
+
+  .fx-dialog-flush[open] {
+    display: flex;
+    flex-direction: column;
+    min-height: min(24rem, 80dvh);
+  }
+
+  .fx-dialog-x {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+
+  /* The drawer: full height from the edge, the heavier material (den.css —
+     a drawer is carried, not lifted), and it travels a short way sideways
+     rather than scaling. */
+  .fx-dialog-drawer {
+    --fx-dialog-w: 420px;
+    width: min(92vw, var(--fx-dialog-w));
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0 0 0 auto;
+    padding: 0;
+    /* The footer a drawer lays out at its foot clears the home indicator. */
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    background: var(--fx-material-thick);
+    /* Prefix first: Lightning CSS otherwise drops the standard declaration. */
+    -webkit-backdrop-filter: var(--fx-material-blur-thick);
+    backdrop-filter: var(--fx-material-blur-thick);
+  }
+
+  /* A column, so a body with `flex: 1; overflow-y: auto` scrolls between a
+     sticky head and a footer that stays put. */
+  .fx-dialog-drawer[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fx-dialog-drawer:not([open]) {
+    transform: translateX(24px);
+  }
+
+  @starting-style {
+    .fx-dialog-drawer[open] {
+      transform: translateX(24px);
+    }
+  }
+
+  .fx-dialog-drawer-left {
+    margin: 0 auto 0 0;
+    border-width: 0 1px 0 0;
+  }
+
+  .fx-dialog-drawer-left:not([open]) {
+    transform: translateX(-24px);
+  }
+
+  @starting-style {
+    .fx-dialog-drawer-left[open] {
+      transform: translateX(-24px);
+    }
+  }
+
+  .fx-dialog-sm {
+    --fx-dialog-w: 400px;
+  }
+
+  .fx-dialog-lg {
+    --fx-dialog-w: 720px;
+  }
+
+  .fx-dialog-xl {
+    --fx-dialog-w: 1040px;
+  }
+
+  /* A drawer's sticky head (DrawerHeader). */
+  .fx-dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 18px 20px;
+    border-bottom: 1px solid var(--fx-line-soft);
+    background: var(--fx-surface);
+  }
+
+  .fx-dialog-head-text {
+    min-width: 0;
+  }
+
+  .fx-dialog-head .fx-dialog-title,
+  .fx-dialog-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fx-dialog-head .fx-dialog-title {
+    font-size: 16px;
+  }
+
+  .fx-dialog-sub {
+    margin-top: 2px;
+    font-size: var(--fx-text-xs);
+    color: var(--fx-muted);
+  }
+
+  .fx-dialog-head-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+
+  /* Below 640px a dialog is a bottom sheet (Fennec's, adopted suite-wide):
+     the thumb is at the bottom of a phone, and so are the actions. */
+  @media (max-width: 639px) {
+    .fx-dialog:not(.fx-dialog-drawer) {
+      width: 100%;
+      max-height: 92dvh;
+      margin: auto 0 0;
+      padding-bottom: max(24px, env(safe-area-inset-bottom));
+      border-width: 1px 0 0;
+      border-radius: var(--fx-radius-lg) var(--fx-radius-lg) 0 0;
+    }
+
+    .fx-dialog:not(.fx-dialog-drawer):not([open]) {
+      transform: translateY(100%);
+    }
+
+    @starting-style {
+      .fx-dialog:not(.fx-dialog-drawer)[open] {
+        transform: translateY(100%);
+      }
+    }
+
+    .fx-dialog-foot {
+      flex-direction: column-reverse;
+    }
+
+    .fx-dialog-foot > * {
+      width: 100%;
+    }
+  }
+
+  /* ---------- filter pill (react/Filter.tsx) ----------
+     A filter says what it narrows by at rest and what it is set to once it
+     narrows, and the narrowing ones are tinted so a short list explains
+     itself. A pill rather than a field: it is a handle on the list, not a
+     value being entered. */
+  .fx-filter {
+    display: inline-flex;
+    align-items: stretch;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    transition: border-color var(--fx-motion) var(--fx-ease), background-color var(--fx-motion) var(--fx-ease),
+      box-shadow var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  /* The pill is the control, so the pill presses — not just the label inside
+     it. The clear button keeps its own, smaller press. */
+  .fx-filter:has(> .fx-filter-trigger:not(:disabled):active) {
+    transform: scale(var(--fx-press-scale));
+  }
+
+  .fx-filter:hover {
+    border-color: var(--fx-muted-soft);
+    box-shadow: var(--fx-shadow-sm);
+  }
+
+  .fx-filter[data-active] {
+    border-color: color-mix(in srgb, var(--fx-accent) 55%, var(--fx-line-strong));
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-filter-trigger {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    min-height: var(--fx-control-h);
+    padding: 0 12px 0 14px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: var(--fx-text-ui);
+    white-space: nowrap;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .fx-filter[data-active] .fx-filter-trigger {
+    padding-right: 4px;
+  }
+
+  .fx-filter-trigger:focus-visible,
+  .fx-filter-clear:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  .fx-filter-trigger:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .fx-filter-label {
+    color: var(--fx-muted);
+  }
+
+  .fx-filter:not([data-active]) .fx-filter-label {
+    color: var(--fx-ink);
+    font-weight: 500;
+  }
+
+  .fx-filter-value {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 22ch;
+    overflow: hidden;
+    color: var(--fx-ink);
+    font-weight: var(--fx-weight-label);
+    text-overflow: ellipsis;
+  }
+
+  .fx-filter-chevron,
+  .fx-filter-check,
+  .fx-filter-clear svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .fx-filter-chevron {
+    color: var(--fx-muted);
+    transition: transform var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-filter-trigger[aria-expanded="true"] .fx-filter-chevron {
+    transform: rotate(180deg);
+  }
+
+  .fx-filter-clear {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    align-self: center;
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--fx-radius-pill);
+    background: transparent;
+    color: var(--fx-muted);
+    cursor: pointer;
+    transition: background-color var(--fx-motion) var(--fx-ease), color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  .fx-filter-clear:hover {
+    background: color-mix(in srgb, var(--fx-accent) 18%, transparent);
+    color: var(--fx-ink);
+  }
+
+  .fx-filter-clear:active {
+    transform: scale(0.9);
+  }
+
+  .fx-filter-sm .fx-filter-trigger {
+    min-height: var(--fx-control-h-sm);
+    padding: 0 10px 0 12px;
+    font-size: var(--fx-text-sm);
+  }
+
+  .fx-filter-sm .fx-filter-clear {
+    width: 20px;
+    height: 20px;
+    margin-right: 4px;
+  }
+
+  .fx-filter-panel {
+    min-width: 220px;
+    padding: 4px;
+  }
+
+  .fx-filter-search {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 34px;
+    margin-bottom: 4px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 1px solid var(--fx-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--fx-ink);
+    font: inherit;
+    font-size: var(--fx-text-ui);
+    outline: none;
+    caret-color: var(--fx-accent-ink);
+  }
+
+  @media (pointer: coarse) {
+    .fx-filter-search {
+      font-size: 16px;
+    }
+  }
+
+  .fx-filter-search::placeholder {
+    color: var(--fx-muted-soft);
+  }
+
+  .fx-filter-option {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 10px 0 8px;
+    border: 0;
+    border-radius: calc(var(--fx-radius) - 2px);
+    background: transparent;
+    color: var(--fx-ink);
+    font: inherit;
+    font-size: var(--fx-text-ui);
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+    transition: background-color var(--fx-motion-press) var(--fx-ease);
+  }
+
+  .fx-filter-option:hover,
+  .fx-filter-option:focus-visible {
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-filter-option:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: calc(-1 * var(--fx-focus-width));
+  }
+
+  .fx-filter-check {
+    color: var(--fx-accent-ink);
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease-spring);
+  }
+
+  .fx-filter-option[aria-selected="true"] {
+    font-weight: var(--fx-weight-label);
+  }
+
+  .fx-filter-option[aria-selected="true"] .fx-filter-check {
+    opacity: 1;
+    transform: none;
+  }
+
+  .fx-filter-option-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fx-filter-option-hint {
+    color: var(--fx-muted-soft);
+    font-size: var(--fx-text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fx-filter-empty {
+    margin: 0;
+    padding: 10px;
+    color: var(--fx-muted);
+    font-size: var(--fx-text-sm);
+  }
+
+  /* ---------- searchable select (react/SearchSelect.tsx) ----------
+     The trigger wears the field's own class (.fx-select, or a product's),
+     so only what a <button> does differently from a <select> is here. The
+     panel is a FilterPicker panel with a scrolling list; the native select
+     stays in the form, out of sight but still focusable, so a `required`
+     bubble has somewhere to point. */
+  .fx-select-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .fx-select-value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fx-select-value[data-placeholder] {
+    color: var(--fx-muted-soft);
+  }
+
+  .fx-select-chevron {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-left: auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    opacity: 0.6;
+  }
+
+  .fx-select-native {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .fx-select-panel {
+    max-width: min(480px, calc(100vw - 16px));
+  }
+
+  /* A Picker whose trigger is the value itself (react/Picker.tsx): no field
+     chrome, the thing you read is the thing you press. */
+  .fx-picker-bare {
+    display: inline-flex;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    border-radius: var(--fx-radius-pill, 999px);
+  }
+
+  .fx-picker-bare:hover:not(:disabled) {
+    opacity: 0.8;
+  }
+
+  .fx-picker-bare:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  .fx-picker-bare:focus-visible {
+    outline: 2px solid var(--fx-accent-ink);
+    outline-offset: 1px;
+  }
+
+  .fx-picker-panel {
+    min-width: 240px;
+  }
+
+  .fx-select-list {
+    max-height: min(320px, 50vh);
+    overflow-y: auto;
+    outline: none;
+  }
+
+  .fx-select-group {
+    padding: 8px 10px 4px;
+    color: var(--fx-muted);
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+  }
+
+  .fx-select-list .fx-filter-option[data-active] {
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-select-list .fx-filter-option[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .fx-select-list mark {
+    background: transparent;
+    color: var(--fx-accent-ink);
+    font-weight: 700;
+  }
+
+  /* ---------- filter menu (react/Filter.tsx FilterMenu) ----------
+     One Filter button in place of a row of dropdowns: every facet in one
+     panel as chips, the chosen one filled, and what narrows the list kept
+     outside it as the same removable tokens a FilterPicker draws. */
+  .fx-filter-menu {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .fx-filter-funnel {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    color: var(--fx-muted);
+  }
+
+  .fx-filter-button-label {
+    font-weight: 500;
+  }
+
+  .fx-filter-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    box-sizing: border-box;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-fill);
+    color: var(--fx-accent-fill-ink);
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fx-filter-sheet {
+    width: min(400px, calc(100vw - 16px));
+    max-width: min(400px, calc(100vw - 16px));
+    padding: 6px 12px 12px;
+  }
+
+  .fx-filter-facet + .fx-filter-facet {
+    margin-top: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--fx-line);
+  }
+
+  .fx-filter-facet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 28px;
+  }
+
+  .fx-filter-facet-label {
+    color: var(--fx-muted);
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    letter-spacing: var(--fx-track-caps);
+    text-transform: uppercase;
+  }
+
+  .fx-filter-facet-clear {
+    appearance: none;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--fx-radius-pill);
+    background: transparent;
+    color: var(--fx-accent-ink);
+    font: inherit;
+    font-size: var(--fx-text-xs);
+    cursor: pointer;
+  }
+
+  .fx-filter-facet-clear:hover {
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-filter-facet-clear:focus-visible,
+  .fx-filter-chip:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* One search for the whole sheet: a field with a glass to say so, and under
+     it a small toggle per area it reaches, all on until one is pressed off. */
+  /* A sheet with the search keeps its width while results narrow under it. */
+  .fx-filter-sheet:has(> .fx-filter-findbar) {
+    width: min(360px, calc(100vw - 16px));
+  }
+
+  .fx-filter-findbar {
+    display: grid;
+    gap: 6px;
+    margin: 4px 0 8px;
+  }
+
+  .fx-filter-find {
+    position: relative;
+    display: block;
+  }
+
+  .fx-filter-find svg {
+    position: absolute;
+    top: 50%;
+    left: 9px;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    color: var(--fx-muted);
+    transform: translateY(-50%);
+    pointer-events: none;
+  }
+
+  .fx-filter-sheet .fx-filter-search {
+    margin: 0;
+    min-height: 30px;
+    padding: 0 10px 0 29px;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface);
+    font-size: var(--fx-text-sm);
+    transition: border-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-filter-sheet .fx-filter-search:hover {
+    border-color: var(--fx-muted-soft);
+  }
+
+  .fx-filter-sheet .fx-filter-search:focus-visible {
+    border-color: var(--fx-accent);
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: -1px;
+  }
+
+  /* A long facet as rows: one line each, the count at the right, its own
+     scroll. The fade at the foot says there is more; the padding under the
+     last row lets it scroll clear of the fade. */
+  .fx-filter-list {
+    max-height: min(15rem, 40dvh);
+    margin: 0 -6px;
+    padding: 0 6px 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 14px), transparent);
+    mask-image: linear-gradient(to bottom, black calc(100% - 14px), transparent);
+  }
+
+  .fx-filter-list .fx-filter-option {
+    min-height: 30px;
+    padding: 0 8px 0 6px;
+    font-size: var(--fx-text-sm);
+  }
+
+  .fx-filter-scopes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .fx-filter-scope {
+    appearance: none;
+    min-height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius-pill);
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    font-size: var(--fx-text-xs);
+    cursor: pointer;
+    transition: background-color var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease),
+      color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-filter-scope:hover {
+    border-color: var(--fx-muted-soft);
+  }
+
+  .fx-filter-scope[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+  }
+
+  .fx-filter-scope:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* The letters the fuzzy search matched, as the palette marks them. */
+  .fx-filter-sheet mark {
+    background: transparent;
+    color: var(--fx-accent-ink);
+    font-weight: 700;
+  }
+
+  .fx-filter-list .fx-filter-option[aria-selected="true"] {
+    color: var(--fx-accent-ink);
+  }
+
+  .fx-filter-list .fx-filter-option[aria-selected="true"] .fx-filter-option-hint {
+    color: inherit;
+    opacity: 0.8;
+  }
+
+  .fx-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 2px;
+  }
+
+  .fx-filter-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 6px;
+  }
+
+  .fx-filter-entry .fx-input {
+    width: 8.5rem;
+    min-width: 0;
+  }
+
+  .fx-filter-chip {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 30px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: 1px solid var(--fx-line-strong);
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-surface);
+    color: var(--fx-ink);
+    font: inherit;
+    font-size: var(--fx-text-sm);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease),
+      color var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  .fx-filter-chip:has(.fx-avatar) {
+    padding-left: 4px;
+  }
+
+  .fx-filter-chip:hover {
+    border-color: var(--fx-muted-soft);
+    background: var(--fx-surface-2);
+  }
+
+  .fx-filter-chip:active {
+    transform: scale(0.96);
+  }
+
+  .fx-filter-chip[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--fx-accent-fill);
+    color: var(--fx-accent-fill-ink);
+    font-weight: var(--fx-weight-label);
+  }
+
+  .fx-filter-chip-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fx-filter-chip-hint {
+    color: var(--fx-muted-soft);
+    font-size: var(--fx-text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fx-filter-chip[aria-pressed="true"] .fx-filter-chip-hint {
+    color: inherit;
+    opacity: 0.8;
+  }
+
+  .fx-filter-foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--fx-line);
+  }
+
+  /* ---------- segmented control (react/Filter.tsx) ----------
+     Equal columns, so the thumb can slide by index alone. */
+  .fx-seg {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: repeat(var(--fx-seg-count, 2), minmax(0, 1fr));
+    /* A segmented control that needs air between its items (touch targets) sets --fx-seg-gap. */
+    column-gap: var(--fx-seg-gap, 0px);
+    box-sizing: border-box;
+    min-height: var(--fx-control-h);
+    padding: 3px;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface-2);
+    isolation: isolate;
+  }
+
+  .fx-seg-thumb {
+    position: absolute;
+    z-index: -1;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px - (var(--fx-seg-count, 2) - 1) * var(--fx-seg-gap, 0px)) / var(--fx-seg-count, 2));
+    border-radius: calc(var(--fx-radius) - 3px);
+    background: var(--fx-surface);
+    box-shadow: var(--fx-shadow-sm), 0 0 0 1px var(--fx-line);
+    transform: translateX(calc((100% + var(--fx-seg-gap, 0px)) * var(--fx-seg-index, 0)));
+    transition: transform var(--fx-motion-slow) var(--fx-ease-spring);
+  }
+
+  .fx-seg-item {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: calc(var(--fx-radius) - 3px);
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    font-size: var(--fx-text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-seg-item:hover {
+    color: var(--fx-ink);
+  }
+
+  .fx-seg-item svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Link mode, for a server page that must work without JavaScript: the
+     items are <a>s and the chosen one carries aria-current. */
+  a.fx-seg-item {
+    text-decoration: none;
+  }
+
+  .fx-seg-item[aria-current="page"],
+  .fx-seg-item[aria-current="true"],
+  .fx-seg-item[aria-checked="true"] {
+    color: var(--fx-ink);
+    font-weight: var(--fx-weight-label);
+  }
+
+  .fx-seg-item:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: 0;
+  }
+
+  .fx-seg-hint {
+    color: var(--fx-muted-soft);
+    font-size: var(--fx-text-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Underline variant (link rows): a page's tabs as a flat row with a rule
+     under the current item, scrolling sideways rather than cutting a label. */
+  .fx-seg.fx-seg-line {
+    display: flex;
+    gap: 4px;
+    min-height: 0;
+    padding: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border: 0;
+    border-bottom: 1px solid var(--fx-line);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .fx-seg-line .fx-seg-item {
+    flex: none;
+    margin-bottom: -1px;
+    padding: 10px 12px;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--fx-radius) var(--fx-radius) 0 0;
+    font-weight: var(--fx-weight-label);
+  }
+
+  .fx-seg-line .fx-seg-item:hover {
+    border-bottom-color: var(--fx-line-strong);
+  }
+
+  .fx-seg-line .fx-seg-item:is([aria-current="page"], [aria-current="true"]) {
+    border-bottom-color: var(--fx-accent);
+    color: var(--fx-ink);
+  }
+
+  @media (max-width: 639px) {
+    .fx-seg-line .fx-seg-item {
+      padding-inline: 8px;
+    }
+  }
+
+  .fx-seg-sm {
+    min-height: var(--fx-control-h-sm);
+  }
+
+  .fx-seg-sm .fx-seg-item {
+    padding: 0 10px;
+    font-size: var(--fx-text-xs);
+  }
+
+  /* ---------- avatar, person (react/Avatar.tsx) ---------- */
+  .fx-avatar {
+    --fx-avatar-h: 0;
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: oklch(from var(--fx-accent) var(--fx-avatar-wash-l) var(--fx-avatar-wash-c) calc(h + var(--fx-avatar-h)));
+    color: oklch(from var(--fx-accent) var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) calc(h + var(--fx-avatar-h)));
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    object-fit: cover;
+    user-select: none;
+  }
+
+  .fx-avatar[data-tone="1"] { --fx-avatar-h: 60; }
+  .fx-avatar[data-tone="2"] { --fx-avatar-h: 120; }
+  .fx-avatar[data-tone="3"] { --fx-avatar-h: 180; }
+  .fx-avatar[data-tone="4"] { --fx-avatar-h: 240; }
+  .fx-avatar[data-tone="5"] { --fx-avatar-h: 300; }
+
+  /* Initials never go below 10px: a monogram is two glyphs, and the one
+     reading it is looking for a person, not a texture. */
+  /* Initials are content, and canon 9 floors content at 12px; these two drew at
+     10, two steps under the register and visibly smaller than the mono beside
+     them in a list row. The kit's own size set starts at 12 for the same
+     reason. */
+  .fx-avatar-xs { width: 20px; height: 20px; font-size: 12px; }
+  .fx-avatar-sm { width: 24px; height: 24px; font-size: 12px; }
+  .fx-avatar-md { width: 32px; height: 32px; font-size: 12px; }
+  .fx-avatar-lg { width: 40px; height: 40px; font-size: 14px; }
+  .fx-avatar-xl { width: 56px; height: 56px; font-size: 18px; }
+
+  .fx-avatar-more {
+    background: var(--fx-surface-2);
+    color: var(--fx-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Overlapping faces, each cut out of the ground with a ring of the
+     surface, and a face under the pointer rises above its neighbours. */
+  .fx-avatar-stack {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .fx-avatar-stack > .fx-avatar {
+    box-shadow: 0 0 0 2px var(--fx-surface);
+    transition: transform var(--fx-motion) var(--fx-ease-spring);
+  }
+
+  .fx-avatar-stack > .fx-avatar + .fx-avatar {
+    margin-left: -4px;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .fx-avatar-stack > .fx-avatar:hover {
+      position: relative;
+      z-index: 1;
+      transform: translateY(-2px);
+    }
+  }
+
+  .fx-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+
+  .fx-person-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .fx-person-name,
+  .fx-person-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fx-person-detail {
+    color: var(--fx-muted);
+    font-size: var(--fx-text-xs);
+  }
+
+  /* ---------- card that is a link ----------
+     A card you can open says so under the pointer before the press: the edge
+     firms up and it lifts one step. A card that opens nothing never moves. */
+  .fx-card-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-card-link:hover {
+    border-color: var(--fx-muted-soft);
+    box-shadow: var(--fx-shadow-md);
+  }
+
+  /* The lift is movement, and touch fires a false hover on tap that leaves a
+     card floating after the finger has gone — so only a resting pointer
+     lifts it. The edge and shadow above still answer everywhere. */
+  @media (hover: hover) and (pointer: fine) {
+    .fx-card-link:hover {
+      transform: translateY(-1px);
+    }
+  }
+
+  .fx-card-link:active {
+    transform: translateY(0) scale(var(--fx-press-scale));
+  }
+
+  .fx-card-link:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* ---------- data table ----------
+     The suite's list. Compact by default (--fx-row-h), numbers in tabular
+     figures, a head in the house micro-label on the tinted surface that
+     stays put while the body scrolls, and a row that opens something says
+     so under the pointer. Wrap it in .fx-table-wrap for the card. */
+  .fx-table-wrap {
+    overflow: auto;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface);
+    box-shadow: var(--fx-shadow-card);
+  }
+
+  .fx-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--fx-text-ui);
+    color: var(--fx-ink);
+  }
+
+  .fx-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: var(--fx-head-h);
+    padding: 0 var(--fx-cell-px);
+    border-bottom: 1px solid var(--fx-line);
+    background: var(--fx-surface-tint);
+    color: var(--fx-muted);
+    /* The fleet mono by whichever name the product loaded it: Arctic's
+       --fx-font-mono, next/font's --font-fragment-mono, else the family. */
+    font-family: var(--fx-font-mono, var(--font-fragment-mono, var(--brand-font-mono, ui-monospace))), ui-monospace, monospace;
+    /* A product's body may switch on OpenType features for its sans (Fennec
+       and Arctic set "cv11", "ss01" for Inter, years ago). Fragment Mono's
+       ss01 is a unicase set — it draws A E F G M N R T as small capitals, so
+       an uppercased head read "DeSCrIPtIOn". The mono label takes none of
+       the body's features. */
+    font-feature-settings: normal;
+    font-size: 10.5px;
+    font-weight: 400;
+    letter-spacing: var(--fx-track-caps);
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .fx-table td {
+    height: var(--fx-row-h);
+    padding: var(--fx-cell-py) var(--fx-cell-px);
+    border-bottom: 1px solid var(--fx-line-soft);
+    vertical-align: middle;
+  }
+
+  .fx-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .fx-table tbody tr {
+    transition: background-color var(--fx-motion-press) var(--fx-ease);
+  }
+
+  .fx-table tbody tr:hover {
+    background: color-mix(in srgb, var(--fx-accent-soft) 60%, var(--fx-surface));
+  }
+
+  .fx-table tbody tr[data-href],
+  .fx-table .fx-row-link {
+    cursor: pointer;
+  }
+
+  /* The row whose record is open beside the list. `data-selected`, because
+     aria-selected is not valid on a plain table row (only in a grid). */
+  .fx-table tbody tr[data-selected],
+  .fx-table tbody tr[aria-selected="true"] {
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-table .fx-num {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .fx-table .fx-cell-title {
+    font-weight: var(--fx-weight-label);
+  }
+
+  .fx-table .fx-cell-sub {
+    display: block;
+    margin-top: 2px;
+    color: var(--fx-muted);
+    font-size: var(--fx-text-xs);
+  }
+
+  /* ---------- the table on a narrow screen ----------
+     Two steps, both opt-in per table, so no list changes shape until its
+     product has decided what matters in it.
+
+     1. `fx-col-secondary` on a column's <th> and every <td> under it: the
+        column is dropped below the shell's 900px — the detail view still has
+        it. `fx-col-optional` drops at 640px instead (kept on a tablet).
+     2. `fx-table-stack` on the <table>: below 640px every row becomes one
+        compact record — the primary cell (`fx-cell-primary`, else the first
+        cell) as its title, `fx-cell-end` cells (a status chip, the ⋯ menu)
+        on the title's line at the right, and every other cell on one wrapped
+        line of muted metadata under it. A cell's `data-label` is printed
+        before its value there, for the few values that mean nothing bare
+        (a count, a date); most need none. Empty cells take no room.
+
+     The head is hidden visually but stays in the tree. A table's own width
+     (a `min-w-*` utility, an inline min-width) must not apply to a stacked
+     table — drop it below 640px, or the rows overflow the card. */
+  @media (max-width: 899px) {
+    .fx-table .fx-col-secondary {
+      display: none;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .fx-table .fx-col-optional {
+      display: none;
+    }
+
+    .fx-table-stack,
+    .fx-table-stack tbody {
+      display: block;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .fx-table-stack thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+    }
+
+    .fx-table-stack tbody tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 12px;
+      padding: 12px var(--fx-cell-px);
+      border-bottom: 1px solid var(--fx-line-soft);
+    }
+
+    .fx-table-stack tbody tr:last-child {
+      border-bottom: 0;
+    }
+
+    /* The break between the title line and the metadata line: a full-width
+       flex item ordered after the end cells. */
+    .fx-table-stack tbody tr::after {
+      content: "";
+      order: 1;
+      flex-basis: 100%;
+      height: 0;
+    }
+
+    .fx-table-stack td {
+      order: 2;
+      display: block;
+      min-width: 0;
+      height: auto;
+      padding: 0;
+      border: 0;
+      color: var(--fx-muted);
+      font-size: var(--fx-text-xs);
+      text-align: left;
+    }
+
+    .fx-table-stack td:empty {
+      display: none;
+    }
+
+    .fx-table-stack td[data-label]::before {
+      content: attr(data-label) " ";
+      color: var(--fx-muted-soft);
+    }
+
+    .fx-table-stack .fx-cell-primary,
+    .fx-table-stack tr:not(:has(> .fx-cell-primary)) > td:first-child {
+      order: 0;
+      flex: 1 1 0;
+      color: var(--fx-ink);
+      font-size: var(--fx-text-ui);
+    }
+
+    .fx-table-stack .fx-cell-end {
+      order: 1;
+      flex: none;
+      margin-left: auto;
+    }
+  }
+
+  /* ---------- press ----------
+     For a row, chip or tile that is clickable but is not an .fx-btn: it
+     answers the pointer-down, and reduced motion flattens the scale. */
+  .fx-press {
+    transition: background-color var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease),
+      color var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  .fx-press:not(:disabled):not([aria-disabled="true"]):active {
+    transform: scale(var(--fx-press-scale));
+  }
+
+  /* A status that is not colour alone: a dot ahead of the word. */
+  .fx-chip-dot::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  /* ---------- browser surfaces ----------
+     The parts nobody draws still belong to the product: text selection in
+     the accent's wash, scrollbars in the chassis greys. */
+  ::selection {
+    background: color-mix(in srgb, var(--fx-accent) 26%, transparent);
+  }
+
+  :root {
+    scrollbar-color: var(--fx-line-strong) transparent;
+    /* The engine's grey tap flash paints over every press state above; each
+       suite control answers the press itself (:active). */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ---------- popover, menu, tooltip ---------- */
+  .fx-popover {
+    position: fixed;
+    inset: auto;
+    z-index: 60;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(380px, calc(100vw - 16px));
+    max-height: min(28rem, calc(100dvh - 16px));
+    margin: 0;
+    padding: 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-material);
+    -webkit-backdrop-filter: var(--fx-material-blur);
+    backdrop-filter: var(--fx-material-blur);
+    color: var(--fx-ink);
+    font-size: var(--fx-text-ui);
+    /* As a dialog: a panel opened from a right-aligned cell keeps its own alignment. */
+    text-align: start;
+    box-shadow: var(--fx-shadow-md);
+    transition-property: opacity, transform;
+    transition-duration: var(--fx-motion);
+    transition-timing-function: var(--fx-ease);
+    /* It grows out of its trigger, not out of its own middle: Popover.tsx
+       writes the side it landed on and the alignment it asked for. */
+    transform-origin: var(--fx-origin-x, center) var(--fx-origin-y, center);
+  }
+
+  :is(.fx-popover, .fx-tooltip)[data-side="bottom"] { --fx-origin-y: top; }
+  :is(.fx-popover, .fx-tooltip)[data-side="top"] { --fx-origin-y: bottom; }
+  :is(.fx-popover, .fx-tooltip)[data-side="right"] { --fx-origin-x: left; }
+  :is(.fx-popover, .fx-tooltip)[data-side="left"] { --fx-origin-x: right; }
+  :is(.fx-popover, .fx-tooltip):is([data-side="top"], [data-side="bottom"])[data-align="start"] { --fx-origin-x: left; }
+  :is(.fx-popover, .fx-tooltip):is([data-side="top"], [data-side="bottom"])[data-align="end"] { --fx-origin-x: right; }
+  :is(.fx-popover, .fx-tooltip):is([data-side="left"], [data-side="right"])[data-align="start"] { --fx-origin-y: top; }
+  :is(.fx-popover, .fx-tooltip):is([data-side="left"], [data-side="right"])[data-align="end"] { --fx-origin-y: bottom; }
+
+  .fx-popover:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  @starting-style {
+    .fx-popover:popover-open {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  /* Leaving: Popover.tsx keeps a closed panel drawn for its exit. Quicker than
+     the entrance — the user has already moved on — and inert to the pointer. */
+  .fx-popover[data-leaving] {
+    opacity: 0;
+    transform: scale(0.97);
+    pointer-events: none;
+    transition-duration: calc(var(--fx-motion) * 2 / 3);
+  }
+
+  .fx-menu {
+    min-width: 180px;
+    padding: 4px;
+  }
+
+  .fx-menu-item {
+    appearance: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: calc(var(--fx-radius) - 2px);
+    background: transparent;
+    color: var(--fx-ink);
+    font: inherit;
+    font-size: var(--fx-text-ui);
+    text-align: left;
+    text-decoration: none;
+    cursor: default;
+    outline: none;
+  }
+
+  .fx-menu-item:not([aria-disabled="true"]):hover,
+  .fx-menu-item:focus-visible {
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-menu-item:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: calc(-1 * var(--fx-focus-width));
+  }
+
+  .fx-menu-item[aria-disabled="true"] {
+    opacity: 0.5;
+  }
+
+  .fx-menu-item-danger:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid var(--fx-line);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  .fx-menu-item-danger {
+    color: var(--fx-danger);
+  }
+
+  .fx-menu-item-danger:not([aria-disabled="true"]):hover,
+  .fx-menu-item-danger:focus-visible {
+    background: var(--fx-danger-soft);
+  }
+
+  .fx-menu-icon {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    color: var(--fx-muted);
+  }
+
+  .fx-menu-item-danger .fx-menu-icon {
+    color: inherit;
+  }
+
+  .fx-menu-icon > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .fx-menu-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--fx-line);
+  }
+
+  /* ---------- row actions (react/RowActions.tsx) ----------
+     One quiet ⋯ at the end of a row, in place of action words inside it. */
+  .fx-row-actions {
+    color: var(--fx-muted);
+  }
+
+  .fx-row-actions[aria-expanded="true"] {
+    background: var(--fx-accent-soft);
+    color: var(--fx-ink);
+  }
+
+  .fx-row-actions > svg {
+    width: 16px;
+    height: 16px;
+    fill: currentColor;
+  }
+
+  /* Ink on paper, inverted: a tooltip is a label, not a surface, and the
+     inversion is what separates it from the popover it might sit beside. */
+  .fx-tooltip {
+    position: fixed;
+    inset: auto;
+    z-index: 70;
+    box-sizing: border-box;
+    max-width: min(280px, calc(100vw - 16px));
+    margin: 0;
+    padding: 6px 10px;
+    overflow: visible;
+    border: 0;
+    border-radius: var(--fx-radius);
+    background: var(--fx-ink);
+    color: var(--fx-surface);
+    font-size: var(--fx-text-xs);
+    line-height: 1.4;
+    box-shadow: var(--fx-shadow-md);
+    pointer-events: none;
+    transform-origin: var(--fx-origin-x, center) var(--fx-origin-y, center);
+    transition-property: opacity, transform;
+    transition-duration: var(--fx-motion);
+    transition-timing-function: var(--fx-ease);
+  }
+
+  /* The first tooltip in a run fades up from its trigger; the next one along
+     a toolbar (data-instant, Popover.tsx) is already being read, so it
+     arrives with no delay and no animation. */
+  @starting-style {
+    .fx-tooltip:popover-open:not([data-instant]) {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  /* ---------- the touch register ----------
+     den.css already lifts --fx-control-h and --fx-control-h-sm to 44px here,
+     which carries every button, field, pill and segmented control. These are
+     the controls that size themselves: menu and list rows, the chips in a
+     filter sheet, the small clear buttons inside a pill or a toast. */
+  @media (pointer: coarse), (max-width: 639px) {
+    .fx-btn-xs {
+      min-height: var(--fx-control-h-sm);
+    }
+
+    .fx-menu-item,
+    .fx-filter-option,
+    .fx-filter-chip,
+    .fx-filter-sheet .fx-filter-search {
+      min-height: 44px;
+    }
+
+    .fx-filter-clear,
+    .fx-filter-sm .fx-filter-clear {
+      width: 36px;
+      height: 36px;
+      margin-right: 4px;
+    }
+
+    .fx-filter-facet-clear {
+      min-height: 36px;
+      padding: 0 10px;
+    }
+
+    .fx-toast-close {
+      min-width: 44px;
+      min-height: 44px;
+      margin: -12px -8px -12px -4px;
+    }
+  }
+
+  /* ---------- phone layout ----------
+     Less air, not less content: the page head, an empty state, a card head
+     and the stat tiles give back the padding a 390px screen cannot spare. */
+  @media (max-width: 639px) {
+    .fx-page-head {
+      margin-bottom: 16px;
+    }
+
+    .fx-page-title {
+      font-size: 20px;
+    }
+
+    .fx-empty {
+      padding: 28px 16px;
+    }
+
+    .fx-card-head {
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding: 14px 16px;
+    }
+
+    /* Two tiles across rather than one tall column of them. */
+    .fx-stat-grid {
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+
+    .fx-stat {
+      padding: 12px 14px;
+    }
+
+    .fx-stat-value {
+      font-size: 22px;
+    }
+  }
+}
+
+@keyframes fx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- notifications ----------
+   The bell's panel (react/Notifications.tsx), for every product with an
+   in-app feed. Each product keeps its own popover and trigger; this is the
+   body, which owns its own scroll so the header and tabs stay put. */
+@layer components {
+  .fx-notif {
+    display: flex;
+    flex-direction: column;
+    width: min(400px, calc(100vw - 16px));
+    max-height: min(36rem, calc(100dvh - 32px));
+    color: var(--fx-ink);
+    font-size: var(--fx-text-ui);
+    background: var(--fx-surface);
+  }
+
+  /* The suite popover's padding and material belong to small panels; a feed
+     is a surface the eye reads down, so it sits on solid ground edge to edge. */
+  .fx-popover:has(> .fx-notif) {
+    width: auto;
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+    background: var(--fx-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .fx-notif-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 10px 6px 16px;
+  }
+
+  .fx-notif-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .fx-notif-title:focus {
+    outline: none;
+  }
+
+  .fx-notif-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 650;
+    letter-spacing: var(--fx-track-title);
+    line-height: var(--fx-leading-title);
+  }
+
+  .fx-notif-count {
+    padding: 2px 8px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+    font-size: 11px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .fx-notif-tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-start: auto;
+  }
+
+  /* The visible words beside a tool's icon: a phone's, where there is no hover for a tooltip. */
+  .fx-notif-tool-label {
+    display: none;
+  }
+
+  .fx-notif-tool,
+  .fx-notif-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    cursor: pointer;
+    transition:
+      color var(--fx-motion) var(--fx-ease),
+      background-color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion-press) var(--fx-ease);
+  }
+
+  .fx-notif-tool {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
+    border-radius: var(--fx-radius);
+  }
+
+  .fx-notif-tool:hover,
+  .fx-notif-action:hover {
+    color: var(--fx-ink);
+    background: var(--fx-surface-2);
+  }
+
+  .fx-notif-tool:active,
+  .fx-notif-action:active {
+    transform: scale(var(--fx-press-scale));
+  }
+
+  .fx-notif-tool:focus-visible,
+  .fx-notif-action:focus-visible,
+  .fx-notif-tab:focus-visible,
+  .fx-notif-link:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: 1px;
+  }
+
+  /* The second press of Clear all: says how many, in the colour of losing them. */
+  .fx-notif-tool-confirm,
+  .fx-notif-tool-confirm:hover {
+    padding: 0 10px;
+    background: var(--fx-danger-fill);
+    color: var(--fx-danger-fill-ink);
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .fx-notif-tabs {
+    display: flex;
+    gap: 14px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--fx-line-soft);
+  }
+
+  .fx-notif-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 0 9px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    box-shadow: inset 0 -2px 0 transparent;
+    transition:
+      color var(--fx-motion) var(--fx-ease),
+      box-shadow var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-tab:hover {
+    color: var(--fx-ink);
+  }
+
+  .fx-notif-tab[aria-selected="true"] {
+    color: var(--fx-ink);
+    box-shadow: inset 0 -2px 0 var(--fx-accent);
+  }
+
+  .fx-notif-tab-count {
+    min-width: 18px;
+    padding: 1px 6px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-surface-2);
+    color: var(--fx-muted);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .fx-notif-tab[aria-selected="true"] .fx-notif-tab-count {
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+  }
+
+  .fx-notif-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 6px 6px;
+  }
+
+  .fx-notif-group + .fx-notif-group {
+    margin-top: 2px;
+  }
+
+  /* Sticky, so a long Earlier still says what it is while you scroll it. */
+  .fx-notif-day {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 10px 10px 4px;
+    background: var(--fx-surface);
+    color: var(--fx-muted);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: var(--fx-track-caps);
+    text-transform: uppercase;
+  }
+
+  .fx-notif-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  /* A row's read and clear sit in the row's own column, at its end, never laid
+     over the sentence (a floating pill hid the end of the title and its
+     tooltip hid the rest). */
+  .fx-notif-row {
+    --fx-notif-tone: var(--fx-muted);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: var(--fx-radius);
+  }
+
+  .fx-notif-row[data-unread] {
+    background: color-mix(in srgb, var(--fx-accent-soft) 70%, var(--fx-surface));
+  }
+
+  .fx-notif-open {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px 10px 10px;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-open:hover {
+    background: var(--fx-surface-2);
+  }
+
+  .fx-notif-row[data-unread] .fx-notif-open:hover {
+    background: var(--fx-accent-soft);
+  }
+
+  .fx-notif-open:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: -2px;
+  }
+
+  .fx-notif-lead {
+    position: relative;
+    display: inline-flex;
+    width: 32px;
+    height: 32px;
+    margin-top: 1px;
+  }
+
+  /* No actor: the kind's glyph stands in the avatar's place, on a wash of its tone. */
+  .fx-notif-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--fx-radius-pill);
+    background: color-mix(in srgb, var(--fx-notif-tone) 14%, var(--fx-surface));
+    color: var(--fx-notif-tone);
+  }
+
+  .fx-notif-glyph svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* With an actor: the kind rides on the avatar's corner, ringed off it. */
+  .fx-notif-kind {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-notif-tone);
+    color: var(--fx-surface);
+    box-shadow: 0 0 0 2px var(--fx-surface);
+  }
+
+  .fx-notif-row[data-unread] .fx-notif-kind {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--fx-accent-soft) 70%, var(--fx-surface));
+  }
+
+  .fx-notif-kind svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .fx-notif-row[data-tone="accent"] { --fx-notif-tone: var(--fx-accent-fill); }
+  .fx-notif-row[data-tone="good"] { --fx-notif-tone: var(--fx-success); }
+  .fx-notif-row[data-tone="danger"] { --fx-notif-tone: var(--fx-danger-fill); }
+  .fx-notif-row[data-tone="warn"] { --fx-notif-tone: var(--fx-warn); }
+
+  .fx-notif-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .fx-notif-sentence {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--fx-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .fx-notif-sentence strong {
+    font-weight: 650;
+  }
+
+  .fx-notif-row:not([data-unread]) .fx-notif-sentence {
+    color: color-mix(in srgb, var(--fx-ink) 82%, var(--fx-surface));
+  }
+
+  .fx-notif-body {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--fx-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .fx-notif-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--fx-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fx-notif-meta time {
+    flex-shrink: 0;
+  }
+
+  .fx-notif-context {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fx-notif-dot {
+    width: 8px;
+    height: 8px;
+    margin-top: 6px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-fill);
+  }
+
+  /* A row's read and clear sit in the row's own column, at its end, never laid
+     over the sentence (a floating pill hid the end of the title and its
+     tooltip hid the rest). The room is always reserved; where there is a hover
+     they fade in on hover or focus, on a touch screen they are always shown. */
+
+  .fx-notif-row > .fx-notif-open {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .fx-notif-actions {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 6px 0 0;
+    opacity: 1;
+    transition: opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .fx-notif-actions {
+      opacity: 0;
+    }
+
+    .fx-notif-row:hover .fx-notif-actions,
+    .fx-notif-row:focus-within .fx-notif-actions {
+      opacity: 1;
+    }
+  }
+
+  .fx-notif-action {
+    width: 26px;
+    height: 26px;
+    border-radius: calc(var(--fx-radius) - 2px);
+  }
+
+  .fx-notif-loading {
+    padding: 6px 0;
+  }
+
+  .fx-notif-loading .fx-skel-row {
+    padding: 10px;
+  }
+
+  .fx-notif-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 32px 24px 36px;
+    text-align: center;
+  }
+
+  .fx-notif-fox {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 6px;
+  }
+
+  .fx-notif-empty-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  .fx-notif-empty-hint {
+    max-width: 260px;
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--fx-muted);
+  }
+
+  .fx-notif-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--fx-accent-ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+
+  .fx-notif-link:hover {
+    text-decoration: underline;
+  }
+
+  .fx-notif-foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--fx-line-soft);
+    font-size: 12.5px;
+  }
+
+  .fx-notif-foot a {
+    color: var(--fx-accent-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .fx-notif-foot a:hover {
+    text-decoration: underline;
+  }
+
+  /* The settings button under the feed (Notifications.tsx): the way into the
+     settings modal, beside a product's own footer links. */
+  .fx-notif-foot-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    color: var(--fx-muted);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      color var(--fx-motion) var(--fx-ease),
+      background-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-foot-settings:hover {
+    color: var(--fx-ink);
+    background: var(--fx-surface-2);
+  }
+
+  .fx-notif-foot-settings:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: 1px;
+  }
+
+  /* The settings modal (Notifications.tsx's NotificationSettingsDialog): one
+     look for every app's notification settings. A mark and a heading, a bar
+     that says what is mailed with Pause all beside it, the digest's schedule,
+     then one row per topic under three column headings: what it is, its
+     in-app switch, its email choice. The columns line up down the list. */
+  .fx-notif-settings {
+    --fx-notif-settings-inbox: 72px;
+    --fx-notif-settings-email: 13.5rem;
+  }
+
+  .fx-notif-settings-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 14px;
+    padding-right: 32px;
+  }
+
+  .fx-notif-settings-titles:focus {
+    outline: none;
+  }
+
+  .fx-notif-settings-foot > .fx-btn {
+    margin-left: auto;
+  }
+
+  .fx-notif-settings-titles {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .fx-notif-settings-titles .fx-dialog-title,
+  .fx-notif-settings-titles .fx-dialog-desc {
+    margin: 0;
+    padding: 0;
+  }
+
+  .fx-notif-email-mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+    transition:
+      color var(--fx-motion) var(--fx-ease),
+      transform var(--fx-motion) var(--fx-ease-spring);
+  }
+
+  .fx-notif-email-mark[data-off] {
+    color: var(--fx-muted);
+    background: var(--fx-surface-2);
+    transform: rotate(-8deg);
+  }
+
+  .fx-notif-settings-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface-2);
+  }
+
+  .fx-notif-email-summary {
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .fx-notif-email-status {
+    color: var(--fx-muted);
+    font-weight: 550;
+    transition: color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-email-status[data-saved] {
+    color: var(--fx-success);
+  }
+
+  .fx-notif-email-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-left: 3px solid var(--fx-warn);
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface-2);
+    color: var(--fx-ink);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .fx-notif-email-note[data-tone="danger"] {
+    border-left-color: var(--fx-danger);
+    background: var(--fx-danger-soft);
+    color: var(--fx-danger);
+  }
+
+  /* The digest's options are longer words than an email choice's, so its group sizes to them. */
+  .fx-notif-settings-digest .fx-notif-email-choice {
+    width: auto;
+  }
+
+  .fx-notif-settings-digest {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    padding: 10px;
+    border: 1px solid var(--fx-line-soft);
+    border-radius: var(--fx-radius-lg);
+  }
+
+  .fx-notif-settings-cols,
+  .fx-notif-email-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--fx-notif-settings-email);
+    align-items: center;
+    gap: 16px;
+  }
+
+  .fx-notif-settings-table[data-inbox] .fx-notif-settings-cols,
+  .fx-notif-settings-table[data-inbox] .fx-notif-email-row {
+    grid-template-columns: minmax(0, 1fr) var(--fx-notif-settings-inbox) var(--fx-notif-settings-email);
+  }
+
+  /* A server that sends no email: the topic and its in-app switch, no dead column. */
+  .fx-notif-settings-table[data-inbox]:not([data-email]) .fx-notif-settings-cols,
+  .fx-notif-settings-table[data-inbox]:not([data-email]) .fx-notif-email-row {
+    grid-template-columns: minmax(0, 1fr) var(--fx-notif-settings-inbox);
+  }
+
+  .fx-notif-settings-cols {
+    padding: 4px 10px 6px;
+    border-bottom: 1px solid var(--fx-line-soft);
+    color: var(--fx-muted);
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .fx-notif-settings-cols > span:not(:first-child) {
+    text-align: center;
+  }
+
+  .fx-notif-email-list {
+    max-height: min(52vh, 30rem);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+  }
+
+  .fx-notif-email-row {
+    padding: 10px;
+    border-radius: var(--fx-radius);
+    transition: background-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-email-row + .fx-notif-email-row {
+    box-shadow: 0 -1px 0 var(--fx-line-soft);
+  }
+
+  .fx-notif-email-row:hover {
+    background: var(--fx-surface-2);
+  }
+
+  .fx-notif-email-what {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .fx-notif-email-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    transition: color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-email-row[data-off] .fx-notif-email-label {
+    color: var(--fx-muted);
+  }
+
+  .fx-notif-email-default {
+    padding: 1px 6px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-surface-2);
+    color: var(--fx-muted);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .fx-notif-settings-legend {
+    margin: 8px 10px 0;
+  }
+
+  .fx-notif-email-hint {
+    color: var(--fx-muted);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .fx-notif-email-choice {
+    flex: none;
+    width: var(--fx-notif-settings-email);
+  }
+
+  .fx-notif-settings-inbox {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  /* A control's own name, drawn only on a phone, where the column headings are not. */
+  .fx-notif-settings-cap {
+    display: none;
+    color: var(--fx-muted);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* On a desktop the email choice is its column's cell itself. */
+  .fx-notif-settings-email {
+    display: contents;
+  }
+
+  /* The in-app switch. Drawn here rather than borrowed from the kit, which
+     not every app loads; the input itself takes the focus and the press. */
+  .fx-notif-switch {
+    position: relative;
+    display: inline-flex;
+    width: 36px;
+    height: 20px;
+    cursor: pointer;
+  }
+
+  .fx-notif-switch input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .fx-notif-switch-track {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-line);
+    transition: background-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-switch-track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--fx-surface);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+    transition: transform var(--fx-motion) var(--fx-ease-spring);
+  }
+
+  .fx-notif-switch input:checked + .fx-notif-switch-track {
+    background: var(--fx-accent-fill);
+  }
+
+  .fx-notif-switch input:checked + .fx-notif-switch-track::after {
+    transform: translateX(16px);
+  }
+
+  .fx-notif-switch input:focus-visible + .fx-notif-switch-track {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: 2px;
+  }
+
+  .fx-notif-settings-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--fx-line-soft);
+  }
+
+  .fx-notif-email-pause,
+  .fx-notif-email-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: var(--fx-radius);
+    background: transparent;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      color var(--fx-motion) var(--fx-ease),
+      background-color var(--fx-motion) var(--fx-ease);
+  }
+
+  .fx-notif-email-pause {
+    padding: 4px 8px;
+    color: var(--fx-muted);
+  }
+
+  .fx-notif-email-pause:hover:not(:disabled) {
+    color: var(--fx-danger);
+    background: var(--fx-danger-soft);
+  }
+
+  .fx-notif-email-pause:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  a.fx-notif-email-more {
+    color: var(--fx-accent-ink);
+    text-decoration: none;
+  }
+
+  a.fx-notif-email-more:hover {
+    text-decoration: underline;
+  }
+
+  .fx-notif-email-pause:focus-visible,
+  .fx-notif-email-more:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: 1px;
+  }
+
+  /* On a phone each row stacks: the words, then the in-app switch and the email choice, each on a line of its
+     own with its name at one end and the control at the other, so nothing shares a line it has no width for. */
+  @media (max-width: 600px) {
+    .fx-notif-settings-cols {
+      display: none;
+    }
+
+    .fx-notif-email-row,
+    .fx-notif-settings-table[data-inbox] .fx-notif-email-row {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 8px;
+    }
+
+    .fx-notif-email-row > .fx-notif-email-what {
+      grid-column: 1;
+    }
+
+    .fx-notif-email-row > .fx-notif-settings-inbox {
+      justify-content: space-between;
+    }
+
+    .fx-notif-email-row > .fx-notif-settings-email {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .fx-notif-settings-cap {
+      display: inline;
+    }
+
+    .fx-notif-settings-digest {
+      flex-wrap: wrap;
+    }
+
+    /* The Desktop row's switch stays beside its words; only the digest's wider choices wrap. */
+    .fx-notif-settings-digest:has(> .fx-notif-settings-inbox) {
+      flex-wrap: nowrap;
+    }
+
+    /* No email column: the words and the switch share the row, the switch at its end. */
+    .fx-notif-settings-table:not([data-email]) .fx-notif-email-row,
+    .fx-notif-settings-table[data-inbox]:not([data-email]) .fx-notif-email-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .fx-notif-settings-table:not([data-email]) .fx-notif-email-row > .fx-notif-email-what {
+      grid-column: 1;
+    }
+  }
+
+  /* On a phone (ui.css makes every dialog a bottom sheet below 640px) the
+     settings are a near full-height sheet and the sheet is the one scroller:
+     the heading, the bar and every topic scroll together, and only the foot
+     (Done) stays pinned at the bottom within reach of the thumb. */
+  @media (max-width: 639px) {
+    .fx-notif-settings[open] {
+      display: flex;
+      flex-direction: column;
+      height: 92dvh;
+      padding-block-end: 0;
+      padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+    }
+
+    .fx-notif-settings > * {
+      flex: none;
+    }
+
+    .fx-notif-settings .fx-notif-email-list {
+      max-height: none;
+      overflow: visible;
+    }
+
+    .fx-notif-settings-foot {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      margin-top: auto;
+      padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+      background: var(--fx-surface);
+    }
+  }
+
+  /* The bell's panel on a phone: a full-width sheet under the phone bar,
+     whichever bell opened it (the bar's drops below, the rail's would fly out
+     to the right past the screen's edge). The list scrolls inside it, the
+     controls are thumb-sized, and its foot clears the home indicator.
+     Important because Popover.tsx writes the panel's top and left inline. */
+  @media (max-width: 600px) {
+    .fx-popover:has(> .fx-notif) {
+      inset: var(--fx-topbar-h, 56px) 0 0 0 !important;
+      width: 100%;
+      height: auto;
+      border-width: 1px 0 0;
+      border-radius: 0;
+      box-shadow: var(--fx-shadow-lg);
+      transform-origin: top center;
+    }
+
+    .fx-popover > .fx-notif {
+      width: 100%;
+      height: 100%;
+      max-height: none;
+    }
+
+    .fx-popover > .fx-notif .fx-notif-head {
+      padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(10px, env(safe-area-inset-right, 0px));
+    }
+
+    .fx-popover > .fx-notif .fx-notif-scroll {
+      padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px));
+      padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+    }
+
+    .fx-popover > .fx-notif .fx-notif-foot {
+      padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+    }
+
+    /* Mark all and Clear all say their names in words here (a tooltip has no hover); the settings icon
+       goes, because the footer's "Notification settings" is the one way in on a phone. */
+    .fx-notif .fx-notif-tool {
+      padding-inline: 12px;
+    }
+
+    .fx-notif .fx-notif-tool-label {
+      display: inline;
+      margin-inline-start: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .fx-notif .fx-notif-tool-settings {
+      display: none;
+    }
+
+    .fx-notif .fx-notif-tab,
+    .fx-notif .fx-notif-foot-settings,
+    .fx-notif .fx-notif-foot a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+
+    .fx-notif .fx-notif-open {
+      min-height: 56px;
+      padding-block: 12px;
+    }
+
+  }
+
+  /* Under 900px and on a coarse pointer every press in the panel and the settings modal has a 44px hit area
+     with 8px to its neighbour (WCAG 2.5.5, the suite's touch register): the popover at tablet width is the
+     same panel, and a touch laptop is the same hand. A visually small control (the switch) reaches 44px
+     in its own box, never by a pseudo-element, so what a script measures is what a thumb gets. */
+  @media (max-width: 899px), (pointer: coarse) {
+    .fx-notif-head {
+      padding-bottom: 8px;
+    }
+
+    .fx-notif-tools {
+      gap: 8px;
+    }
+
+    .fx-notif .fx-notif-tool {
+      min-width: 44px;
+      height: 44px;
+    }
+
+    .fx-notif-tabs {
+      gap: 8px;
+      padding-inline: 10px;
+    }
+
+    .fx-notif .fx-notif-tab {
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      padding-block: 0;
+      padding-inline: 6px;
+    }
+
+    .fx-notif-list {
+      gap: 8px;
+    }
+
+    .fx-notif .fx-notif-action {
+      width: 44px;
+      height: 44px;
+    }
+
+    .fx-notif .fx-notif-link,
+    .fx-notif .fx-notif-foot-settings,
+    .fx-notif .fx-notif-foot a {
+      display: inline-flex;
+      align-items: center;
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .fx-notif .fx-notif-foot-settings {
+      padding-inline: 12px;
+    }
+
+    .fx-notif .fx-btn {
+      min-height: 44px;
+    }
+
+    .fx-notif-switch {
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+    }
+
+    .fx-notif-switch-track {
+      width: 36px;
+      height: 20px;
+    }
+
+    /* The email and digest choices: 44px items with 8px between them (the thumb follows --fx-seg-gap). */
+    .fx-notif-settings .fx-notif-email-choice {
+      --fx-seg-gap: 8px;
+      min-height: 52px;
+    }
+
+    .fx-notif-email-pause {
+      min-height: 44px;
+      padding: 4px 12px;
+    }
+
+    a.fx-notif-email-more {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
+
+    .fx-notif-settings-foot > .fx-btn {
+      min-height: 44px;
+      padding-inline: 20px;
+    }
+
+    .fx-notif-settings > .fx-dialog-x {
+      top: 10px;
+      right: 10px;
+      width: 44px;
+      height: 44px;
+    }
+
+    .fx-notif-settings-head {
+      padding-right: 52px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-notif-email-mark,
+    .fx-notif-switch-track,
+    .fx-notif-switch-track::after {
+      transition: none;
+    }
+  }
+
+  /* Whatever carries the badge is its positioning context, so a rail or bar
+     button needs no `relative` of its own. Zero specificity: a product's own
+     positioning still wins. */
+  :where(:has(> .fx-notif-badge)) {
+    position: relative;
+  }
+
+  /* The count on the bell. Arrives on a poll, not on anything the reader did,
+     so it pops in rather than simply being there next time they look. */
+  /* Anchored just right of the icon's centre and growing rightwards, so a
+     "12" or "99+" runs off the bell's corner instead of back over the glyph
+     (at the old top/right corner a two-digit count covered most
+     of the rail's 30px bell). */
+  .fx-notif-badge {
+    position: absolute;
+    top: 1px;
+    left: calc(50% + 2px);
+    z-index: 1;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-fill);
+    color: var(--fx-accent-fill-ink);
+    box-shadow: 0 0 0 2px var(--fx-surface);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    transition:
+      scale var(--fx-motion) var(--fx-ease-spring),
+      opacity var(--fx-motion) var(--fx-ease);
+  }
+
+  /* The phone bar's bell is a 44px touch box: the count sits inside it, by the
+     bell's shoulder, instead of riding over the box's top edge. */
+  .fx-menu-btn .fx-notif-badge {
+    top: 7px;
+    left: calc(50% + 1px);
+  }
+
+  @starting-style {
+    .fx-notif-badge {
+      scale: 0.6;
+      opacity: 0;
+    }
+  }
+}

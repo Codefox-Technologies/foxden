@@ -1,0 +1,17 @@
+/* Plan 06 P3: a Fennec contact on the ringing card, the calls list and call detail — the name in the ink, the company
+   muted, the link in the accent's ink; long names truncate rather than push the card wider. */
+.contact { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; max-width: 100%; }
+.name { overflow: hidden; max-width: 100%; color: var(--fx-ink); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.company { overflow: hidden; max-width: 100%; color: var(--fx-muted); text-overflow: ellipsis; white-space: nowrap; }
+.contact .company::before { content: "· "; }
+.none { color: var(--fx-muted); font-size: var(--fx-text-sm); white-space: nowrap; }
+.open { color: var(--fx-accent-ink); font-size: var(--fx-text-sm); font-weight: 600; white-space: nowrap; }
+.open:hover { text-decoration: underline; }
+.contact[data-compact] .open { display: none; }
+.picker { min-width: 0; max-width: 100%; font-size: var(--fx-text-sm); }
+.picker summary { color: var(--fx-accent-ink); font-weight: 600; cursor: pointer; }
+.picker ul { display: grid; gap: 4px; margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius);
+  background: var(--fx-surface); list-style: none; }
+.picker a { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--fx-ink); }
+.picker a:hover b { text-decoration: underline; }
+.contact:not([data-compact]) .name { font: 700 18px/1.2 var(--brand-font-display), sans-serif; letter-spacing: var(--fx-track-title); }

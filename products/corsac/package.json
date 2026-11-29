@@ -1,0 +1,55 @@
+{
+  "name": "corsac",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "worker": "tsx lib/jobs/worker.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:watch": "vitest",
+    "db:migrate": "node scripts/db-migrate.mjs"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "7.3.4",
+    "@cantoo/pdf-lib": "2.8.4",
+    "@node-rs/argon2": "^2.2.2",
+    "@peculiar/x509": "^2.0.0",
+    "@signpdf/placeholder-pdf-lib": "3.3.0",
+    "@signpdf/signpdf": "3.3.0",
+    "@signpdf/utils": "3.3.0",
+    "asn1js": "3.0.10",
+    "drizzle-orm": "^0.45.4",
+    "fontkit": "^2.0.4",
+    "jose": "^6.2.15",
+    "next": "^16.4.5",
+    "nodemailer": "^10.3.1",
+    "pdfjs-dist": "6.3.289",
+    "pdfmake": "0.3.11",
+    "pkijs": "3.4.0",
+    "postgres": "^3.4.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "reflect-metadata": "^0.2.2",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "pdf-lib": "npm:@cantoo/pdf-lib@2.8.4",
+    "@asteasolutions/zod-to-openapi": {
+      "zod": "$zod"
+    }
+  },
+  "devDependencies": {
+    "@types/fontkit": "^2.0.9",
+    "@types/node": "^22.20.5",
+    "@types/nodemailer": "^7.0.0",
+    "@types/pdfmake": "0.3.3",
+    "@types/react": "^19.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.12"
+  },
+  "license": "Apache-2.0"
+}

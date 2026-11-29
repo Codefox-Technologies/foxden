@@ -1,0 +1,818 @@
+{
+  "action:src/app/(auth)/actions.ts#acceptInviteAction": {
+    "exempt": "browser",
+    "why": "Accepting an invitation sets the new person's own password on the invitation page in their browser; invite_member and revoke_invite are the workspace's side."
+  },
+  "action:src/app/(auth)/actions.ts#loginAction": {
+    "exempt": "browser",
+    "why": "The password sign-in form: a browser session, the act of signing in."
+  },
+  "action:src/app/(auth)/actions.ts#logoutAction": {
+    "exempt": "browser",
+    "why": "Signing out ends the browser's session cookie."
+  },
+  "action:src/app/(auth)/actions.ts#setupAction": {
+    "exempt": "browser",
+    "why": "The one-time setup link: the first person sets their own password in a browser before any account exists."
+  },
+  "action:src/app/(crm)/acquisition/actions.ts#acceptProspectAction": "accept_campaign_prospect",
+  "action:src/app/(crm)/acquisition/actions.ts#archiveCampaignAction": "archive_campaign",
+  "action:src/app/(crm)/acquisition/actions.ts#assignProspectAction": "assign_campaign_prospect",
+  "action:src/app/(crm)/acquisition/actions.ts#convertProspectAction": "convert_campaign_prospect",
+  "action:src/app/(crm)/acquisition/actions.ts#deleteCampaignAction": "delete_campaign",
+  "action:src/app/(crm)/acquisition/actions.ts#dismissProspectAction": "dismiss_campaign_prospect",
+  "action:src/app/(crm)/acquisition/actions.ts#saveCampaignAction": "save_campaign",
+  "action:src/app/(crm)/acquisition/actions.ts#searchJobPostsForPackAction": [
+    "get_campaign",
+    "set_campaign_signal_packs"
+  ],
+  "action:src/app/(crm)/board-actions.ts#moveBoardCardAction": "advance_lead_status",
+  "action:src/app/(crm)/business-clock-actions.ts#setBusinessClockAction": "set_setting",
+  "action:src/app/(crm)/calendar-actions.ts#moveCalendarCardAction": "update_task",
+  "action:src/app/(crm)/card-setting-actions.ts#saveCardSettingAction": "set_setting",
+  "action:src/app/(crm)/client-record-actions.ts#markDocumentSentAction": "mark_document_sent",
+  "action:src/app/(crm)/client-record-actions.ts#recordDecisionAction": "record_decision",
+  "action:src/app/(crm)/client-record-actions.ts#renameDocumentAction": "update_document",
+  "action:src/app/(crm)/client-record-actions.ts#setDocumentStatusAction": "set_document_status",
+  "action:src/app/(crm)/client-record-actions.ts#updateDocumentAction": "update_document",
+  "action:src/app/(crm)/companies/actions.ts#addSiteContactAction": "add_site_contact",
+  "action:src/app/(crm)/companies/actions.ts#assignCompanyOwnerAction": "update_company",
+  "action:src/app/(crm)/companies/actions.ts#commitCompanyCsvAction": "import_companies",
+  "action:src/app/(crm)/companies/actions.ts#createCompanyAction": "create_company",
+  "action:src/app/(crm)/companies/actions.ts#createSiteAction": "create_site",
+  "action:src/app/(crm)/companies/actions.ts#deleteCompanyAction": "delete_company",
+  "action:src/app/(crm)/companies/actions.ts#deleteSiteAction": "delete_site",
+  "action:src/app/(crm)/companies/actions.ts#enrichCompanyAction": "enrich_company",
+  "action:src/app/(crm)/companies/actions.ts#patchCompanyFieldAction": "update_company",
+  "action:src/app/(crm)/companies/actions.ts#previewCompanyCsvAction": "import_companies",
+  "action:src/app/(crm)/companies/actions.ts#refreshBrandKitAction": "refresh_company_brand_kit",
+  "action:src/app/(crm)/companies/actions.ts#remapCompanyCsvAction": "import_companies",
+  "action:src/app/(crm)/companies/actions.ts#removeSiteContactAction": "remove_site_contact",
+  "action:src/app/(crm)/companies/actions.ts#updateCompanyAction": "update_company",
+  "action:src/app/(crm)/companies/actions.ts#updateSiteAction": "update_site",
+  "action:src/app/(crm)/contacts/actions.ts#archiveContactAction": "archive_contact",
+  "action:src/app/(crm)/contacts/actions.ts#commitCsvAction": "import_contacts",
+  "action:src/app/(crm)/contacts/actions.ts#enrichContactAction": "enrich_contact",
+  "action:src/app/(crm)/contacts/actions.ts#patchContactFieldAction": "update_contact",
+  "action:src/app/(crm)/contacts/actions.ts#previewCsvAction": "import_contacts",
+  "action:src/app/(crm)/contacts/actions.ts#remapCsvAction": "import_contacts",
+  "action:src/app/(crm)/contacts/actions.ts#setDoNotCallAction": "update_contact",
+  "action:src/app/(crm)/contacts/actions.ts#startCallAction": "start_call",
+  "action:src/app/(crm)/contacts/actions.ts#unarchiveContactAction": "unarchive_contact",
+  "action:src/app/(crm)/contacts/actions.ts#updateContactAction": "update_contact",
+  "action:src/app/(crm)/custom-field-actions.ts#setCustomFieldValueAction": [
+    "update_lead",
+    "update_contact",
+    "update_company",
+    "update_deal",
+    "update_partner",
+    "update_partner_lead"
+  ],
+  "action:src/app/(crm)/dashboard/actions.tsx#createDashboardAction": "create_dashboard",
+  "action:src/app/(crm)/dashboard/actions.tsx#deleteDashboardAction": "delete_dashboard",
+  "action:src/app/(crm)/dashboard/actions.tsx#previewWidgetAction": [
+    "run_report",
+    "get_dashboard"
+  ],
+  "action:src/app/(crm)/dashboard/actions.tsx#renameDashboardAction": "update_dashboard",
+  "action:src/app/(crm)/dashboard/actions.tsx#saveAsTemplateAction": "create_dashboard",
+  "action:src/app/(crm)/dashboard/actions.tsx#saveDashboardAction": "update_dashboard",
+  "action:src/app/(crm)/dashboard/actions.tsx#setDefaultDashboardAction": "set_default_dashboard",
+  "action:src/app/(crm)/deals/actions.ts#addDealContactAction": "add_deal_contact",
+  "action:src/app/(crm)/deals/actions.ts#assignDealOwnerAction": "update_deal",
+  "action:src/app/(crm)/deals/actions.ts#bulkAssignDealsAction": "assign_deals",
+  "action:src/app/(crm)/deals/actions.ts#bulkDeleteDealsAction": "delete_deal",
+  "action:src/app/(crm)/deals/actions.ts#bulkMoveDealsAction": "move_deals_stage",
+  "action:src/app/(crm)/deals/actions.ts#confirmPartnerPercentageAction": "confirm_partner_percentage",
+  "action:src/app/(crm)/deals/actions.ts#confirmProposalAction": "resolve_stage_proposal",
+  "action:src/app/(crm)/deals/actions.ts#createDealAction": "create_deal",
+  "action:src/app/(crm)/deals/actions.ts#deleteDealAction": "delete_deal",
+  "action:src/app/(crm)/deals/actions.ts#dialFromViewAction": [
+    "list_document_views",
+    "start_call"
+  ],
+  "action:src/app/(crm)/deals/actions.ts#dismissProposalAction": "resolve_stage_proposal",
+  "action:src/app/(crm)/deals/actions.ts#moveDealAction": "move_deal_stage",
+  "action:src/app/(crm)/deals/actions.ts#patchDealFieldAction": "update_deal",
+  "action:src/app/(crm)/deals/actions.ts#recordPartnerPayoutAction": "record_partner_payout",
+  "action:src/app/(crm)/deals/actions.ts#removeDealContactAction": "remove_deal_contact",
+  "action:src/app/(crm)/deals/actions.ts#setReferralRevenueStartAction": "set_referral_revenue_start",
+  "action:src/app/(crm)/deals/actions.ts#setStageNeedsCompanyAction": "update_stage",
+  "action:src/app/(crm)/deals/actions.ts#setStageRoleAction": "update_stage",
+  "action:src/app/(crm)/deals/actions.ts#updateDealAction": "update_deal",
+  "action:src/app/(crm)/deals/actions.ts#updateWinbackAction": "update_deal_winback",
+  "action:src/app/(crm)/deals/import/actions.ts#commitDealCsvAction": "import_deals",
+  "action:src/app/(crm)/deals/import/actions.ts#previewDealCsvAction": "import_deals",
+  "action:src/app/(crm)/deals/import/actions.ts#remapDealCsvAction": "import_deals",
+  "action:src/app/(crm)/deals/paper-actions.ts#paperSigningLinkAction": {
+    "exempt": "human",
+    "why": "Fetches the counterparty signer's personal signing link from Corsac for a person to pass on by hand; a signing link is a credential, which no MCP tool returns (packages/shared/src/mcp/AGENTS.md). send_deal_paper emails it to the signer instead."
+  },
+  "action:src/app/(crm)/deals/paper-actions.ts#preparePaperAction": "prepare_deal_paper",
+  "action:src/app/(crm)/deals/paper-actions.ts#redrawPaperSubjectAction": "set_deal_paper_subject",
+  "action:src/app/(crm)/deals/paper-actions.ts#sendPaperAction": "send_deal_paper",
+  "action:src/app/(crm)/deals/quote-actions.ts#addBundleToQuoteAction": "add_bundle_to_quote",
+  "action:src/app/(crm)/deals/quote-actions.ts#addQuoteLineAction": "add_quote_line",
+  "action:src/app/(crm)/deals/quote-actions.ts#createQuoteAction": "create_quote",
+  "action:src/app/(crm)/deals/quote-actions.ts#patchQuoteFieldAction": "update_quote",
+  "action:src/app/(crm)/deals/quote-actions.ts#patchQuoteLineFieldAction": "update_quote_line",
+  "action:src/app/(crm)/deals/quote-actions.ts#removeProposalAction": "delete_quote",
+  "action:src/app/(crm)/deals/quote-actions.ts#removeQuoteLineAction": "remove_quote_line",
+  "action:src/app/(crm)/favourite-actions.ts#setFavouriteAction": "set_favourite",
+  "action:src/app/(crm)/lead-stage-actions.ts#addLeadStageAction": "set_lead_stage",
+  "action:src/app/(crm)/lead-stage-actions.ts#setLeadStageAction": "set_lead_stage",
+  "action:src/app/(crm)/lead-stage-actions.ts#setStageConvertsAction": "set_lead_stage",
+  "action:src/app/(crm)/lead-stage-actions.ts#setStageOnBoardAction": "set_lead_stage",
+  "action:src/app/(crm)/lead-stage-actions.ts#startPipelineAction": "set_lead_stage",
+  "action:src/app/(crm)/leads/actions.ts#addLeadAsPartnerLeadAction": "add_lead_as_partner_lead",
+  "action:src/app/(crm)/leads/actions.ts#advanceLeadStatusAction": "advance_lead_status",
+  "action:src/app/(crm)/leads/actions.ts#assignLeadAction": "assign_leads",
+  "action:src/app/(crm)/leads/actions.ts#bulkAssignLeadsAction": "assign_leads",
+  "action:src/app/(crm)/leads/actions.ts#bulkDeleteLeadsAction": "delete_lead",
+  "action:src/app/(crm)/leads/actions.ts#bulkDisqualifyLeadsAction": "disqualify_lead",
+  "action:src/app/(crm)/leads/actions.ts#bulkEnrichLeadsAction": "bulk_enrich_contacts",
+  "action:src/app/(crm)/leads/actions.ts#bulkMoveLeadsAction": "advance_leads_status",
+  "action:src/app/(crm)/leads/actions.ts#createLeadAction": "create_lead",
+  "action:src/app/(crm)/leads/actions.ts#deleteLeadAction": "delete_lead",
+  "action:src/app/(crm)/leads/actions.ts#discoverySatAction": "advance_lead_status",
+  "action:src/app/(crm)/leads/actions.ts#disqualifyLeadAction": "disqualify_lead",
+  "action:src/app/(crm)/leads/actions.ts#fillLeadFieldsAction": "update_lead",
+  "action:src/app/(crm)/leads/actions.ts#importLeadsAction": "import_leads",
+  "action:src/app/(crm)/leads/actions.ts#logLeadCommAction": [
+    "log_outreach",
+    "create_task"
+  ],
+  "action:src/app/(crm)/leads/actions.ts#patchLeadFieldAction": "update_lead",
+  "action:src/app/(crm)/leads/actions.ts#qualifyLeadAction": "qualify_lead",
+  "action:src/app/(crm)/leads/actions.ts#reopenLeadAction": "reopen_lead",
+  "action:src/app/(crm)/leads/actions.ts#sendAgentFeedbackAction": "send_agent_feedback",
+  "action:src/app/(crm)/leads/actions.ts#updateLeadContactAction": [
+    "update_lead",
+    "update_contact"
+  ],
+  "action:src/app/(crm)/leads/capture/actions.ts#captureLinkedinAction": "capture_from_linkedin",
+  "action:src/app/(crm)/leads/prospect/actions.ts#importProspectsAction": "prospect_import",
+  "action:src/app/(crm)/leads/prospect/actions.ts#searchProspectsAction": "prospect_search",
+  "action:src/app/(crm)/list-columns-actions.ts#saveListColumnsAction": "set_list_columns",
+  "action:src/app/(crm)/meeting-actions.ts#addLeadMeetingAction": "add_lead_meeting",
+  "action:src/app/(crm)/meeting-actions.ts#removeLeadMeetingAction": "remove_lead_meeting",
+  "action:src/app/(crm)/meeting-actions.ts#setMeetingOutcomeAction": "set_meeting_outcome",
+  "action:src/app/(crm)/milestone-actions.ts#addMilestoneStepAction": "set_milestone_step",
+  "action:src/app/(crm)/milestone-actions.ts#markOpportunityMilestoneAction": "mark_opportunity_milestone",
+  "action:src/app/(crm)/milestone-actions.ts#setMilestoneStepAction": "set_milestone_step",
+  "action:src/app/(crm)/milestone-actions.ts#voidMilestoneAction": "void_milestone",
+  "action:src/app/(crm)/notes/import/actions.ts#commitNoteCsvAction": "import_notes",
+  "action:src/app/(crm)/notes/import/actions.ts#previewNoteCsvAction": "import_notes",
+  "action:src/app/(crm)/notes/import/actions.ts#remapNoteCsvAction": "import_notes",
+  "action:src/app/(crm)/notification-rule-actions.ts#setNotificationRuleAction": "set_notification_rule",
+  "action:src/app/(crm)/option-list-actions.ts#createOptionAction": "set_picklist_option",
+  "action:src/app/(crm)/option-list-actions.ts#updateOptionAction": "set_picklist_option",
+  "action:src/app/(crm)/overview-layout-actions.ts#overviewCatalogAction": [
+    "list_fields",
+    "get_overview_layout"
+  ],
+  "action:src/app/(crm)/overview-layout-actions.ts#previewOverviewCardAction": [
+    "sales_overview",
+    "run_report"
+  ],
+  "action:src/app/(crm)/overview-layout-actions.ts#saveOverviewLayoutAction": "set_overview_layout",
+  "action:src/app/(crm)/paper-kind-actions.ts#addPaperKindAction": "set_paper_kind",
+  "action:src/app/(crm)/paper-kind-actions.ts#setPaperKindAction": "set_paper_kind",
+  "action:src/app/(crm)/partner-leads/actions.ts#advancePartnerLeadStatusAction": "advance_partner_lead_status",
+  "action:src/app/(crm)/partner-leads/actions.ts#assignPartnerLeadOwnerAction": "update_partner_lead",
+  "action:src/app/(crm)/partner-leads/actions.ts#convertPartnerLeadAction": "convert_partner_lead",
+  "action:src/app/(crm)/partner-leads/actions.ts#createPartnerLeadAction": "create_partner_lead",
+  "action:src/app/(crm)/partner-leads/actions.ts#disqualifyPartnerLeadAction": "disqualify_partner_lead",
+  "action:src/app/(crm)/partner-leads/actions.ts#importPartnerLeadsAction": "import_partner_leads",
+  "action:src/app/(crm)/partner-leads/actions.ts#updatePartnerLeadAction": "update_partner_lead",
+  "action:src/app/(crm)/partners/actions.ts#assignPartnerOwnerAction": "update_partner",
+  "action:src/app/(crm)/partners/actions.ts#importPartnersAction": "import_partners",
+  "action:src/app/(crm)/partners/actions.ts#removePartnerAgreementFileAction": "remove_partner_agreement_file",
+  "action:src/app/(crm)/partners/actions.ts#setPartnerAttributionAction": "set_partner_attribution",
+  "action:src/app/(crm)/partners/actions.ts#updatePartnerAction": "update_partner",
+  "action:src/app/(crm)/partners/portal-actions.ts#invitePartnerToPortalAction": "invite_partner_to_portal",
+  "action:src/app/(crm)/partners/portal-actions.ts#setPortalAccessAction": "set_portal_account_disabled",
+  "action:src/app/(crm)/portal-logo-actions.ts#savePortalLogoAction": "update_brand",
+  "action:src/app/(crm)/quote-seller-actions.ts#saveQuoteSellerAction": [
+    "set_setting",
+    "update_brand"
+  ],
+  "action:src/app/(crm)/record-layout-actions.ts#saveRecordPageLayoutAction": "set_record_layout",
+  "action:src/app/(crm)/reports/actions.ts#createLeadFromMeetingAction": "create_lead_from_meeting",
+  "action:src/app/(crm)/reports/actions.ts#deleteCallAction": "delete_call",
+  "action:src/app/(crm)/reports/actions.ts#updateCallAction": "update_call",
+  "action:src/app/(crm)/saved-view-actions.ts#deleteViewAction": "delete_view",
+  "action:src/app/(crm)/saved-view-actions.ts#pinViewAction": "pin_view",
+  "action:src/app/(crm)/saved-view-actions.ts#saveViewAction": "save_view",
+  "action:src/app/(crm)/sequences/actions.ts#createSequenceAction": "create_sequence",
+  "action:src/app/(crm)/sequences/actions.ts#updateSequenceAction": "update_sequence",
+  "action:src/app/(crm)/settings/actions.ts#addStageAction": "add_stage",
+  "action:src/app/(crm)/settings/actions.ts#archivePipelineAction": "archive_pipeline",
+  "action:src/app/(crm)/settings/actions.ts#archiveStageAction": "archive_stage",
+  "action:src/app/(crm)/settings/actions.ts#createMcpKeyAction": {
+    "exempt": "human",
+    "why": "Mints an fmk_ key, the browser extension's credential, shown once for a person to paste into the extension; no MCP tool returns a credential (packages/shared/src/mcp/AGENTS.md). list_my_mcp_keys and revoke_mcp_key are the rest of the page."
+  },
+  "action:src/app/(crm)/settings/actions.ts#createPipelineAction": "create_pipeline",
+  "action:src/app/(crm)/settings/actions.ts#createRuleAction": "create_automation",
+  "action:src/app/(crm)/settings/actions.ts#deleteRuleAction": "delete_automation",
+  "action:src/app/(crm)/settings/actions.ts#duplicatePipelineAction": "duplicate_pipeline",
+  "action:src/app/(crm)/settings/actions.ts#inviteMemberAction": "invite_member",
+  "action:src/app/(crm)/settings/actions.ts#moveStageAction": "move_stage",
+  "action:src/app/(crm)/settings/actions.ts#moveStageAfterAction": "move_stage",
+  "action:src/app/(crm)/settings/actions.ts#removeStageAction": "remove_stage",
+  "action:src/app/(crm)/settings/actions.ts#renamePipelineAction": "rename_pipeline",
+  "action:src/app/(crm)/settings/actions.ts#revokeInviteAction": "revoke_invite",
+  "action:src/app/(crm)/settings/actions.ts#revokeMcpKeyAction": "revoke_mcp_key",
+  "action:src/app/(crm)/settings/actions.ts#setCloudtalkAgentAction": "set_my_cloudtalk_agent",
+  "action:src/app/(crm)/settings/actions.ts#setNewLeadAlertsAction": [
+    "set_my_alerts",
+    "set_setting"
+  ],
+  "action:src/app/(crm)/settings/actions.ts#setPasswordAction": {
+    "exempt": "human",
+    "why": "Sets the signed-in person's own sign-in password and swaps their session cookie (Settings, Account); a password is a credential no MCP tool accepts (packages/shared/src/mcp/AGENTS.md)."
+  },
+  "action:src/app/(crm)/settings/actions.ts#setPulseHandoffStageAction": "set_pipeline_pulse_handoff_stage",
+  "action:src/app/(crm)/settings/actions.ts#setStageProbabilityAction": "set_stage_probability",
+  "action:src/app/(crm)/settings/actions.ts#setUserDisabledAction": "set_user_disabled",
+  "action:src/app/(crm)/settings/actions.ts#setUserRoleAction": "set_user_role",
+  "action:src/app/(crm)/settings/actions.ts#setUserSeesTeamAction": "set_user_sees_team",
+  "action:src/app/(crm)/settings/actions.ts#toggleRuleAction": "set_automation_enabled",
+  "action:src/app/(crm)/settings/actions.ts#updateBrandAction": "update_brand",
+  "action:src/app/(crm)/settings/actions.ts#updateRuleAction": "update_automation",
+  "action:src/app/(crm)/settings/actions.ts#updateStageAction": [
+    "update_stage",
+    "rename_stage",
+    "set_stage_probability"
+  ],
+  "action:src/app/(crm)/settings/actions.ts#updateTemplateAction": "update_template",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#commitProductCsvAction": "import_products",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#createBundleAction": "create_bundle",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#createPriceListAction": "create_price_list",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#createProductAction": "create_product",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#deleteBundleAction": "delete_bundle",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#deletePriceListAction": "delete_price_list",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#deleteProductAction": "delete_product",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#patchProductFieldAction": "update_product",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#previewProductCsvAction": "import_products",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#remapProductCsvAction": "import_products",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#removeBundleItemAction": "remove_bundle_item",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#removePriceAction": "remove_price",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#setBundleItemAction": "set_bundle_item",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#setPriceAction": "set_price",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#updateBundleAction": "update_bundle",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#updatePriceListAction": "update_price_list",
+  "action:src/app/(crm)/settings/catalogue/actions.ts#updateProductAction": "update_product",
+  "action:src/app/(crm)/settings/company-matching/actions.ts#addAliasAction": "add_company_alias",
+  "action:src/app/(crm)/settings/company-matching/actions.ts#mergeCompaniesAction": "merge_companies",
+  "action:src/app/(crm)/settings/company-matching/actions.ts#removeAliasAction": "remove_company_alias",
+  "action:src/app/(crm)/settings/company-matching/actions.ts#setThresholdAction": "set_setting",
+  "action:src/app/(crm)/settings/currencies/actions.ts#setCurrenciesAction": "set_setting",
+  "action:src/app/(crm)/settings/currencies/actions.ts#setDefaultCurrencyAction": "set_setting",
+  "action:src/app/(crm)/settings/customize/actions.ts#createCustomFieldAction": "create_custom_field",
+  "action:src/app/(crm)/settings/customize/actions.ts#createCustomOptionAction": "update_custom_field",
+  "action:src/app/(crm)/settings/customize/actions.ts#hideColumnForEveryoneAction": "set_setting",
+  "action:src/app/(crm)/settings/customize/actions.ts#renameCustomFieldAction": "update_custom_field",
+  "action:src/app/(crm)/settings/customize/actions.ts#setFieldHiddenAction": "set_setting",
+  "action:src/app/(crm)/settings/customize/actions.ts#setFieldRequiredAction": "set_setting",
+  "action:src/app/(crm)/settings/customize/actions.ts#updateCustomFieldAction": "update_custom_field",
+  "action:src/app/(crm)/settings/customize/actions.ts#updateCustomOptionAction": "update_custom_field",
+  "action:src/app/(crm)/settings/jobs/actions.ts#retryJobAction": "retry_job",
+  "action:src/app/(crm)/settings/options/actions.ts#findLogosAndPhotosAction": "backfill_logos_and_photos",
+  "action:src/app/(crm)/settings/options/actions.ts#moveDocumentsToLibraryAction": "move_documents_to_library",
+  "action:src/app/(crm)/settings/options/actions.ts#setBrandKitAutoScrapeAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setCalendarLeadStatusAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setCalendarLeadStatusGuardsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setClientDocumentsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setCompanyWebsiteFromEmailAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setConfidentialDocumentsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setContactPhotoAutoScrapeAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setCorsacViewPushAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setCorsacViewPushUnownedAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setDateFormatAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setDefaultPipelineAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setDeliveryOwnerAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setDiscoveryMeetingTitleAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setDocumentOpenEmailAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setFiscalYearStartAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setGravatarPhotosAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setHiddenColumnsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setLeadStageLabelsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setLogoServicesAction": {
+    "exempt": "human",
+    "why": "Saves the workspace's Brandfetch client id and Logo.dev key, third-party credentials a person pastes on Settings, Options; no new MCP tool accepts a credential (packages/shared/src/mcp/AGENTS.md). set_setting still takes brandfetch_client_id and logo_dev_key from before the rule (contract rule)."
+  },
+  "action:src/app/(crm)/settings/options/actions.ts#setMissedCallBlocklistAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPaperFieldsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPaperSubjectFromCallsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPaperTemplateMapAction": [
+    "describe_paper_template",
+    "set_setting"
+  ],
+  "action:src/app/(crm)/settings/options/actions.ts#setPaperTemplatePicksAction": [
+    "describe_paper_template",
+    "set_setting"
+  ],
+  "action:src/app/(crm)/settings/options/actions.ts#setPaperTemplatesAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPartnerCommissionPoolAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPartnerLeadFormAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPartnerTermsNoteAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPortalShowDealValueAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setPortalStepWordsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setQuoteSellerDetailsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setQuoteTaxAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setRecordNounsAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setReferralAlertEmailAction": "set_setting",
+  "action:src/app/(crm)/settings/options/actions.ts#setReferralPeriodAction": "set_setting",
+  "action:src/app/(crm)/settings/organization/actions.ts#applySetupAction": "apply_configuration",
+  "action:src/app/(crm)/settings/organization/actions.ts#exportSetupAction": "export_configuration",
+  "action:src/app/(crm)/settings/organization/actions.ts#previewSetupAction": "apply_configuration",
+  "action:src/app/(crm)/settings/pages/actions.ts#setCopilotSwitchAction": "set_setting",
+  "action:src/app/(crm)/settings/picklists/actions.ts#createPicklistOptionAction": "set_picklist_option",
+  "action:src/app/(crm)/settings/picklists/actions.ts#mergePicklistOptionAction": "merge_picklist_option",
+  "action:src/app/(crm)/settings/picklists/actions.ts#setCompanySizeHeadcountAction": "set_picklist_option",
+  "action:src/app/(crm)/settings/picklists/actions.ts#updatePicklistOptionAction": "set_picklist_option",
+  "action:src/app/(crm)/settings/synced-email/actions.ts#retractSyncedEmailsAction": "retract_synced_emails",
+  "action:src/app/(crm)/settings/targets/actions.ts#setCallTargetAction": "set_call_target",
+  "action:src/app/(crm)/settings/targets/actions.ts#setMeasureTargetAction": "set_target",
+  "action:src/app/(crm)/settings/targets/actions.ts#setTargetAction": "set_target",
+  "action:src/app/(crm)/settings/templates/actions.ts#createTemplateAction": "create_template",
+  "action:src/app/(crm)/settings/templates/actions.ts#deleteTemplateAction": "delete_template",
+  "action:src/app/(crm)/settings/templates/actions.ts#listTemplatesAction": "list_templates",
+  "action:src/app/(crm)/sidebar-layout-actions.ts#saveSidebarLayoutAction": "set_sidebar_layout",
+  "action:src/app/(crm)/sidebar-layout-actions.ts#setPageForTeamAction": "set_sidebar_layout",
+  "action:src/app/(crm)/task-actions.ts#assignTaskAction": "update_task",
+  "action:src/app/(crm)/task-actions.ts#createTaskAction": "create_task",
+  "action:src/app/(crm)/task-actions.ts#sendRebookEmailAction": "send_rebook_email",
+  "action:src/app/(crm)/task-actions.ts#setTaskDismissedAction": [
+    "dismiss_task",
+    "restore_task"
+  ],
+  "action:src/app/(crm)/task-actions.ts#updateTaskAction": "update_task",
+  "action:src/app/(crm)/tasks/import/actions.ts#commitTaskCsvAction": "import_tasks",
+  "action:src/app/(crm)/tasks/import/actions.ts#previewTaskCsvAction": "import_tasks",
+  "action:src/app/(crm)/tasks/import/actions.ts#remapTaskCsvAction": "import_tasks",
+  "action:src/app/(crm)/test-record-actions.ts#setTestRecordAction": "set_test_record",
+  "action:src/app/(crm)/timeline-actions.ts#completeTaskAction": "complete_task",
+  "action:src/app/(crm)/timeline-actions.ts#deleteActivityAction": "delete_activity",
+  "action:src/app/(crm)/timeline-actions.ts#editActivityAction": "update_activity",
+  "action:src/app/(crm)/timeline-actions.ts#logActivityAction": "add_note",
+  "action:src/app/(crm)/timeline-actions.ts#reopenTaskAction": "reopen_task",
+  "action:src/app/portal/actions.ts#portalChangePasswordAction": {
+    "exempt": "visitor",
+    "why": "A partner changing their own portal password, on the partner portal they reach by their own sign-in."
+  },
+  "action:src/app/portal/actions.ts#portalForgotPasswordAction": {
+    "exempt": "visitor",
+    "why": "A partner asking for a password reset link on the partner portal's sign-in page."
+  },
+  "action:src/app/portal/actions.ts#portalSetPasswordAction": {
+    "exempt": "visitor",
+    "why": "A partner setting their password from their invitation link, on the partner portal."
+  },
+  "action:src/app/portal/actions.ts#portalSignInAction": {
+    "exempt": "visitor",
+    "why": "A partner signing in to the partner portal, the outside partner's own surface."
+  },
+  "action:src/app/portal/actions.ts#portalSignOutAction": {
+    "exempt": "visitor",
+    "why": "A partner signing out of the partner portal."
+  },
+  "page:/": [
+    "sales_overview",
+    "get_overview_layout",
+    "my_week"
+  ],
+  "page:/[...missing]": {
+    "exempt": "browser",
+    "why": "The not-found page for an address no page answers; it shows nothing of the workspace."
+  },
+  "page:/acquisition": "list_campaign_prospects",
+  "page:/acquisition/[id]": "get_campaign_prospect",
+  "page:/acquisition/campaigns": "list_campaigns",
+  "page:/acquisition/campaigns/[id]/edit": "get_campaign",
+  "page:/acquisition/campaigns/new": "get_campaign",
+  "page:/companies": "list_companies",
+  "page:/companies/[id]": [
+    "get_company",
+    "timeline",
+    "list_sites"
+  ],
+  "page:/companies/import": "import_companies",
+  "page:/contacts": "list_contacts",
+  "page:/contacts/[id]": [
+    "get_contact",
+    "timeline",
+    "deals_for_contact"
+  ],
+  "page:/contacts/import": "import_contacts",
+  "page:/dashboard": "list_dashboards",
+  "page:/dashboard/[dashboardId]": "get_dashboard",
+  "page:/dashboard/[dashboardId]/records": [
+    "get_dashboard",
+    "run_report"
+  ],
+  "page:/deals": "list_deals",
+  "page:/deals/[id]": [
+    "get_deal",
+    "timeline",
+    "list_quotes",
+    "list_deal_paper"
+  ],
+  "page:/deals/import": "import_deals",
+  "page:/deals/new": "create_deal",
+  "page:/deals/win-back": "list_lost_deals",
+  "page:/from/arctic/meetings/[meetingId]": "find_record_from_source",
+  "page:/from/pampas/responses/[responseId]": "find_record_from_source",
+  "page:/invite/[token]": {
+    "exempt": "browser",
+    "why": "The invited person sets their name and password from their one-time invitation link, in a browser, before they have an account."
+  },
+  "page:/leads": "list_leads",
+  "page:/leads/[id]": [
+    "get_lead",
+    "lead_stage_history",
+    "list_lead_meetings",
+    "timeline"
+  ],
+  "page:/leads/capture": "capture_from_linkedin",
+  "page:/leads/import": "import_leads",
+  "page:/leads/prospect": "prospect_search",
+  "page:/login": {
+    "exempt": "browser",
+    "why": "The sign-in page."
+  },
+  "page:/notes/import": "import_notes",
+  "page:/overview/detail": "sales_overview",
+  "page:/partner-leads": "list_partner_leads",
+  "page:/partner-leads/[id]": "get_partner_lead",
+  "page:/partner-leads/import": "import_partner_leads",
+  "page:/partners": "list_partners",
+  "page:/partners/[id]": [
+    "get_partner",
+    "get_partner_summary",
+    "list_partner_portal_accounts"
+  ],
+  "page:/partners/import": "import_partners",
+  "page:/portal": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/[...missing]": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/account": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/earnings": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/forgot-password": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/leads/new": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/login": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/referrals": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/referrals/[id]": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/portal/set-password": {
+    "exempt": "visitor",
+    "why": "The partner portal: an outside referral partner's own pages, reached by their own sign-in; the workspace reads the same data with get_partner, get_partner_summary and list_partner_payouts."
+  },
+  "page:/quotes/[quoteId]": "get_quote",
+  "page:/reports": [
+    "period_report",
+    "run_report",
+    "sales_funnel",
+    "list_recent_calls"
+  ],
+  "page:/sequences": "list_sequences",
+  "page:/settings": [
+    "list_brands",
+    "list_settings"
+  ],
+  "page:/settings/account": [
+    "get_my_account",
+    "get_notification_preferences"
+  ],
+  "page:/settings/audit": "list_activity",
+  "page:/settings/catalogue": [
+    "list_products",
+    "list_price_lists",
+    "list_bundles"
+  ],
+  "page:/settings/catalogue/import": "import_products",
+  "page:/settings/company-matching": [
+    "list_duplicate_companies",
+    "list_settings"
+  ],
+  "page:/settings/currencies": "list_settings",
+  "page:/settings/customize": "list_fields",
+  "page:/settings/customize/[object]": "list_fields",
+  "page:/settings/integrations": [
+    "describe_instance",
+    "get_mailbox_connection",
+    "lusha_credit_usage"
+  ],
+  "page:/settings/jobs": "list_jobs",
+  "page:/settings/mcp": "list_my_mcp_keys",
+  "page:/settings/options": "list_settings",
+  "page:/settings/organization": [
+    "list_pending_invites",
+    "list_users"
+  ],
+  "page:/settings/pages": [
+    "list_settings",
+    "get_sidebar_layout"
+  ],
+  "page:/settings/people": [
+    "list_users",
+    "list_pending_invites",
+    "list_team_roles"
+  ],
+  "page:/settings/picklists": "list_picklists",
+  "page:/settings/pipelines": "list_pipelines",
+  "page:/settings/rules": [
+    "list_automations",
+    "list_notification_rules"
+  ],
+  "page:/settings/sharing": "describe_instance",
+  "page:/settings/synced-email": "list_synced_emails",
+  "page:/settings/targets": "list_targets",
+  "page:/settings/templates": "list_templates",
+  "page:/settings/updates": "get_update_status",
+  "page:/settings/webhooks": "list_webhook_deliveries",
+  "page:/setup/[token]": {
+    "exempt": "browser",
+    "why": "The first person sets their own name and password from the one-time setup link, in a browser, before any account exists."
+  },
+  "page:/tasks": "list_tasks",
+  "page:/tasks/[id]": "get_task",
+  "page:/tasks/import": "import_tasks",
+  "route:DELETE /api/[[...missing]]": {
+    "exempt": "browser",
+    "why": "The not-found answer for an API address no route serves; it does nothing."
+  },
+  "route:DELETE /api/notifications": "clear_my_notifications",
+  "route:DELETE /api/push": {
+    "exempt": "browser",
+    "why": "Removes this browser's own Web Push subscription (its endpoint and keys), which only the browser holds."
+  },
+  "route:GET /api/[[...missing]]": {
+    "exempt": "browser",
+    "why": "The not-found answer for an API address no route serves; it does nothing."
+  },
+  "route:GET /api/admin/activity": {
+    "exempt": "machine",
+    "why": "Admin's activity log reads each product's log, signed with the feed secret (answerActivity)."
+  },
+  "route:GET /api/admin/mirror": {
+    "exempt": "machine",
+    "why": "Admin's access mirror, signed with the feed secret (answerMirror)."
+  },
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Admin's Products page asks for the version and update state, signed by Admin."
+  },
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The sign-in callback from Codefox Admin."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts sign-in through Codefox Admin."
+  },
+  "route:GET /api/auth/entra/callback": {
+    "exempt": "browser",
+    "why": "The Microsoft sign-in callback."
+  },
+  "route:GET /api/auth/entra/start": {
+    "exempt": "browser",
+    "why": "Starts Microsoft sign-in."
+  },
+  "route:GET /api/auth/google/start": {
+    "exempt": "browser",
+    "why": "Starts Google sign-in."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/calls/cape/[interactionId]/recording": "get_call_recording",
+  "route:GET /api/client-documents/[versionId]/file": "download_document",
+  "route:GET /api/client-documents/[versionId]/text": "get_document",
+  "route:GET /api/companies/export": "export_records",
+  "route:GET /api/contacts/export": "export_records",
+  "route:GET /api/copilot/threads": "list_copilot_threads",
+  "route:GET /api/copilot/threads/[id]": "get_copilot_thread",
+  "route:GET /api/deals/export": "export_records",
+  "route:GET /api/deals/lookup": {
+    "exempt": "machine",
+    "why": "Pulse's deal picker, authenticated with the Pulse handoff secret."
+  },
+  "route:GET /api/documents/[activityId]": "download_signed_document",
+  "route:GET /api/files/[objectId]": {
+    "exempt": "machine",
+    "why": "Library fetching a client document's bytes for its client space, signed by Library."
+  },
+  "route:GET /api/health": {
+    "exempt": "machine",
+    "why": "The health check the updater sidecar and the box poll."
+  },
+  "route:GET /api/integrations/google/callback": {
+    "exempt": "browser",
+    "why": "Google's OAuth consent callback."
+  },
+  "route:GET /api/integrations/google/connect": "connect_mailbox",
+  "route:GET /api/integrations/google/events": "list_mailbox_events",
+  "route:GET /api/integrations/google/messages": "list_mailbox_messages",
+  "route:GET /api/integrations/google/signals": "get_mailbox_signals",
+  "route:GET /api/integrations/google/status": "get_mailbox_connection",
+  "route:GET /api/integrations/microsoft/callback": {
+    "exempt": "browser",
+    "why": "Microsoft's OAuth consent callback."
+  },
+  "route:GET /api/integrations/microsoft/connect": "connect_mailbox",
+  "route:GET /api/integrations/microsoft/events": "list_mailbox_events",
+  "route:GET /api/integrations/microsoft/messages": "list_mailbox_messages",
+  "route:GET /api/integrations/microsoft/signals": "get_mailbox_signals",
+  "route:GET /api/integrations/microsoft/status": "get_mailbox_connection",
+  "route:GET /api/leads/export": "export_records",
+  "route:GET /api/notifications": "list_my_notifications",
+  "route:GET /api/notifications/preferences": "get_notification_preferences",
+  "route:GET /api/notifications/unsubscribe": "set_notification_preferences",
+  "route:GET /api/partner-leads/export": "export_records",
+  "route:GET /api/partners/[id]/agreement/file": "download_partner_agreement",
+  "route:GET /api/partners/export": "export_records",
+  "route:GET /api/proposals/[id]/file": "download_proposal_file",
+  "route:GET /api/push": {
+    "exempt": "browser",
+    "why": "The Web Push public key the browser subscribes with."
+  },
+  "route:GET /api/search": "search_records",
+  "route:GET /api/settings/updates": "get_update_status",
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "The suite switcher's links, which the rail in the browser draws."
+  },
+  "route:GET /api/tasks/export": "export_records",
+  "route:GET /api/unsubscribe": {
+    "exempt": "visitor",
+    "why": "A customer unsubscribing from sequence mail by the link in it, the outside person's own act."
+  },
+  "route:GET /portal/agreement": {
+    "exempt": "visitor",
+    "why": "A partner downloading their own agreement from the partner portal."
+  },
+  "route:GET /portal/mark": {
+    "exempt": "visitor",
+    "why": "The brand mark the partner portal's pages draw."
+  },
+  "route:GET /quotes/[quoteId]/pdf": "download_quote_pdf",
+  "route:PATCH /api/[[...missing]]": {
+    "exempt": "browser",
+    "why": "The not-found answer for an API address no route serves; it does nothing."
+  },
+  "route:PATCH /api/notifications/preferences": "set_notification_preferences",
+  "route:POST /api/[[...missing]]": {
+    "exempt": "browser",
+    "why": "The not-found answer for an API address no route serves; it does nothing."
+  },
+  "route:POST /api/acquisition/runs/[runId]/complete": {
+    "exempt": "machine",
+    "why": "The acquisition worker reporting a finished run."
+  },
+  "route:POST /api/acquisition/runs/[runId]/heartbeat": {
+    "exempt": "machine",
+    "why": "The acquisition worker's heartbeat on a run it leased."
+  },
+  "route:POST /api/acquisition/runs/[runId]/observations": {
+    "exempt": "machine",
+    "why": "The acquisition worker posting what a run found."
+  },
+  "route:POST /api/acquisition/runs/lease": {
+    "exempt": "machine",
+    "why": "The acquisition worker leasing its next run."
+  },
+  "route:POST /api/admin/members": {
+    "exempt": "machine",
+    "why": "Admin's signed member invitation and provisioning (the people feed)."
+  },
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Admin's Products page asks Fennec to update or restart, signed by Admin."
+  },
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Codefox Admin's back-channel logout, signed by Admin."
+  },
+  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/client-documents": [
+    "add_document",
+    "add_document_version"
+  ],
+  "route:POST /api/copilot/proposals/[messageId]": "decide_copilot_proposal",
+  "route:POST /api/copilot/turn": "ask_copilot",
+  "route:POST /api/extension/capture": [
+    "capture_from_linkedin",
+    "capture_company_from_linkedin"
+  ],
+  "route:POST /api/integrations/cape/lookup": {
+    "exempt": "machine",
+    "why": "Cape looking up who a number belongs to, signed with the pair secret."
+  },
+  "route:POST /api/integrations/culpeo/lead": {
+    "exempt": "machine",
+    "why": "Culpeo handing a conversation over as a lead, signed with the pair secret."
+  },
+  "route:POST /api/integrations/culpeo/lookup": {
+    "exempt": "machine",
+    "why": "Culpeo looking up a person, signed with the pair secret."
+  },
+  "route:POST /api/integrations/google/disconnect": "disconnect_google",
+  "route:POST /api/integrations/google/import": "log_mailbox_message",
+  "route:POST /api/integrations/google/import-photos": "fill_contact_photos",
+  "route:POST /api/integrations/microsoft/disconnect": "disconnect_microsoft",
+  "route:POST /api/integrations/microsoft/import": "log_mailbox_message",
+  "route:POST /api/integrations/microsoft/import-photos": "fill_contact_photos",
+  "route:POST /api/notifications/read": "mark_my_notifications_read",
+  "route:POST /api/notifications/unsubscribe": {
+    "exempt": "machine",
+    "why": "The RFC 8058 one-click unsubscribe a mail client posts on its own from a notice email's List-Unsubscribe header."
+  },
+  "route:POST /api/partners/[id]/agreement": "upload_partner_agreement",
+  "route:POST /api/proposals": "upload_proposal",
+  "route:POST /api/push": {
+    "exempt": "browser",
+    "why": "Saves this browser's own Web Push subscription, made by its service worker."
+  },
+  "route:POST /api/settings/updates": "apply_update",
+  "route:POST /api/suite/library": {
+    "exempt": "machine",
+    "why": "Library asking for a client space's documents, signed with the pair secret."
+  },
+  "route:POST /api/suite/read": {
+    "exempt": "machine",
+    "why": "The suite's signed read for another product (the cross-product search)."
+  },
+  "route:POST /api/unsubscribe": {
+    "exempt": "machine",
+    "why": "The RFC 8058 one-click unsubscribe a customer's mail client posts from a sequence email's List-Unsubscribe header."
+  },
+  "route:POST /api/webhooks/arctic": {
+    "exempt": "machine",
+    "why": "Arctic posting a finished meeting: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/cape": {
+    "exempt": "machine",
+    "why": "Cape posting a call event: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/cloudtalk": {
+    "exempt": "machine",
+    "why": "CloudTalk posting a call: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/corsac": {
+    "exempt": "machine",
+    "why": "Corsac posting a signature event: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/corsac/activity": {
+    "exempt": "machine",
+    "why": "Corsac posting a document view: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/library": {
+    "exempt": "machine",
+    "why": "Library posting a file event: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/recall": {
+    "exempt": "machine",
+    "why": "Recall posting a meeting recording: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/resend": {
+    "exempt": "machine",
+    "why": "Resend posting a delivery event: an inbound, signed webhook."
+  },
+  "route:POST /api/webhooks/website": {
+    "exempt": "machine",
+    "why": "The website contact form posting a lead: an inbound, signed webhook."
+  },
+  "route:PUT /api/[[...missing]]": {
+    "exempt": "browser",
+    "why": "The not-found answer for an API address no route serves; it does nothing."
+  }
+}

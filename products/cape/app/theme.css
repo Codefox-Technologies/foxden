@@ -1,0 +1,46 @@
+/* Explicit theme preference uses the same brand grounds as the OS theme.
+   Intermediate greys are mixes of those tokens; no product-local hex values. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --fx-ground: var(--brand-den-ground-light);
+  --fx-surface: var(--brand-den-surface-light);
+  --fx-ink: var(--brand-den-ink-light);
+  --fx-line: var(--brand-den-border-light);
+  --fx-accent: var(--brand-accent);
+  --fx-accent-ink: var(--brand-accent-ink);
+  --fx-danger: var(--brand-danger);
+  --fx-success: var(--brand-success);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fx-ground: var(--brand-den-ground-dark);
+  --fx-surface: var(--brand-den-surface-dark);
+  --fx-ink: var(--brand-den-ink-dark);
+  --fx-line: var(--brand-den-border-dark);
+  --fx-accent: var(--brand-accent-dark);
+  --fx-accent-ink: var(--brand-accent-dark);
+  --fx-danger: color-mix(in srgb, var(--brand-danger) 60%, var(--fx-ink));
+  --fx-success: color-mix(in srgb, var(--brand-success) 60%, var(--fx-ink));
+}
+:root[data-theme="light"], :root[data-theme="dark"] {
+  --fx-surface-2: color-mix(in srgb, var(--fx-ink) 5%, var(--fx-ground));
+  --fx-line-soft: var(--fx-line);
+  --fx-line-strong: color-mix(in srgb, var(--fx-ink) 25%, var(--fx-surface));
+  --fx-muted: color-mix(in srgb, var(--fx-ink) 76%, var(--fx-ground));
+  --fx-muted-soft: var(--fx-muted);
+  --fx-accent-soft: color-mix(in srgb, var(--fx-accent) 12%, var(--fx-surface));
+  --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 90%, var(--brand-den-ink-light));
+  --fx-danger-soft: color-mix(in srgb, var(--fx-danger) 10%, var(--fx-surface));
+  --fx-focus: var(--fx-accent-ink);
+  --fx-shadow-ink: var(--brand-den-ground-dark);
+  --fx-material: var(--fx-surface);
+  --fx-material-thick: var(--fx-surface);
+  --fx-material-edge: var(--fx-line);
+}
+/* One page frame for every operator screen: the same width, gutters and breathing room on each, so moving between
+   Calls, Reports, the worklist, the lead's pages and Admin never shifts the page under the eye. A screen's own
+   module class carries only what is its own (variables, gaps); the frame is this. The console is a workspace,
+   not a page: it keeps its own width (Softphone.module.css) and these gutters. The gutter is the library's page gutter
+   (--fx-page-px), the one a head band's content sits on, so a band and the body under it start on the same pixel. */
+.cape-page { box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; padding: 28px var(--fx-page-px) 56px; color: var(--fx-ink); }
+@media (max-width: 699px) { .cape-page { padding: 20px var(--fx-page-px) 40px; } }

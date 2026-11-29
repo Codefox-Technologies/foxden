@@ -1,0 +1,40 @@
+/* Show authors (ShowAuthors.tsx): the key over the page, and a thin mark in the margin beside each block in its writer's
+   colour. Layout and chassis vars only: the names are the library's toggles with its avatars, the card its hover card,
+   and each colour a den person hue (--fx-person-*), passed in as --paint, --soft and --ring. */
+
+.shown { min-width: 0; }
+
+/* Turned on, the key and the marks come in softly; the den's motion tokens fall to nothing for a reader who asks for less motion. */
+@keyframes arrive { from { opacity: 0; } to { opacity: 1; } }
+.key, .mark { animation: arrive var(--fx-motion-slow) var(--fx-ease) both; }
+
+/* The byline's "Show authors" (ShowAuthorsToggle.tsx): a word like History beside it, not a button of its own. */
+.toggle { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.toggle:hover { text-decoration: underline; }
+.toggle:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: var(--fx-radius); }
+
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; margin: var(--fx-space-3) 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+/* The marks' layer takes no room: each mark stands where its block is drawn, measured from the editor. */
+.layer { position: relative; height: 0; }
+
+/* A mark is a narrow button (its box the hit area, the line drawn inside it), so it never covers the text. The line is
+   its writer's colour (--paint: one hue, or a part written together as each writer's in turn), grey for no one known. */
+.mark { position: absolute; z-index: 1; width: 14px; margin: 0; padding: 0; border: 0; border-radius: var(--fx-radius); background: none; cursor: pointer; }
+.mark::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 50%; width: 3px; margin-left: -1.5px; border-radius: var(--fx-radius); background: var(--paint, var(--fx-line-strong)); transition: width var(--fx-motion-press) var(--fx-ease), margin var(--fx-motion-press) var(--fx-ease), opacity var(--fx-motion-press) var(--fx-ease); }
+.mark:hover::before, .mark[aria-expanded="true"]::before, .mark[data-lit]::before { width: 5px; margin-left: -2.5px; }
+.mark:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+/* Another person picked in the key: this one steps back. */
+.mark[data-unlit]::before { opacity: 0.25; }
+/* An AI wrote it for this person: their colour, dashed. */
+.mark[data-ai]::before { mask: repeating-linear-gradient(to bottom, var(--fx-ink) 0 4px, transparent 4px 7px); }
+
+/* A picked author's block: their colour's soft ground under its words, which multiply keeps legible. */
+.band { position: absolute; border-radius: var(--fx-radius); background: var(--soft, var(--fx-accent-soft)); mix-blend-mode: multiply; pointer-events: none; }
+
+/* A face ringed in its person's colour (--ring), so the colour that marks their parts shows over a photo too. */
+.ringed:global(.fx-avatar), .ringed :global(.fx-avatar) { box-shadow: 0 0 0 1.5px var(--fx-surface), 0 0 0 3px var(--ring, transparent); }
+
+.card p { margin: 0; }
+.card > * + * { margin-top: var(--fx-space-2); }
+.card a { color: var(--fx-accent-ink); }

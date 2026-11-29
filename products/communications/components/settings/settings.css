@@ -1,0 +1,156 @@
+/* Settings, one screen with six tabs.
+
+   This file held a second definition of the card, field, label, hint, table,
+   actions row and status word, all of which `packages/brand/css/ui.css`
+   defines and `app/layout.tsx` already imports. The den library took the next
+   layer: the tab strip is `Tabs`, the notices are `Alert`s, the groups are
+   `Fieldset`s, the origin rows are `ListEditor` (promoted out of Culpeo's own
+   `OriginList`), the inbox grants are `Checkbox`es, and every head is a
+   `PageHeader` or a `SectionHead`. What is left is what no shared part can
+   know: how wide a form reads inside the page column, and the three places a
+   form puts a field beside the control that acts on it. */
+
+/* The selected tab's panel. `.page`'s gap stops at this element, so the panel
+   repeats it for the head and cards inside — the page frame cannot reach
+   through a tabpanel, and that element has to be a box for its role to count. */
+.settings-panel {
+  display: grid;
+  gap: var(--fx-space-6);
+}
+/* A section head carries its own rule and sits tight to the first card. */
+.settings-panel > .fx-section-head {
+  margin-bottom: calc(-1 * var(--fx-space-2));
+}
+
+/* A card's padded body, and the form grammar in it: a stack of fields, a
+   `Fieldset` per group so one flag locks the section while it saves, and
+   `.fx-page-actions` at the end — the suite's only wrapped row of controls.
+   `.fx-card` draws no padding, which is why this class exists at all. */
+.settings-body {
+  display: grid;
+  /* The card takes the page column like every other screen's; the form in it
+     keeps a line you can scan back along. A field stretched to 1090px is not
+     one, which is why Settings used to narrow the whole column instead. */
+  grid-template-columns: minmax(0, 46rem);
+  gap: var(--fx-space-4);
+  padding: var(--fx-space-4) var(--fx-space-5);
+}
+/* Two bodies in one card: the form, then something read-only it produced. */
+.settings-body + .settings-body {
+  border-top: 1px solid var(--fx-line);
+}
+/* A token, an id or a URL in running prose: mono, because it is something you
+   could type or paste (canon §9), and breakable, because it has no spaces. */
+.settings-body code {
+  font-family: var(--font-mono), monospace;
+  font-size: var(--fx-text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* A field beside the control that acts on it — the staff password and the
+   button that generates one, the app name and the button that opens Slack
+   with it, the chosen mark and the button that removes it. It is not the
+   library's `SettingsRow` (a setting's label and hint on the left, its control
+   on the right): every Culpeo setting is a draft the operator saves, not a
+   switch that applies at once. It wraps, so the pair stacks rather than
+   squeezing the field away. */
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--fx-space-2);
+}
+.settings-row > .fx-input-wrap,
+.settings-row > .fx-form-field,
+.settings-row > .fx-hint,
+.settings-body > .fx-page-actions > .fx-input-wrap {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+/* A create-app link is disabled until its manifest URL has been fetched. */
+.settings-row a[aria-disabled="true"] {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+/* A form's optional half: the widget's forty-three overridable lines, open all
+   at once, are not a form but a wall. */
+.settings-more {
+  display: grid;
+  gap: var(--fx-space-4);
+}
+.settings-more > summary {
+  cursor: pointer;
+  font-size: var(--fx-text-sm);
+  font-weight: var(--fx-weight-label);
+}
+
+/* The origin rows and the sentence that counts them (OriginList.tsx). */
+.settings-origins {
+  display: grid;
+  gap: var(--fx-space-2);
+}
+
+/* One inbox grant per checkbox. The 44px target, the drawn check and the focus
+   ring are the library `Checkbox`'s now; only the wrapping is left. */
+.settings-grants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-1) var(--fx-space-3);
+}
+
+/* A table inside a card. `.fx-table-wrap` frames a table standing alone; here
+   the card draws that frame, leaving only the sideways scroll — and only above
+   640px, below which `.fx-table-stack` has made each row a record. */
+.settings-table-scroll {
+  overflow-x: auto;
+}
+
+.settings-mark {
+  border-radius: var(--fx-radius);
+  object-fit: cover;
+}
+
+/* The widget's accent, as a visitor sees a button in it. Its two colours are
+   the chosen accent and the ink picked for it, so they arrive inline. */
+.settings-swatch {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 36px;
+  border-radius: var(--fx-radius);
+  font-weight: 600;
+}
+
+/* Numbered setup performed in Slack's or Meta's dashboard, not here. */
+.settings-steps {
+  display: grid;
+  gap: var(--fx-space-3);
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--fx-text-sm);
+}
+
+/* What a connection has done, and what it is still waiting for. */
+.settings-checklist {
+  display: grid;
+  gap: var(--fx-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fx-text-sm);
+}
+.settings-checklist li::before {
+  content: "○";
+  display: inline-block;
+  width: 20px;
+  color: var(--fx-muted);
+}
+/* A step this connection has finished is a STATUS, and canon §6 keeps the
+   accent off a status — it is the primary, the current page, links, focus and
+   selection. The suite's success is what "done" is drawn in everywhere else
+   in this product (`--culpeo-resolved`, inbox.css). */
+.settings-checklist li[data-done="true"]::before {
+  content: "✓";
+  color: var(--fx-success);
+}

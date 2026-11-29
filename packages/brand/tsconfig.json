@@ -1,0 +1,31 @@
+{
+  // This package ships React written for the AUTOMATIC JSX runtime — nothing
+  // under `react/` imports React itself, because nothing has to. Every product
+  // that consumes it says `"jsx": "react-jsx"` in its own tsconfig, but that
+  // file only governs the product's own tree: these files arrive through the
+  // committed `packages/brand` symlink and resolve to a path outside it. A
+  // tool that walks up from the real file finds no tsconfig, falls back to the
+  // classic runtime, and every component here throws `React is not defined` —
+  // which is exactly how Pampas' vitest run broke on the first shared
+  // component it actually rendered, having compiled the same files correctly
+  // under Next for months.
+  //
+  // So the package declares its own dialect, once, for whatever build or test
+  // runner reaches these files.
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    // suite-head.ts reads its colours from tokens/*.json rather than restating them.
+    "resolveJsonModule": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    // A pure module that Node's tests import names its siblings as `./x.ts`,
+    // the only form bare Node ESM resolves (packages/shared does the same).
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["react/**/*.ts", "react/**/*.tsx", "src/**/*.ts"]
+}

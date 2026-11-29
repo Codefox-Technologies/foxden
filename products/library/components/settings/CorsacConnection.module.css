@@ -1,0 +1,16 @@
+/* Settings, Corsac: who Vulpes signs in as, and a template's signers. Chassis roles only. */
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-3);
+  min-width: 0;
+}
+
+.roles {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+  overflow-wrap: anywhere;
+}

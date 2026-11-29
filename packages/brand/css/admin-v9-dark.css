@@ -1,0 +1,100 @@
+/* Admin's machine identity on the v9 chassis, dark (product owner: Admin gets a dark theme).
+ *
+ * The canon is light only for the seven species, and stays so. Admin is the machine, not a
+ * species, and its dark is the same v9 chassis with its base tokens turned: paper becomes machine ink, ink becomes
+ * machine foreground, and every neutral, wash and soft is derived again from those two, exactly as admin-v9.css
+ * derives the light ones. The jewel and category inks are lifted toward the foreground so they stay text on ink;
+ * solids and marks (a fill under white, a dot, an edge) are the light theme's. The rail was already machine ink.
+ *
+ * `data-den="v9"` stays on in both themes, so every v9 component rule still applies: only the tokens below change.
+ * No hex and no literal colour: tokens and mixtures only.
+ */
+:root.dark[data-den="v9"][data-product="management"] {
+  color-scheme: dark;
+
+  /* Paper is the surface a card is drawn on; the page behind it sits one step deeper (the role, below). */
+  --brand-v9-paper: color-mix(in srgb, var(--brand-machine-foreground) 8%, var(--brand-machine-ink));
+  --brand-v9-grey-soft: color-mix(in srgb, var(--brand-machine-foreground) 6%, var(--brand-v9-paper));
+  --brand-v9-panel: color-mix(in srgb, var(--brand-machine-foreground) 5%, var(--brand-v9-paper));
+  --brand-v9-wash: color-mix(in srgb, var(--brand-machine-foreground) 2%, var(--brand-v9-paper));
+
+  --brand-v9-ink: var(--brand-machine-foreground);
+  --brand-v9-ink-2: color-mix(in srgb, var(--brand-machine-foreground) 86%, var(--brand-v9-paper));
+  --brand-v9-muted: color-mix(in srgb, var(--brand-machine-foreground) 62%, var(--brand-v9-paper));
+  --brand-v9-faint: var(--brand-v9-muted);
+  --brand-v9-line: color-mix(in srgb, var(--brand-machine-foreground) 13%, var(--brand-v9-paper));
+  --brand-v9-line-soft: color-mix(in srgb, var(--brand-machine-foreground) 8%, var(--brand-v9-paper));
+  --brand-v9-line-strong: color-mix(in srgb, var(--brand-machine-foreground) 24%, var(--brand-v9-paper));
+  --brand-v9-control-line: color-mix(in srgb, var(--brand-machine-foreground) 44%, var(--brand-v9-paper));
+  --brand-v9-grey-ink: var(--brand-v9-muted);
+  --brand-v9-grey-mark: var(--brand-v9-muted);
+  --brand-v9-gauge-line: color-mix(in srgb, var(--brand-machine-foreground) 45%, var(--brand-v9-paper));
+
+  /* The fill turns with the page: machine foreground under machine ink, the strongest contrast on it. The orange
+     is a mark and a link, at full strength on ink. The selection wash and its edge are neutral. */
+  --brand-v9-fill: var(--brand-machine-foreground);
+  --brand-v9-on-fill: var(--brand-machine-ink);
+  --brand-v9-accent: var(--brand-machine-accent);
+  --brand-v9-accent-ink: var(--brand-machine-accent);
+  --brand-v9-accent-soft: color-mix(in srgb, var(--brand-machine-foreground) 8%, var(--brand-v9-paper));
+  --brand-v9-accent-soft-2: color-mix(in srgb, var(--brand-machine-foreground) 13%, var(--brand-v9-paper));
+  --brand-v9-accent-line: color-mix(in srgb, var(--brand-machine-foreground) 55%, var(--brand-v9-paper));
+  /* The deep accent is a heading's colour and what the fill moves toward on hover: on ink, the foreground. */
+  --brand-v9-accent-deep: var(--brand-machine-foreground);
+
+  /* Statuses: the solid is unchanged. Its ink keeps the solid's hue and chroma at a lightness that reads on ink
+     (mixing toward white washed them out to pastels), and its soft is a tint of the surface. */
+  --brand-v9-success-ink: oklch(from var(--brand-v9-success-solid) 0.8 c h);
+  --brand-v9-success-soft: color-mix(in oklab, var(--brand-v9-success-solid) 11%, var(--brand-v9-paper));
+  --brand-v9-warning-ink: oklch(from var(--brand-v9-warning-solid) 0.8 c h);
+  --brand-v9-warning-soft: color-mix(in oklab, var(--brand-v9-warning-solid) 11%, var(--brand-v9-paper));
+  --brand-v9-danger-ink: oklch(from var(--brand-v9-danger-solid) 0.8 c h);
+  --brand-v9-danger-soft: color-mix(in oklab, var(--brand-v9-danger-solid) 11%, var(--brand-v9-paper));
+  --brand-v9-info-ink: oklch(from var(--brand-v9-info-solid) 0.8 c h);
+  --brand-v9-info-soft: color-mix(in oklab, var(--brand-v9-info-solid) 11%, var(--brand-v9-paper));
+  --brand-v9-urgent-row-wash: color-mix(in oklab, var(--brand-v9-danger-solid) 5%, var(--brand-v9-paper));
+  --brand-v9-attention-wash: color-mix(in oklab, var(--brand-v9-warning-solid) 5%, var(--brand-v9-paper));
+
+  /* People and categories, by the same rule: the mark stays, the ink lifts, the soft tints the surface. */
+  --brand-v9-person-azure-ink: oklch(from var(--brand-v9-person-azure-mark) 0.82 c h);
+  --brand-v9-person-azure-soft: color-mix(in oklab, var(--brand-v9-person-azure-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-person-jade-ink: oklch(from var(--brand-v9-person-jade-mark) 0.82 c h);
+  --brand-v9-person-jade-soft: color-mix(in oklab, var(--brand-v9-person-jade-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-person-rose-ink: oklch(from var(--brand-v9-person-rose-mark) 0.82 c h);
+  --brand-v9-person-rose-soft: color-mix(in oklab, var(--brand-v9-person-rose-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-person-bronze-ink: oklch(from var(--brand-v9-person-bronze-mark) 0.82 c h);
+  --brand-v9-person-bronze-soft: color-mix(in oklab, var(--brand-v9-person-bronze-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-person-green-ink: oklch(from var(--brand-v9-person-green-mark) 0.82 c h);
+  --brand-v9-person-green-soft: color-mix(in oklab, var(--brand-v9-person-green-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-blue-ink: oklch(from var(--brand-v9-tag-blue-mark) 0.82 c h);
+  --brand-v9-tag-blue-soft: color-mix(in oklab, var(--brand-v9-tag-blue-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-teal-ink: oklch(from var(--brand-v9-tag-teal-mark) 0.82 c h);
+  --brand-v9-tag-teal-soft: color-mix(in oklab, var(--brand-v9-tag-teal-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-purple-ink: oklch(from var(--brand-v9-tag-purple-mark) 0.82 c h);
+  --brand-v9-tag-purple-soft: color-mix(in oklab, var(--brand-v9-tag-purple-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-orange-ink: oklch(from var(--brand-v9-tag-orange-mark) 0.82 c h);
+  --brand-v9-tag-orange-soft: color-mix(in oklab, var(--brand-v9-tag-orange-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-pink-ink: oklch(from var(--brand-v9-tag-pink-mark) 0.82 c h);
+  --brand-v9-tag-pink-soft: color-mix(in oklab, var(--brand-v9-tag-pink-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-green-ink: oklch(from var(--brand-v9-tag-green-mark) 0.82 c h);
+  --brand-v9-tag-green-soft: color-mix(in oklab, var(--brand-v9-tag-green-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-yellow-ink: oklch(from var(--brand-v9-tag-yellow-mark) 0.82 c h);
+  --brand-v9-tag-yellow-soft: color-mix(in oklab, var(--brand-v9-tag-yellow-mark) 24%, var(--brand-v9-paper));
+  --brand-v9-tag-red-ink: oklch(from var(--brand-v9-tag-red-mark) 0.82 c h);
+  --brand-v9-tag-red-soft: color-mix(in oklab, var(--brand-v9-tag-red-mark) 24%, var(--brand-v9-paper));
+
+  /* Roles the canon points at paper or ink for a light page, said again for ink. The page sits a step under its
+     cards; a shadow is machine ink, never the (now light) text colour. */
+  --fx-ground: color-mix(in srgb, var(--brand-machine-foreground) 3%, var(--brand-machine-ink));
+  --fx-shadow-ink: var(--brand-machine-ink);
+  --fx-instrument-lift: 0 1px 2px color-mix(in srgb, var(--brand-machine-ink) 40%, transparent);
+  --fx-instrument-lift-hover: 0 4px 14px -4px color-mix(in srgb, var(--brand-machine-ink) 70%, transparent);
+  --fx-accent-fill-hover: color-mix(in oklab, var(--brand-machine-foreground) 84%, var(--brand-machine-ink));
+  --fx-danger-fill-ink: var(--brand-machine-foreground);
+  --fx-danger-ink: var(--brand-machine-foreground);
+}
+
+/* A product's own subtree (its tile, its chip) keeps white on its fill in the dark console too. */
+:root.dark[data-den="v9"][data-product="management"] [data-product]:not([data-product="management"]) {
+  --brand-v9-on-fill: var(--brand-machine-foreground);
+}

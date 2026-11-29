@@ -1,0 +1,918 @@
+/*
+ * The owner's side of a room: one bar, the room itself as its visitors see it
+ * (the visitor's own classes, components/rooms/visitor.module.css, drawn inside .paper), and one side panel. Layout
+ * only, on chassis tokens; every control is the den library's. The fields written in place on the page (the name,
+ * the message, a heading) take the type of the text they stand in for, so the page reads as the visitor's does.
+ */
+
+.room {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* The bar: name and state on the left, the actions on the right; it stays while the room scrolls under it. */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-2) var(--fx-space-4);
+  padding: var(--fx-space-2) var(--fx-page-px);
+  background: var(--fx-surface);
+  border-bottom: 1px solid var(--fx-line);
+}
+
+/* The name keeps room to be read: where the actions would leave it less (a published room on a tablet), they wrap
+   under it, as on a phone. */
+.barLead {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  min-width: 0;
+  flex: 1 1 400px;
+}
+
+.barBack {
+  flex: none;
+}
+
+.barName {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--fx-font-display);
+  font-size: var(--fx-text-lg, 1.0625rem);
+  font-weight: 600;
+  line-height: var(--fx-leading-title);
+}
+
+.barActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+
+.barFact {
+  color: var(--fx-muted);
+}
+
+.notice {
+  padding: var(--fx-space-4) var(--fx-page-px) 0;
+}
+
+/* The room and its panel. */
+.work {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  align-items: start;
+}
+
+.work[data-folded] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.work[data-folded] .side {
+  display: none;
+}
+
+.phoneTabs {
+  display: none;
+}
+
+.stage {
+  min-width: 0;
+  padding: var(--fx-space-5) var(--fx-page-px) var(--fx-space-10);
+}
+
+.canvas {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+/* The visitor's page, as a sheet on the owner's desk: its own white, its own accent, never the whole screen's height. */
+.canvas .paper {
+  min-height: 0;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  box-shadow: var(--fx-shadow-card);
+  overflow: clip;
+}
+
+.canvas .main {
+  padding: var(--fx-space-6) var(--fx-space-8) var(--fx-space-8);
+  max-width: calc(var(--room-measure) + var(--fx-space-8) * 2);
+}
+
+/* The room's bar starts on the same edge as the page under it. */
+.canvas .brandBar {
+  padding-inline: var(--fx-space-8);
+}
+
+.canvas .paper :global(.fx-empty) {
+  margin: 0 auto;
+}
+
+/* The name and the message, written where they are read. */
+.titleInput,
+.noteInput,
+.headingInput {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--fx-space-1);
+  margin-inline: calc(var(--fx-space-1) * -1);
+  border: 0;
+  border-radius: var(--fx-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  outline: none;
+  transition: background var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease);
+}
+
+.titleInput {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  line-height: inherit;
+}
+
+.titleInput:hover,
+.noteInput:hover,
+.headingInput:hover {
+  background: var(--fx-hover);
+}
+
+.titleInput:focus-visible,
+.noteInput:focus-visible,
+.headingInput:focus-visible {
+  background: var(--fx-surface);
+  box-shadow: 0 0 0 var(--fx-focus-width) var(--fx-focus);
+}
+
+.noteWrap {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+}
+
+.noteInput {
+  width: calc(100% + var(--fx-space-2));
+  resize: none;
+  overflow: hidden;
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+}
+
+.noteInput::placeholder,
+.headingInput::placeholder {
+  color: var(--fx-muted);
+  opacity: 1;
+}
+
+.noteHint {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  display: none;
+}
+
+.noteWrap:focus-within .noteHint:not(:empty) {
+  display: block;
+}
+
+.headingRow {
+  min-width: 0;
+}
+
+.headingInput {
+  max-width: 100%;
+  font-weight: 600;
+}
+
+/* One item: the visitor's own card, with the owner's handle before it and one quiet menu at its end. */
+.sortable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sortable.dense {
+  gap: var(--fx-space-2);
+}
+
+.sortable.dense .row {
+  min-height: 56px;
+  padding: var(--fx-space-3);
+}
+
+/* The menu has Move up and Move down, so the list's own nudges are not drawn twice. */
+.sortable :global(.fx-sortable-actions) {
+  display: none;
+}
+
+.sortable :global(.fx-sortable-item) {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.sortable :global(.fx-sortable-content) {
+  min-width: 0;
+}
+
+/* The handle waits in the page's left margin and shows as the row is reached. */
+.sortable :global(.fx-sortable-grip) {
+  position: absolute;
+  left: calc(var(--fx-space-6) * -1);
+  top: var(--fx-space-4);
+  opacity: 0;
+  transition: opacity var(--fx-motion) var(--fx-ease);
+}
+
+.sortable :global(.fx-sortable-item):hover :global(.fx-sortable-grip),
+.sortable :global(.fx-sortable-grip):focus-visible,
+.sortable :global(.fx-sortable-item)[data-dragging] :global(.fx-sortable-grip) {
+  opacity: 1;
+}
+
+.sortable :global(.fx-sortable-grip):disabled {
+  display: none;
+}
+
+.row {
+  align-items: flex-start;
+}
+
+.rowNote {
+  margin: var(--fx-space-1) 0 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.rowTools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-1);
+  margin: calc(var(--fx-space-1) * -1) calc(var(--fx-space-2) * -1) 0 0;
+}
+
+.rowMore {
+  color: var(--fx-muted);
+}
+
+.dropHint {
+  composes: fx-btn fx-btn-ghost from global;
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  border: 1px dashed var(--fx-line-strong);
+  color: var(--fx-muted);
+}
+
+.addRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+}
+
+.blank {
+  display: flex;
+  justify-content: center;
+}
+
+.publishedLink {
+  margin: var(--fx-space-3) 0 var(--fx-space-2);
+  display: flex;
+  gap: var(--fx-space-2);
+  align-items: center;
+}
+
+.publishedLink > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The custom front page, framed as the visitor meets it: a quiet caption with its controls, then the page itself. */
+.homeFrame {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  overflow: clip;
+  background: var(--fx-surface);
+}
+
+.homeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2) var(--fx-space-3);
+  padding: var(--fx-space-2) var(--fx-space-3) var(--fx-space-2) var(--fx-space-4);
+  border-bottom: 1px solid var(--fx-line-soft);
+  background: var(--fx-surface-2);
+}
+
+/* Its controls may shrink to the line, so on a phone they wrap rather than run past the sheet's edge. */
+.homeBar .rowTools {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.homeText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-1) var(--fx-space-2);
+}
+
+/* A custom room: the page is the whole sheet, edge to edge, with its caption as the sheet's own head. */
+.homeWhole {
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--fx-line);
+}
+
+.homeWhole :global(.lib-artifact-frame) {
+  border: 0;
+  border-radius: 0;
+}
+
+/* What stands behind a custom room's page: its name, its welcome and its items, plainly not part of the page. */
+.holds {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.holds > p {
+  margin: 0;
+}
+
+.holdsField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+}
+
+.elementHelp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  margin-top: var(--fx-space-3);
+}
+
+.elementHelp > p {
+  margin: 0;
+}
+
+.elementList {
+  margin: 0;
+  padding-left: var(--fx-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+}
+
+.elementCode {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: var(--fx-space-3);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+  font-family: var(--brand-font-mono), ui-monospace, monospace;
+  font-size: var(--fx-text-xs);
+  white-space: pre;
+}
+
+.homeStage {
+  min-height: 160px;
+}
+
+.homeNote {
+  margin: 0;
+  padding: var(--fx-space-4);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-ui);
+}
+
+/* A page that follows its space's own order: said in its row, where its handle would be. */
+.followsNote {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fx-space-1);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-xs);
+  cursor: help;
+}
+
+.newer {
+  color: var(--fx-accent-ink);
+}
+
+/* A section's heading as a row of the list: its name, its count, its menu at the line's end. */
+.headLine {
+  align-items: center;
+  min-height: var(--fx-control-h);
+  padding-top: var(--fx-space-3);
+}
+
+.headTools {
+  margin-left: auto;
+}
+
+.plainHead {
+  list-style: none;
+}
+
+.sortable :global(.fx-sortable-item)[data-sort-id^="head:"] :global(.fx-sortable-grip) {
+  top: calc(var(--fx-space-3) + (var(--fx-control-h) - var(--fx-control-h-sm)) / 2);
+}
+
+.sortable :global(.fx-sortable-item)[data-sort-id^="head:"] .dropHint {
+  margin-top: var(--fx-space-2);
+}
+
+/* The row being carried lifts off the page. */
+.sortable :global(.fx-sortable-item)[data-dragging] .row {
+  border-color: var(--ra);
+  box-shadow: var(--fx-shadow-pop, var(--fx-shadow-card));
+}
+
+/* On the owner's desk the page does not come up part by part each time the list is saved. */
+.canvas .paper .main > * {
+  animation: none;
+}
+
+/* The question box people get, shown as it will stand: there, and plainly not for use here. */
+.askGhost > section {
+  margin-top: 0;
+  border-style: dashed;
+}
+
+.askGhost textarea,
+.askGhost button {
+  pointer-events: none;
+}
+
+/* The ways to make a custom front page: one plain choice a row. */
+.wayList {
+  list-style: none;
+  margin: var(--fx-space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+}
+
+/* A way is the library's button, as tall as its two lines and read from the left. */
+.wayRow {
+  composes: fx-btn from global;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  justify-content: flex-start;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-3) var(--fx-space-4);
+  text-align: start;
+  white-space: normal;
+}
+
+.wayIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--fx-radius);
+  background: var(--fx-accent-soft, var(--fx-surface-2));
+  color: var(--fx-accent-ink);
+}
+
+.wayText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wayText > span {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.wayEmpty {
+  margin: 0;
+  padding: var(--fx-space-4);
+  border: 1px dashed var(--fx-line-strong);
+  border-radius: var(--fx-radius-lg);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-ui);
+}
+
+.wayCode {
+  font-family: var(--brand-font-mono), ui-monospace, monospace;
+  font-size: var(--fx-text-sm);
+}
+
+.wayBusy {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-ui);
+}
+
+/* What several people have still to do at the room's steps, said once over the list. */
+.standingNote {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fx-space-2);
+  padding: var(--fx-space-2) var(--fx-space-3);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.standingNote > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.wholes,
+.hiddenList,
+.pickList,
+.readers,
+.events,
+.questions,
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.wholes {
+  gap: var(--fx-space-2);
+}
+
+.wholeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.wholeRow > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.hiddenList {
+  gap: var(--fx-space-3);
+}
+
+.hiddenList li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--fx-space-1) var(--fx-space-3);
+}
+
+.pickList {
+  gap: var(--fx-space-2);
+  margin-bottom: var(--fx-space-4);
+}
+
+.pickRow {
+  composes: fx-btn from global;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.pickRow > span:first-of-type {
+  flex: 1;
+  text-align: start;
+}
+
+.newRoom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+}
+
+/* The side panel. */
+.side {
+  position: sticky;
+  top: 53px;
+  box-sizing: border-box;
+  height: calc(100dvh - 53px - var(--fx-head-h, 52px));
+  overflow-y: auto;
+  padding: var(--fx-space-3) var(--fx-space-4) var(--fx-space-8);
+  background: var(--fx-surface);
+  border-left: 1px solid var(--fx-line);
+}
+
+.foldedRail {
+  position: sticky;
+  top: 53px;
+  padding: var(--fx-space-3) var(--fx-space-2);
+}
+
+.tabPanel[hidden] {
+  display: none;
+}
+
+.tabPanel {
+  padding-top: var(--fx-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-6);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-6);
+}
+
+.panelSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.panelHeadRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-2);
+}
+
+.panelHead {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  font-size: var(--fx-text-ui);
+  font-weight: 600;
+}
+
+.panelCount {
+  color: var(--fx-muted);
+  font-weight: 400;
+}
+
+.panelNote {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+}
+
+.panelMore {
+  align-self: flex-start;
+}
+
+.unsent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-3);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+  font-size: var(--fx-text-sm);
+}
+
+/* One person: face and address, where they stand under it, their link and menu at the end. */
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--fx-space-1) var(--fx-space-2);
+  padding: var(--fx-space-3) 0;
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.person:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.personMain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+}
+
+.personState {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.personActions {
+  grid-row: 1;
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-1);
+}
+
+.standing {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-1);
+}
+
+.renew {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+
+.meta {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.readers {
+  gap: var(--fx-space-3);
+}
+
+.readers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-2);
+}
+
+.readerWhen {
+  flex: none;
+  color: var(--fx-muted);
+}
+
+.events {
+  gap: var(--fx-space-3);
+  font-size: var(--fx-text-sm);
+}
+
+.events li {
+  display: flex;
+  flex-direction: column;
+}
+
+.events small {
+  color: var(--fx-muted);
+}
+
+.questions {
+  gap: var(--fx-space-4);
+}
+
+/* A phone: the bar's actions wrap under the name, and the room and each part of the panel are tabs of one strip. */
+@media (max-width: 1099px) {
+  .work,
+  .work[data-folded] {
+    display: block;
+  }
+
+  .phoneTabs {
+    display: block;
+    padding: var(--fx-space-2) var(--fx-page-px) 0;
+    background: var(--fx-surface);
+    border-bottom: 1px solid var(--fx-line);
+  }
+
+  .work:not([data-pane="room"]) .stage {
+    display: none;
+  }
+
+  .work[data-pane="room"] .side,
+  .foldedRail,
+  .foldButton,
+  .sideTabs > :global(.fx-tabs-bar) {
+    display: none;
+  }
+
+  .work[data-folded] .side,
+  .side {
+    display: block;
+    position: static;
+    height: auto;
+    border-left: 0;
+    padding: var(--fx-space-2) var(--fx-page-px) var(--fx-space-10);
+  }
+
+  .work[data-pane="room"] .side {
+    display: none;
+  }
+
+  .stage {
+    padding: var(--fx-space-4) var(--fx-space-3) var(--fx-space-10);
+  }
+
+  .canvas .main {
+    padding: var(--fx-space-5) var(--fx-space-4) var(--fx-space-8);
+  }
+
+  .canvas .brandBar {
+    padding-inline: var(--fx-space-4);
+  }
+
+  /* No margin to wait in: the handle is drawn on the card's own edge, always there for a finger. */
+  .sortable :global(.fx-sortable-grip) {
+    left: calc(var(--fx-space-4) * -1);
+    opacity: 1;
+  }
+
+  /* A heading's handle stands on the same edge, so its name starts clear of it. */
+  .headLine {
+    padding-left: var(--fx-space-4);
+  }
+
+  .bar {
+    position: static;
+  }
+}
+
+@media (max-width: 599px) {
+  /* The strip under the bar has Share and Activity (with its count): the bar keeps Preview and the one action. */
+  .barFact,
+  .barWaiting,
+  .barAccess {
+    display: none;
+  }
+
+  .barActions {
+    width: 100%;
+  }
+
+  /* The custom front page's caption: its name on a line of its own, its controls under it. */
+  .homeText {
+    flex-basis: 100%;
+  }
+
+  /* An item whose tools hold "Newer version, publish it" is wider than a phone leaves its title, which was crushed to a
+     letter a line (readiness L21): the tools go under the title, at the row's end. */
+  .row:has(.newer) {
+    flex-wrap: wrap;
+  }
+
+  .row:has(.newer) .rowTools {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titleInput,
+  .noteInput,
+  .headingInput {
+    transition: none;
+  }
+}

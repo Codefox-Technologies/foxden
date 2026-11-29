@@ -1,0 +1,23 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+
+.env
+.env.local
+.env*.local
+
+*.tsbuildinfo
+next-env.d.ts
+
+.DS_Store
+*.pem
+
+# Nightly pg_dump target on the box (deploy/backup.sh) — never committed.
+/backups/
+
+# Local browser fixtures and reports.
+/tests/e2e/.*-state.json
+/playwright-report/
+/test-results/

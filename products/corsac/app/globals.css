@@ -1,0 +1,93 @@
+/* The suite chassis — @codefox/brand, reached through the packages/brand
+ * symlink this app already uses for its fonts. Corsac is a den-family
+ * product: under canon v9 its lapis on the white page, the tinted ink and
+ * greys, the one focus recipe, control geometry and motion curve that every
+ * den product shares.
+ *
+ * The module CSS below it names these tokens rather than restating their
+ * values: every literal hex that was byte-equal to a chassis token now reads
+ * `var(--fx-*)`, and lib/test/contrast.test.ts fails a module that writes one
+ * back. The gate resolves `var(--fx-*)` through these files, so a rule on the
+ * chassis stays measured rather than going quiet.
+ *
+ * What is still literal is what cannot follow a token: the phone leg of the
+ * signing handoff (app/h/[code]/phone.module.css, light by design whatever
+ * the theme), the logo's parent orange, and the palettes no CSS reaches
+ * (lib/seal/certificate.ts's PDF, lib/email/brand.ts's emails).
+ *
+ * No dark canvas here yet, and it is not one import away. The modules would
+ * follow the tokens, but den canon v9 is light only (den-v9.css §1, §13) and
+ * re-points every --fx-* role at light species tokens under
+ * :root[data-den="v9"], which app/layout.tsx always sets: den-dark.css would
+ * buy nothing beneath it. A dark canvas is a canon decision first. */
+@import "../packages/brand/dist/core.css";
+@import "../packages/brand/dist/product-corsac.css";
+@import "../packages/brand/css/den.css";
+@import "../packages/brand/css/ui.css";
+@import "../packages/brand/css/shell.css";
+@import "../packages/brand/css/palette.css";
+/* Den canon v9 and the den
+   library's kit, in the order the chassis
+   documents: the v9 tokens, then den-v9.css which re-points every --fx-* role
+   at them, then the kit whose families read those roles and nothing else.
+   After everything above, so v9 wins where it overlaps den.css. Every v9
+   rule is scoped under :root[data-den="v9"], so nothing here applies until
+   app/layout.tsx sets that attribute on <html>. The canon is light only, and
+   so is Corsac (no den-dark.css), so there is no light-only guard to add. */
+@import "../packages/brand/dist/v9/core.css";
+@import "../packages/brand/dist/v9/product-corsac.css";
+@import "../packages/brand/css/den-v9.css";
+@import "../packages/brand/css/kit.css";
+/* The bug-report button and dialog. Its own file because it is the one piece
+   of chassis that also has to render in the products with no chassis, so
+   every colour in it is `var(--fx-*, <token>)` rather than a bare var. Here
+   the vars above resolve and it wears Corsac's lapis. */
+@import "../packages/brand/css/bug-report.css";
+/* The suite's "updated to version" notice (react/Updates.tsx). */
+@import "../packages/brand/css/updates.css";
+
+/* Fleet type stack — the font-family variables come from next/font/local in
+   app/layout.tsx. */
+body {
+  /* The UA's 8px margin framed every screen in white and made the builder,
+     sized to the viewport, scroll by 16px. The shell paints the ground. */
+  margin: 0;
+  font-family: var(--font-source-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* The dotted paper (den.css --fx-texture), so a screen outside the shell
+     (sign-in, setup, a 404) never shows the UA's bare white. */
+  background: var(--fx-texture, none), var(--fx-ground);
+}
+
+/* Form controls size border-box so `width: 100%` means the box you see.
+   The app deliberately ships no global reset (its layouts are hand-tuned
+   content-box), but every padded full-width input was overflowing its
+   card by its own padding — selects are border-box per the UA stylesheet,
+   which is why panels looked ragged where an input sat under a select. */
+input,
+textarea,
+button {
+  box-sizing: border-box;
+}
+
+/* Native check/radio marks take the button fill rather than UA blue: the
+   same fill the primary buttons carry (under canon v9 the species blue,
+   6.52:1 under white; before it, the gated stone cut, because the mid stone
+   #948C82 fails white glyphs at 3.3:1). */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--fx-accent-fill);
+}
+
+/* Touch. Every control here draws its own pressed state (the chassis'
+   --fx-press-scale, a ground change), so the UA's grey tap flash on top of it
+   is a second, off-brand one; and a control that is not a zoom target should
+   not wait out the double-tap delay before it answers. The focus ring is
+   untouched — this is the tap flash only. Zero specificity, so a module
+   that needs `touch-action: none` (a drag handle, a signing pad) wins. */
+:where(a, button, label, summary, [role="button"]) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, [role="button"]) {
+  touch-action: manipulation;
+}

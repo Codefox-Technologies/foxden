@@ -1,0 +1,18 @@
+{
+  "about": "A room's owner adding a Fennec document to a Library room: Library asks Fennec's find, as them, for the document by its id, and Fennec answers it with its pin, the latest version that may go outside and that version's SHA-256. A document that may not go outside (internal, confidential or retired) comes back with no pin, and Library does not add it.",
+  "app": "fennec",
+  "request": { "v": 1, "op": "find", "q": "dcm_0kzq3v9a1apexproposal", "types": ["document"], "limit": 20 },
+  "answer": {
+    "v": 1,
+    "records": [
+      {
+        "ref": "document/dcm_0kzq3v9a1apexproposal",
+        "title": "Apex proposal",
+        "detail": "Apex Holdings",
+        "url": "https://crm.example.test/deals/dl_0kzq3v9a1apexrigging#documents",
+        "state": "sent",
+        "pin": { "version": "dcv_0kzq3v9a1apexproposal2", "sha256": "07c0563caa901e09637a7f6b55ac3e0182f9409f254a9c5ee7c81a46aee03a8e" }
+      }
+    ]
+  }
+}

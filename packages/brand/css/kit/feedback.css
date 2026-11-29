@@ -1,0 +1,245 @@
+/* Feedback and measured quantities. The chassis owns every colour, focus ring
+   and motion curve. Machines have provenance, never their own colour. */
+@layer components {
+  .fx-alert, .fx-banner, .fx-insight, .fx-progress, .fx-meter, .fx-progress-ring, .fx-route-state {
+    font-family: var(--fx-font-body, "Source Sans 3"), sans-serif;
+    font-weight: 400;
+  }
+  .fx-alert, .fx-banner {
+    --fx-notice-ink: var(--fx-ink-2, var(--fx-muted));
+    --fx-notice-ground: var(--fx-surface);
+    --fx-notice-edge: color-mix(in oklab, var(--fx-notice-ink) 28%, var(--fx-line));
+    display: flex; align-items: flex-start; gap: 10px; min-width: 0;
+    box-sizing: border-box; color: var(--fx-ink); font-size: 14px; line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  :is(.fx-alert, .fx-banner)[data-tone="info"] {
+    --fx-notice-ink: var(--fx-info, var(--fx-muted));
+    --fx-notice-ground: var(--fx-info-soft, var(--fx-surface-2));
+  }
+  :is(.fx-alert, .fx-banner)[data-tone="success"] {
+    --fx-notice-ink: var(--fx-success);
+    --fx-notice-ground: var(--fx-success-soft, var(--fx-surface));
+  }
+  :is(.fx-alert, .fx-banner)[data-tone="warning"] {
+    --fx-notice-ink: var(--fx-warn);
+    --fx-notice-ground: var(--fx-warn-soft, var(--fx-surface));
+  }
+  :is(.fx-alert, .fx-banner)[data-tone="danger"] {
+    --fx-notice-ink: var(--fx-danger);
+    --fx-notice-ground: var(--fx-danger-soft);
+  }
+  :is(.fx-alert, .fx-banner)[data-tone="plain"] { --fx-notice-edge: var(--fx-line); }
+  .fx-alert { container: notice / inline-size; inline-size: 100%; min-inline-size: 0; padding: 12px 20px; border: 1px solid var(--fx-notice-edge); border-radius: var(--fx-radius); background: var(--fx-notice-ground);  box-sizing: border-box; }
+  .fx-alert[data-size="touch"] { padding: 16px 20px; }
+  .fx-alert[data-size="sm"] { padding: 8px 10px; gap: 8px; }
+  .fx-alert[data-size="xs"] { padding: 6px 8px; gap: 6px; }
+  .fx-alert-content { flex: 1; min-width: 0; }
+  .fx-notice-icon { display: inline-flex; flex: none; color: var(--fx-notice-ink); padding-top: 2px; }
+  .fx-notice-icon > svg { width: 16px; height: 16px; }
+  .fx-notice-title { font-size: 14px; font-weight: 600; color: var(--fx-ink); }
+  .fx-notice-body { font-size: 14px; font-weight: 400; color: var(--fx-ink-2, var(--fx-muted)); }
+  .fx-alert[data-size="sm"] .fx-notice-body { font-size: 13px; }
+  .fx-alert[data-size="xs"] .fx-notice-body { font-size: 12px; }
+  .fx-alert[data-size="sm"] .fx-notice-icon > svg { width: 14px; height: 14px; }
+  .fx-alert[data-size="xs"] .fx-notice-icon > svg { width: 12px; height: 12px; }
+  :is(.fx-alert, .fx-banner) a:not(.fx-btn) { color: var(--fx-ink); text-decoration: underline; text-underline-offset: 3px; border-radius: var(--fx-radius); }
+  :is(.fx-alert, .fx-banner) a:not(.fx-btn):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-notice-body > :first-child { margin-top: 0; }
+  .fx-notice-body > :last-child { margin-bottom: 0; }
+  .fx-notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+  .fx-notice-actions > * { max-width: 100%; overflow-wrap: break-word; white-space: normal; }
+  /* The row wraps first; a label wider than a narrow container may wrap too. */
+  .fx-notice-actions > .fx-btn { white-space: nowrap; overflow-wrap: normal; }
+  @container notice (width < 320px) {
+    .fx-notice-actions > .fx-btn { width: 100%; white-space: normal; height: auto; min-height: var(--fx-control-h); padding-block: 6px; }
+  }
+  .fx-alert .fx-notice-actions { margin-top: 10px; }
+  .fx-notice-dismiss { flex: none; color: var(--fx-muted); }
+  .fx-banner { border-radius: var(--fx-radius); align-items: center; flex-wrap: wrap; padding: 10px 20px; border-block: 1px solid var(--fx-notice-edge); background: var(--fx-notice-ground); }
+  .fx-banner-content { flex: 1 1 240px; min-width: 0; }
+  .fx-banner > .fx-notice-actions { margin-inline-start: auto; }
+  .fx-alert:focus-visible, .fx-banner:focus-visible, .fx-insight:focus-visible,
+  .fx-progress:focus-visible, .fx-progress-ring:focus-visible, .fx-meter:focus-visible,
+  .fx-badge:focus-visible, .fx-route-state:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
+  }
+
+  .fx-insight-frame { container: feedback-insight / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-insight { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(40%); gap: 12px; min-width: 0; padding: 16px 20px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-ink); overflow-wrap: anywhere; }
+  .fx-insight-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; grid-column: 1 / -1; min-width: 0; }
+  .fx-insight-title { display: flex; align-items: center; gap: 8px; flex: 1 1 160px; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.5; }
+  .fx-insight-icon { display: inline-flex; align-items: center; flex: none; color: var(--fx-ink-2, var(--fx-muted)); }
+  .fx-insight-icon > svg { width: 14px; height: 14px; }
+  .fx-insight-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin: 0; }
+  .fx-insight-fact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 3px 10px; max-width: 100%; box-sizing: border-box; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-pill); font-size: 13px; line-height: 1.5; }
+  .fx-insight-fact dt { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--fx-muted); font-weight: 400; }
+  .fx-insight-fact dd { margin: 0; min-width: 0; font-size: 14px; font-weight: 600; color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+  .fx-insight-body { grid-column: 1 / -1; max-width: 72ch; font-size: 15px; font-weight: 400; line-height: 1.6; }
+  .fx-insight-body > :first-child { margin-top: 0; }
+  .fx-insight-body > :last-child { margin-bottom: 0; }
+  .fx-insight-source { font-size: 13px; font-weight: 400; min-width: 0; align-self: center; color: var(--fx-muted); }
+  .fx-insight-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; align-self: end; justify-self: end; font-size: 13px; }
+  .fx-insight[data-variant="inline"] { padding: 12px 16px; gap: 6px 16px; }
+  .fx-insight[data-variant="inline"] .fx-insight-head { grid-column: 1; }
+  .fx-insight[data-variant="inline"] .fx-insight-body { grid-column: 1; font-size: 14px; }
+  .fx-insight[data-variant="inline"] .fx-insight-action { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  @media (max-width: 639px) {
+    .fx-insight { display: flex; flex-direction: column; padding: 16px 20px; }
+    .fx-insight-action { align-self: flex-start; }
+    /* Centred in a column, the source would size to its full line and never wrap. */
+    .fx-insight-source { align-self: stretch; }
+    .fx-banner { padding-inline: 12px; }
+  }
+  @container feedback-insight (max-width: 560px) {
+    .fx-insight[data-variant] .fx-insight-action { grid-column: 1 / -1; grid-row: auto; justify-self: start; }
+    .fx-insight[data-variant] .fx-insight-head, .fx-insight[data-variant] .fx-insight-body, .fx-insight[data-variant] .fx-insight-source { grid-column: 1 / -1; }
+    .fx-insight[data-variant] .fx-insight-source { align-self: stretch; }
+  }
+
+  .fx-progress, .fx-meter, .fx-progress-ring { min-width: 0; border-radius: var(--fx-radius); color: var(--fx-ink); }
+  .fx-progress, .fx-meter { --fx-measure-fill: var(--fx-accent-fill); --fx-measure-soft: var(--fx-accent-soft); }
+  :is(.fx-progress, .fx-meter)[data-tone="success"] { --fx-measure-fill: var(--fx-success); --fx-measure-soft: var(--fx-success-soft, var(--fx-surface-2)); }
+  :is(.fx-progress, .fx-meter)[data-tone="warning"] { --fx-measure-fill: var(--fx-warn); --fx-measure-soft: var(--fx-warn-soft, var(--fx-surface-2)); }
+  :is(.fx-progress, .fx-meter)[data-tone="danger"] { --fx-measure-fill: var(--fx-danger); --fx-measure-soft: var(--fx-danger-soft); }
+  /* A person's measure wears their hue (canon 7.9), never a status. */
+  .fx-meter[data-hue="azure"] { --fx-measure-fill: var(--fx-person-azure-mark, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 240)); --fx-measure-soft: var(--fx-person-azure-soft, var(--fx-surface-2)); }
+  .fx-meter[data-hue="jade"] { --fx-measure-fill: var(--fx-person-jade-mark, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 170)); --fx-measure-soft: var(--fx-person-jade-soft, var(--fx-surface-2)); }
+  .fx-meter[data-hue="rose"] { --fx-measure-fill: var(--fx-person-rose-mark, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 350)); --fx-measure-soft: var(--fx-person-rose-soft, var(--fx-surface-2)); }
+  .fx-meter[data-hue="bronze"] { --fx-measure-fill: var(--fx-person-bronze-mark, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 70)); --fx-measure-soft: var(--fx-person-bronze-soft, var(--fx-surface-2)); }
+  .fx-meter[data-hue="green"] { --fx-measure-fill: var(--fx-person-green-mark, oklch(var(--fx-avatar-ink-l) var(--fx-avatar-ink-c) 140)); --fx-measure-soft: var(--fx-person-green-soft, var(--fx-surface-2)); }
+  .fx-measure-label { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--fx-muted); line-height: 1.5; overflow-wrap: anywhere; }
+  .fx-measure-value { font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; min-width: 0; max-width: 100%; margin-inline-start: auto; color: var(--fx-muted); }
+  .fx-progress-track, .fx-meter-track { position: relative; height: 6px; border-radius: var(--fx-radius-pill); background: var(--fx-grey-soft, var(--fx-surface-2)); }
+  .fx-progress-track { overflow: hidden; }
+  .fx-progress[data-size="sm"] .fx-progress-track { height: 4px; }
+  .fx-progress-fill, .fx-meter-fill { display: block; height: 100%; border-radius: inherit; background: var(--fx-measure-fill); transition: width var(--fx-motion) var(--fx-ease); }
+  .fx-progress[data-indeterminate] .fx-progress-fill { width: 50%; animation: fx-feedback-travel 1.6s var(--fx-ease) infinite; }
+  @keyframes fx-feedback-travel { from { transform: translateX(-100%); } to { transform: translateX(200%); } }
+  /* Work in progress travels the reading way: the track is mirrored, so the band enters from the right. */
+  :is(.fx-progress[data-indeterminate] .fx-progress-track, .fx-nav-progress):dir(rtl) { scale: -1 1; }
+
+  .fx-progress-ring { display: inline-flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; }
+  .fx-ring-dial { position: relative; flex: none; }
+  .fx-ring-dial svg { display: block; }
+  .fx-ring-track, .fx-ring-fill { fill: none; }
+  .fx-ring-track { stroke: var(--fx-grey-soft, var(--fx-surface-2)); }
+  .fx-ring-fill { stroke: var(--fx-accent-fill); transition: stroke-dashoffset var(--fx-motion) var(--fx-ease); }
+  .fx-ring-value { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 600 14px/1 var(--fx-font-display, "Sora", sans-serif); font-variant-numeric: tabular-nums; }
+  .fx-ring-value > span { font-size: 12px; }
+  .fx-progress-ring[data-size="lg"] .fx-ring-value { font-size: 22px; }
+  .fx-progress-ring[data-size="lg"] .fx-ring-value > span { font-size: 12px; }
+  /* ProgressRing's seconds hand: a dot on an inner circle, stepped by the caller's render (never a running animation). */
+  .fx-progress-ring[data-steps] .fx-ring-fill { transition: none; }
+  .fx-ring-hand { position: absolute; inset: 18%; pointer-events: none; }
+  .fx-ring-hand::before { content: ""; position: absolute; inset-inline-start: calc(50% - 3px); top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--fx-ink); }
+  .fx-ring-label { font-size: 12px; font-weight: 600; color: var(--fx-muted); line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
+
+  .fx-badge { border-radius: var(--fx-radius); display: inline-flex; position: relative; vertical-align: middle; width: fit-content; max-width: 100%; }
+  .fx-badge-mark { position: absolute; inset-block-start: 0; inset-inline-end: 0; transform: translate(35%, -35%); display: inline-flex; pointer-events: none; border-radius: var(--fx-radius-pill); box-shadow: 0 0 0 2px var(--fx-surface); }
+  .fx-badge-mark:dir(rtl) { transform: translate(-35%, -35%); }
+  .fx-badge-mark[data-dot] { width: 8px; height: 8px; background: var(--fx-grey-mark, var(--fx-muted)); }
+  .fx-badge-mark[data-dot][data-tone="urgent"] { background: var(--fx-danger-fill); }
+
+  .fx-ring-pending { display: block; font-size: 12px; font-weight: 500; }
+
+  .fx-meter[data-inline] { display: inline-block; font-size: 12px; font-weight: 500; width: 72px; max-width: 100%; vertical-align: middle; }
+  .fx-meter-fill { position: relative; }
+  .fx-meter-range { position: absolute; top: -2px; height: 10px; box-sizing: border-box; border: 0; border-radius: 3px; background: var(--fx-measure-soft); }
+  .fx-meter-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-inline-start: -1px; border-radius: 1px; background: var(--fx-grey-mark, var(--fx-muted)); box-shadow: 0 0 0 1px var(--fx-surface); }
+
+  .fx-route-state { width: 100%; max-width: 1360px; min-width: 0; margin-inline: auto; border-radius: var(--fx-radius); color: var(--fx-ink); }
+  .fx-route-title { margin: 0; font: 600 24px/1.3 var(--fx-font-display, "Sora", sans-serif); letter-spacing: var(--fx-track-title); overflow-wrap: anywhere; }
+  .fx-route-body { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 32px 16px; min-width: 0; text-align: center; }
+  .fx-route-fox { max-width: 100%; }
+  .fx-route-mark { display: grid; place-items: center; inline-size: 64px; block-size: 64px; border-radius: 50%; background: var(--fx-surface-2); color: var(--fx-ink-2, var(--fx-muted)); }
+  .fx-route-hint { margin: 0; max-width: 52ch; font-size: 13px; font-weight: 400; line-height: 1.6; color: var(--fx-ink-2, var(--fx-muted)); overflow-wrap: anywhere; }
+  .fx-route-digest { margin: 0; padding: 6px 10px; max-width: 100%; box-sizing: border-box; border-radius: var(--fx-radius); background: var(--fx-grey-soft, var(--fx-surface-2)); color: var(--fx-muted); font-size: 12px; font-weight: 500; line-height: 1.6; overflow-wrap: anywhere; }
+  .fx-route-digest code { font-family: var(--fx-instrument-mono, "Fragment Mono", monospace); }
+  .fx-route-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 16px; max-width: 100%; font-size: 14px; }
+  .fx-route-actions > * { max-width: 100%; white-space: nowrap; overflow-wrap: normal; }
+  .fx-nav-progress { position: fixed; inset-block-start: 0; inset-inline: 0; height: 2px; z-index: 100; overflow: hidden; pointer-events: none; }
+  .fx-nav-progress-band { display: block; width: 50%; height: 100%; background: var(--fx-accent-fill); animation: fx-feedback-travel 1.6s var(--fx-ease) infinite; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fx-progress-fill, .fx-meter-fill, .fx-ring-fill, .fx-nav-progress-band { transition: none; animation: none; }
+    .fx-progress[data-indeterminate] .fx-progress-fill { animation: none; transform: none; width: 50%; }
+  }
+  @media (forced-colors: active) {
+    .fx-progress-track, .fx-meter-track { border: 1px solid CanvasText; }
+    .fx-progress-fill, .fx-meter-fill, .fx-nav-progress-band { background: Highlight; forced-color-adjust: none; }
+    .fx-ring-track { stroke: CanvasText; }
+    .fx-ring-fill { stroke: Highlight; forced-color-adjust: none; }
+    .fx-meter-tick { background: CanvasText; }
+  }
+
+  /* Under the kit an empty state is a quiet panel. A dashed edge means "drop here" in this kit (FileDrop), so an
+     empty list drawn dashed read as a drop target. Inside a table cell or with `bare` it has no ground at all. */
+  .fx-empty { gap: 4px; border: 0; background: var(--fx-grey-soft, var(--fx-surface-2)); }
+  .fx-empty-bare, td > .fx-empty { background: none; }
+  .fx-empty-title { font-size: 16px; font-weight: 600; }
+  .fx-empty-hint { font-size: 14px; color: var(--fx-muted); }
+  .fx-empty-action { margin-top: 14px; }
+  .fx-notice-dismiss.fx-btn:active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  :is(.fx-alert, .fx-banner) a:not(.fx-btn):active, .fx-insight-source a:active { color: var(--fx-accent-deep, var(--fx-accent-ink)); text-decoration: underline; text-decoration-thickness: 2px; }
+  /* A busy ConfirmDialog's status line, a beat under its message. Empty, its margin collapses into the footer's. */
+  .fx-dialog-status { margin: 12px 0 0; }
+  /* Toaster's drawCheck: the success check draws itself in, starting one beat after the
+     toast so it lands as the toast settles. The path is about 20 units long. */
+  .fx-toast-glyph > svg { width: 12px; height: 12px; }
+  .fx-toast-success .fx-toast-glyph > svg > path { --ico-len: 20; stroke-dasharray: 20; animation: ico-draw var(--fx-motion-slow) var(--fx-ease) var(--fx-motion) both; }
+  @media (prefers-reduced-motion: reduce) { .fx-toast-success .fx-toast-glyph > svg > path { transition: none; animation: none; } }
+  /* LevelMeter (react/LevelMeter.tsx): a live sound level. The track is cut into --fx-level-n segments by the card's own
+     surface drawn over it; the canvas paints the lit run and the peak segment in --fx-level-ink and --fx-level-peak, which
+     the painter reads from the canvas's color and border-top-color. The track says what the level cannot. */
+  .fx-level {
+    --fx-level-n: 32; --fx-level-seg: calc(100% / var(--fx-level-n));
+    --fx-level-ink: var(--fx-grey-mark, var(--fx-muted)); --fx-level-peak: color-mix(in oklab, var(--fx-level-ink) 50%, var(--fx-surface));
+    position: relative; display: block; min-width: 0; block-size: 6px; overflow: hidden; background: var(--fx-grey-soft, var(--fx-surface-2));
+  }
+  .fx-level[data-tone="ink"] { --fx-level-ink: var(--fx-ink); }
+  .fx-level::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(var(--fx-level-seg) - 3px), var(--fx-surface) calc(var(--fx-level-seg) - 3px) var(--fx-level-seg)); }
+  .fx-level-fill { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; color: var(--fx-level-ink); border-top: 0 solid var(--fx-level-peak); }
+  .fx-level[data-track="danger"] { background: var(--fx-danger-soft); }
+  .fx-level[data-track="still"] { background: transparent; box-shadow: inset 0 0 0 1px var(--fx-line-strong); }
+  .fx-level[data-track="hatched"] { background: repeating-linear-gradient(135deg, var(--fx-line-strong) 0 2px, transparent 2px 5px); }
+  .fx-level[data-track="hairline"] { background: transparent; box-shadow: inset 0 -1px 0 var(--fx-line-strong); }
+  .fx-level[data-track="dotted"] { background: radial-gradient(circle, var(--fx-line-strong) 1px, transparent 1.5px) left center / 8px 100% repeat-x; }
+  @media (forced-colors: active) {
+    .fx-level { border: 1px solid CanvasText; }
+    .fx-level[data-track="danger"] { border-style: dashed; }
+    .fx-level[data-track="hairline"], .fx-level[data-track="dotted"] { border-width: 0 0 1px; }
+  }
+  /* PlaygroundNote (react/PlaygroundNote.tsx): the playground's standing "you are in a sandbox" card. Calm on purpose:
+     the accent tinted into the surface rather than a status colour, a pill for the label, ink for the one friendly line
+     and the muted grey for the limit. Chassis roles only, so the rail's turned roles (a dark ground) and a light page
+     both read; the compact form is the same pill as one round icon for a collapsed rail. */
+  .fx-playground-note {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; box-sizing: border-box;
+    padding: 10px 12px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg, 12px);
+    background: color-mix(in oklab, var(--fx-accent) 8%, var(--fx-surface));
+    color: var(--fx-ink); font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: 13px; font-weight: 400;
+    line-height: 1.45; overflow-wrap: anywhere;
+  }
+  .fx-playground-note > p { margin: 0; }
+  .fx-playground-note-label {
+    display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: var(--fx-radius-pill, 999px);
+    background: color-mix(in oklab, var(--fx-accent) 18%, transparent); color: var(--fx-accent-ink);
+    font-size: 12px; font-weight: 600; line-height: 1.4;
+  }
+  .fx-playground-note-label > svg { flex: none; width: 14px; height: 14px; }
+  .fx-playground-note-body { color: var(--fx-ink); }
+  .fx-playground-note-detail { color: var(--fx-muted); font-size: 12px; }
+  .fx-playground-note-link { font-size: 12px; font-weight: 500; }
+  .fx-playground-note-compact {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; inline-size: 32px; block-size: 32px; padding: 0;
+    border-color: transparent; border-radius: var(--fx-radius-pill, 999px);
+    background: color-mix(in oklab, var(--fx-accent) 18%, transparent); color: var(--fx-accent-ink);
+  }
+  .fx-playground-note-compact > svg { width: 16px; height: 16px; }
+  @media (forced-colors: active) {
+    .fx-playground-note { border-color: CanvasText; background: Canvas; color: CanvasText; }
+    .fx-playground-note-label, .fx-playground-note-compact { background: transparent; color: CanvasText; }
+    .fx-playground-note-compact { border: 1px solid CanvasText; }
+  }
+}

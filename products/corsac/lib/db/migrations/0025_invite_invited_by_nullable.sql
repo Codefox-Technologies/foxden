@@ -1,0 +1,14 @@
+-- 0025_invite_invited_by_nullable: an invitation Codefox Admin sends has no
+-- Corsac user behind it.
+--
+-- Admin imports a customer's people and, once it has granted them Corsac,
+-- asks Corsac to invite each one (`POST /api/admin/members`), so they appear on
+-- the People page before their first sign-in, with the role Admin chose. That
+-- invitation is claimed on the person's first central sign-in
+-- (`findOrCreateSsoUser`); no email is sent and nobody in Corsac clicked
+-- anything, so there is no `users.id` to record as the inviter.
+--
+--   invited_by  text NULL REFERENCES users(id)  — NULL is Codefox Admin.
+--
+-- Every existing row keeps its inviter; the foreign key is unchanged.
+ALTER TABLE user_invites ALTER COLUMN invited_by DROP NOT NULL;

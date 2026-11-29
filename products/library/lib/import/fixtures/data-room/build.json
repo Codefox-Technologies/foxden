@@ -1,0 +1,44 @@
+{
+  "about": "Two builds of the old data room (tools/data-room), in the shape its server reads (content.json and rooms.json), made up for tests: no real prospect's words. `current` is the build the live service runs (the slugs of 5 Oct 2026); `earlier` is a build from before the renames that lib/app.mjs's MOVED now redirects, so the fixture holds rows under old slugs as production does. The names are made up; generate.mjs gives the old server its own words where it has them. generate.mjs runs the old server over both and writes data-room.sql and routes.json.",
+  "pitch": {
+    "chapters": [
+      { "id": "hero", "kind": "hero", "nav": "Hero", "kicker": "Prepared for {reader} at {prospect}", "kickerAll": "Prepared for {prospect}", "headline": "Sell direct. Ship abroad.", "lede": "One promise." },
+      { "id": "proof", "kind": "proof", "nav": "Proof", "kicker": "Proof", "headline": "Proof headline.", "lede": "Proof lede.", "stats": [{ "value": 1000, "suffix": "+", "label": "merged", "tier": "nda", "whenLocked": { "value": 10, "prefix": "$", "suffix": "bn", "label": "settled" } }] },
+      { "id": "close", "kind": "close", "nav": "Next step", "kicker": "Next", "headline": "Close headline.", "lede": "Close lede." }
+    ],
+    "library": { "nav": "Go deeper", "kicker": "Go deeper", "headline": "Everything behind the pitch." }
+  },
+  "team": [{ "name": "Ada Founder", "role": "Founder", "photo": null }],
+  "references": [{ "slug": "acme", "company": "Acme", "person": "A. Person", "title": "CTO", "caption": "Built things.", "quote": "Approved words.", "quoteDraft": null, "approved": true, "logo": null, "plate": false }],
+  "current": {
+    "docs": [
+      { "kind": "markdown", "slug": "for-apex", "title": "Own the customer, keep the margin", "tier": "open", "summary": "What Apex asked for, answered.", "order": 0, "audience": ["apex"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "you-asked-for", "title": "You asked for" }, { "id": "where-we-would-start", "title": "Where we would start" }] },
+      { "kind": "markdown", "slug": "for-bramble", "title": "What you asked for, answered", "tier": "open", "summary": "What Bramble asked for, answered.", "order": 0, "audience": ["bramble"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "how-do-you-price", "title": "How do you price?" }, { "id": "next-step", "title": "Next step" }] },
+      { "kind": "markdown", "slug": "our-work", "title": "Our work", "tier": "nda", "summary": "One client in depth, then a section per referee.", "order": 1, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "acme", "title": "Acme" }, { "id": "what-this-means-for-you", "title": "What this means for you" }] },
+      { "kind": "markdown", "slug": "working-with-us", "title": "Working with us", "tier": "open", "summary": "Who builds it, how you see progress, what it costs.", "order": 2, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "who-builds-it", "title": "Who builds it" }, { "id": "what-it-costs-and-how-you-pay", "title": "What it costs and how you pay" }] },
+      { "kind": "markdown", "slug": "security", "title": "Security", "tier": "open", "summary": "Your access, on your terms.", "order": 3, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "your-access-on-your-terms", "title": "Your access, on your terms" }] },
+      { "kind": "markdown", "slug": "procurement", "title": "Supplier onboarding and B-BBEE", "tier": "open", "summary": "Supplier details.", "order": 4, "audience": ["bramble"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "supplier-details", "title": "Supplier details" }] },
+      { "kind": "references", "slug": "references", "title": "References", "tier": "nda", "summary": "In their words.", "order": 5, "audience": ["all"], "sections": [{ "id": "acme", "title": "Acme" }] }
+    ],
+    "rooms": [
+      { "id": "apex", "prospect": "Apex Rigging Technologies", "shortName": "Apex", "accent": "#c8102e", "audiences": ["all", "apex"], "nda": { "unlocked": true, "signedOn": "2026-09-29", "signUrl": null } },
+      { "id": "bramble", "prospect": "Bramble Holdings", "shortName": "Bramble", "accent": "#0b5394", "audiences": ["all", "bramble"], "nda": { "unlocked": false, "signedOn": null, "signUrl": null } }
+    ]
+  },
+  "earlier": {
+    "docs": [
+      { "kind": "markdown", "slug": "who-we-are", "title": "Who we are", "tier": "open", "summary": "The company.", "order": 1, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "what-we-do", "title": "What we do" }, { "id": "the-company", "title": "The company" }] },
+      { "kind": "markdown", "slug": "what-we-do", "title": "What we do", "tier": "open", "summary": "The work.", "order": 2, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }] },
+      { "kind": "markdown", "slug": "products", "title": "Products", "tier": "open", "summary": "The suite.", "order": 3, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "the-suite", "title": "The suite" }] },
+      { "kind": "markdown", "slug": "paper", "title": "The paper", "tier": "open", "summary": "The terms.", "order": 4, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "the-terms", "title": "The terms" }] },
+      { "kind": "markdown", "slug": "how-we-work", "title": "How we work", "tier": "open", "summary": "The team.", "order": 5, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "who-builds-it", "title": "Who builds it" }] },
+      { "kind": "markdown", "slug": "work-acme", "title": "Our work: Acme", "tier": "nda", "summary": "One client in depth.", "order": 6, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "acme", "title": "Acme" }] },
+      { "kind": "markdown", "slug": "security-and-data", "title": "Security and data", "tier": "open", "summary": "Access.", "order": 7, "audience": ["all"], "sections": [{ "id": "intro", "title": "Introduction" }, { "id": "access", "title": "Access" }] },
+      { "kind": "references", "slug": "references", "title": "References", "tier": "nda", "summary": "In their words.", "order": 8, "audience": ["all"], "sections": [{ "id": "acme", "title": "Acme" }] }
+    ],
+    "rooms": [
+      { "id": "apex", "prospect": "Apex Rigging Technologies", "shortName": "Apex", "accent": "#c8102e", "audiences": ["all"], "nda": { "unlocked": true, "signedOn": "2026-09-29", "signUrl": null } },
+      { "id": "bramble", "prospect": "Bramble Holdings", "shortName": "Bramble", "accent": "#0b5394", "audiences": ["all"], "nda": { "unlocked": false, "signedOn": null, "signUrl": null } }
+    ]
+  }
+}

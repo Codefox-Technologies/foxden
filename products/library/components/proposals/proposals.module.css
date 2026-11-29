@@ -1,0 +1,65 @@
+/* Proposals and suggest mode. Chassis vars only. */
+
+/* A passage someone suggests changing, underlined in the live doc: a decoration, never text. */
+.suggested {
+  text-decoration: underline dotted var(--fx-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  box-shadow: -12px 0 0 -9px var(--fx-accent);
+}
+
+/* The card after it: who suggests what, folded until asked. */
+.widget { margin: var(--fx-space-1) 0 var(--fx-space-3); font-size: var(--fx-text-sm); line-height: 1.45; }
+.suggestion { display: inline-block; max-width: 100%; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); }
+.suggestion > summary { padding: var(--fx-space-1) var(--fx-space-3); min-height: 32px; display: flex; align-items: center; gap: var(--fx-space-2); color: var(--fx-accent-ink); cursor: pointer; list-style: none; }
+.suggestion > summary::-webkit-details-marker { display: none; }
+.suggestion > summary::before { content: "+"; font-weight: 600; }
+.suggestion[open] > summary::before { content: "\2212"; }
+.suggestion[open] { padding-bottom: var(--fx-space-2); }
+.suggestion > a { margin: 0 var(--fx-space-3); }
+.preview { margin: 0; padding: var(--fx-space-1) var(--fx-space-3) var(--fx-space-2); overflow-wrap: anywhere; color: var(--fx-ink); }
+
+/* Added words wear the success role, never the accent and an underline, which are a link's. */
+.preview ins, .words ins { background: var(--fx-success-soft); color: var(--fx-success); text-decoration: none; }
+.preview del, .words del { background: var(--fx-danger-soft); color: var(--fx-danger); text-decoration: line-through; }
+.preview ins::before, .preview del::before { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.preview ins::before { content: "added: "; }
+.preview del::before { content: "removed: "; }
+
+/* The page's bar of suggestions waiting, under its head. */
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); margin: var(--fx-space-2) 0 var(--fx-space-4); padding: var(--fx-space-2) var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-accent-soft); color: var(--fx-accent-ink); font-size: var(--fx-text-sm); }
+.bar > :last-child { margin-left: auto; }
+
+/* Suggest mode's save line in the live bar, and the list of suggestions this copy cannot place. */
+.saving { color: var(--fx-muted); font-size: var(--fx-text-sm); white-space: nowrap; }
+.unplacedPanel { display: grid; gap: var(--fx-space-2); padding: var(--fx-space-3); max-width: min(90vw, 320px); }
+.unplacedPanel > p { margin: 0; }
+.unplaced { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; font-size: var(--fx-text-sm); }
+
+/* The review: its changes one under another. */
+.review { display: grid; gap: var(--fx-space-4); }
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.change { display: grid; gap: var(--fx-space-3); padding: var(--fx-space-4); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); min-width: 0; }
+.changeHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); justify-content: space-between; }
+.changeHead h2 { margin: 0; font-family: inherit; font-size: var(--fx-text-ui); font-weight: 600; letter-spacing: 0; }
+.body { min-width: 0; overflow-wrap: anywhere; }
+.body :global(table) { display: block; max-width: 100%; overflow-x: auto; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
+/* A change's review threads, under it. */
+.threads { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.sides { display: grid; gap: var(--fx-space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.side { min-width: 0; padding: var(--fx-space-3); border-left: 3px solid var(--fx-line-strong); background: var(--fx-surface-2); border-radius: var(--fx-radius); overflow-wrap: anywhere; }
+.side[data-side="suggestion"] { border-left-color: var(--fx-accent); }
+.side h4 { margin: 0 0 var(--fx-space-2); font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.list { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.list > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); padding: var(--fx-space-3); border: 1px solid var(--fx-line); border-radius: var(--fx-radius); min-width: 0; }
+/* A link in a list of suggestions or a review's summary wears the product's link, never the browser's blue. */
+.list a, .summary a { color: var(--fx-accent-ink); font-weight: 600; text-decoration: none; }
+.list a:hover, .summary a:hover { text-decoration: underline; }
+
+/* A phone: every control a thumb's size. */
+@media (max-width: 899px) {
+  .actions :global(.fx-btn), .bar :global(.fx-btn) { min-height: 44px; }
+  .suggestion > summary { min-height: 44px; }
+  .list a, .summary > a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+}

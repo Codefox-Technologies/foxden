@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><Response><Gather input="dtmf" numDigits="1" timeout="7" action="https://calls.test.invalid/api/voice/telnyx/menu" method="POST"><Say voice="Polly.Ayanda-Neural">For sales press 1. To leave a message press 2.</Say></Gather><Redirect method="POST">https://calls.test.invalid/api/voice/telnyx/menu</Redirect></Response>

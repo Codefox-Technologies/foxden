@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "pages": [{ "id": "signup", "title": "Join the waitlist" }],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Your name", "pageId": "signup", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Email", "pageId": "signup", "required": true, "autocomplete": "email" },
+    { "id": "interest", "key": "interest", "type": "select", "label": "What are you most interested in?", "pageId": "signup", "required": true, "options": [
+      { "id": "early_access", "label": "Early access" },
+      { "id": "launch_updates", "label": "Launch updates" },
+      { "id": "research", "label": "Product research" }
+    ] }
+  ],
+  "logic": [],
+  "variables": [],
+  "hiddenFields": [],
+  "screens": {
+    "welcome": { "title": "Join the waitlist", "message": "Leave your name and email and we will tell you when there is something to try." },
+    "thankYou": { "title": "You’re on the list, @{field.name|there}.", "message": "We’ll write to the email you provided when there’s a useful update." }
+  },
+  "layout": "focus",
+  "theme": { "presetId": "minimal", "density": "compact" },
+  "settings": { "privacy": {}, "captureUtm": true, "locale": "en" }
+}

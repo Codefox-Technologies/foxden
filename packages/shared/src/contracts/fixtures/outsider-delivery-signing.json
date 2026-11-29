@@ -1,0 +1,12 @@
+{
+  "about": "The signing link a room's deal-document step asks Fennec for, for the deal's signatory, and the two shapes of answer.",
+  "request": {
+    "v": 1,
+    "purpose": "signing",
+    "item": { "app": "fennec", "type": "deal-document", "dealId": "dl_apex", "kind": "nda" },
+    "outsider": { "email": "willem@apex.example", "verified": true },
+    "room": { "id": "rom_apex", "name": "Apex data room" }
+  },
+  "allow": { "allow": true, "url": "https://sign.example.test/s/rcp_willem?token=t0k3n", "expiresAt": "2026-11-01T09:10:00.000Z" },
+  "deny": { "deny": true, "reason": "not_signatory" }
+}

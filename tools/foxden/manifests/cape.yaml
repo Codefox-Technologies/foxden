@@ -1,0 +1,360 @@
+# Cape Calls (product id: cape) — stage 11 go-live, plan 08 P3.
+#
+# Sources of truth: products/cape/docker-compose.deploy.yml (the prod compose,
+# run from /opt/cape) and products/cape/.env.prod.example (the env contract,
+# pinned to this file by the drift test). Copied in shape from pampas.yaml.
+#
+# Installed by `foxden init` since 5 Nov 2026 (pre-launch decision D3, which
+# settled D40: a box other than Codefox's may install Cape). Codefox's own box
+# is still rolled by cape-deploy.yml through `foxden update`.
+
+id: cape
+name: Cape
+installDir: /opt/cape
+productPath: products/cape
+envExample: products/cape/.env.prod.example
+
+stack:
+  # `cape`, the install directory's basename — the project name the volumes
+  # (cape_cape-pg, cape_cape-data) carry.
+  name: cape
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.deploy.yml
+  profiles:
+    - updater
+  overlays: []
+
+sizing:
+  # [ESTIMATE] (plan 08 §6): engine ~0.32 GB and app ~0.2 GB measured idle on
+  # the spike; Postgres and the updater estimated; +0.35 GB while two AI jobs
+  # decode audio. Disk excludes recordings (~29 MB per recorded hour), which
+  # belong on their own volume (CAPE_DATA_DIR).
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 4
+      diskGb: 60
+  headroomGb: 1.0
+
+# Loopback-only app (127.0.0.1:3430->3000) behind the host nginx. The engine
+# publishes nothing: the app reaches it on a Unix socket in a volume the two
+# share (cape-run).
+ports: []
+
+# ONE origin: calls.<domain> serves the console (HTTPS, for the microphone)
+# and the carriers' webhooks.
+ingress:
+  mode: shared
+  subdomain: calls
+  upstreamPort: 3430
+
+health:
+  # The deploy gate: `version` only when the engine runs the same commit and
+  # has reopened dispatch after its takeover (app/api/healthz/deploy). The
+  # plain /api/healthz answers whatever the engine is doing.
+  url: http://127.0.0.1:3430/api/healthz/deploy
+  versionField: version
+
+images:
+  registryEnv: CAPE_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  # One image, three services (migrate, app, engine). The updater is the
+  # suite's, published at the same commit.
+  repos:
+    - codefox-cape
+    - codefox-updater
+
+backup:
+  # deploy/backup.sh is stage 11 P5 (database dump nightly; recordings copied
+  # every 15 minutes). 01:45, after Pampas' 01:40.
+  script: deploy/backup.sh
+  cron: "45 1 * * *"
+  # 17 Nov 2026 (CC-40, Dorian's fresh-install report): the nightly line is the
+  # database only. Recordings leave the box by `backup.sh --recordings`, from
+  # their own disk to their own remote, which init does not schedule; until
+  # then `foxden backup` says they are not backed up.
+  leavesOut:
+    what: recordings
+    needs: [CAPE_DATA_DIR, CAPE_RECORDINGS_REMOTE]
+    runs: --recordings
+    fix: "foxden config set CAPE_DATA_DIR <disk> --product cape; foxden config set CAPE_RECORDINGS_REMOTE <remote> --product cape; then schedule deploy/backup.sh --recordings"
+
+restore:
+  # deploy/restore.sh: pg_restore --no-privileges, then the migrate service
+  # makes cape_app and its grants (roles are not in a -Fc dump).
+  script: deploy/restore.sh
+  # NOT APP_SECRET: it seals stored documents and the phone account saved in
+  # Cape's Settings › Provider; a new one opens neither. The three below pair this box
+  # with itself only.
+  regenerateSecrets:
+    - UPDATER_SECRET
+    - CAPE_ENGINE_SECRET
+    - CAPE_DB_APP_PASSWORD
+  providerHandoff:
+    - name: "Phone numbers and webhooks"
+      note: "point the TeXML / voice application's webhooks at https://calls.<new-domain>; until then calls ring the old box. For Telnyx, Cape's Settings › Provider repairs them; for Twilio it re-attaches numbers to Cape, and the two TwiML Apps' URLs are changed in the Twilio Console."
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+
+# The password first boot (/setup): without Admin the password is the only door
+# and no account exists yet, so the hand-over prints the link with the generated
+# CAPE_SETUP_TOKEN. Once the first admin exists the token opens nothing.
+setupLink:
+  tokenKey: CAPE_SETUP_TOKEN
+  path: /setup?token=
+
+migrate:
+  # As the owner; it then makes the runtime login cape_app.
+  service: migrate
+
+updater:
+  container: updater
+  secretEnv: UPDATER_SECRET
+  appId: cape-updater
+  # Rolls only when someone runs `foxden update`: an unattended roll would cut live calls, so the compose file names
+  # no UPDATER_IMAGE (pinned in tests/unit/update-auto.test.ts) and init leaves automatic updates off.
+  manualOnly: true
+
+# EMAIL_BACKEND is fixed to `none`: invites are shared as links.
+email:
+  used: false
+
+env:
+  # --- generated
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: CAPE_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: CAPE_ENGINE_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: UPDATER_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- derived
+  - key: BASE_URL
+    kind: derived
+    from: domain
+    shape: https-url
+  # The first admin: the installer's own first sign-in through Admin (when
+  # `init` pairs it) makes them the admin, with no password
+  # (@codefox/shared/auth/first-owner, Fennec's key and rule).
+  - key: SEED_OWNER_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+  # Names this organisation to Fennec and Pulse: the admin's own domain on a
+  # fresh box, so the Cape -> Fennec link `init` wires lands on an org. `init`
+  # keeps a list an operator has since edited.
+  - key: ALLOWED_EMAIL_DOMAINS
+    kind: derived
+    from: adminEmail
+    shape: email-domain
+  # The password first boot's setup link token (/setup?token=…). Generated so
+  # an install without Admin can still make its first admin; with Admin's
+  # sign-in it opens nothing.
+  - key: CAPE_SETUP_TOKEN
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- prompted
+  - key: ORG_NAME
+    kind: prompted
+    prompt: "Organisation name (shown in the app)"
+    answerKey: orgName
+  - key: UPDATER_REGISTRY_USERNAME
+    kind: prompted
+    prompt: "Registry username (from Codefox)"
+    answerKey: registryUsername
+    optional: true
+  - key: UPDATER_REGISTRY_TOKEN
+    kind: prompted
+    prompt: "Registry pull token"
+    answerKey: registryToken
+    secret: true
+    optional: true
+
+  # --- fixed
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "updater"
+  - key: EMAIL_BACKEND
+    kind: fixed
+    value: "none"
+
+  # --- optional
+  - key: TAG
+    kind: optional
+    shape: sha40-or-latest
+  - key: COMPOSE_FILE
+    kind: optional
+  # Compose interpolation only (never read by Cape): the image's registry, for a
+  # self-built image, and the app's loopback port. Blank: images.default, 3430.
+  - key: CAPE_REGISTRY
+    kind: optional
+  - key: CAPE_PORT
+    kind: optional
+  - key: UPDATER_MIN_FREE_GB
+    kind: optional
+  - key: CODEFOX_APEX
+    kind: optional
+    shape: domain
+  # 26 Nov 2026: both recordings keys are drawn in Admin (Server › Products › Cape), where Cape's Recording page sends a
+  # manager while Admin is connected. The copy itself is backup.sh --recordings, scheduled on the box (backup.leavesOut).
+  - key: CAPE_DATA_DIR
+    kind: optional
+    about: "Recordings folder: a disk of their own for call recordings and voicemails, so they can be copied off this server. Restart Cape after changing it."
+  - key: CAPE_RECORDINGS_REMOTE
+    kind: optional
+    about: "Off-server copy of recordings: the rclone crypt remote they are copied to every 15 minutes (for example cape-recordings:). It is set up on the server, with its keys kept safe."
+  - key: CAPE_VOICE_DRIVER
+    kind: optional
+  - key: CAPE_WEBHOOK_POOL
+    kind: optional
+  - key: CAPE_OUTBOUND
+    kind: optional
+    # A switch in Admin (Server › Products › Cape), which writes `1`; `on` is the older spelling and still reads as on.
+    shape: presence
+    about: "Outbound calling for this server: on lets agents call out, and Settings › Calling then decides each call. Off refuses every dial."
+  - key: CAPE_OWN_B2B_SALES
+    kind: optional
+  - key: CAPE_PROVIDER_RECORDING_DELETE
+    kind: optional
+  - key: ACCESS_ENFORCEMENT
+    kind: optional
+  # Who manages Cape's people: `admin` (Codefox Admin) or `cape` (its own
+  # People page; blank means this). `admin` without the pairing keys and
+  # ACCESS_ENFORCEMENT=enforce is a Cape that refuses to boot, which doctor warns of.
+  - key: PEOPLE_MANAGED_BY
+    kind: optional
+    shape: admin-or-cape
+  # The region the Twilio account is homed in (blank: us1, api.twilio.com). Twilio's keys work in one region only, so
+  # the TWILIO_* keys below must be the ones made in it. Cape's env schema refuses any other value at boot.
+  - key: CAPE_TWILIO_REGION
+    kind: optional
+    shape: twilio-region
+    about: "The Twilio region the account is homed in: us1 (the default), ie1 or au1. Its API key and auth token must be made in that region."
+
+# Operator-set; the CLI writes none of these.
+unmanaged:
+  # The phone account, when it is kept in the environment rather than in
+  # Cape's Settings › Provider (D38). Never minted here: they come from the carrier.
+  - TELNYX_API_KEY
+  - TELNYX_PUBLIC_KEY
+  - TELNYX_TEXML_APP_ID
+  - TELNYX_CONNECTION_ID
+  - TELNYX_ACCOUNT_SID
+  # Not the account: the voice a Telnyx line's prompts are read in (blank: Polly.Ayanda-Neural).
+  - CAPE_TELNYX_VOICE
+  - TWILIO_ACCOUNT_SID
+  - TWILIO_AUTH_TOKEN
+  - TWILIO_API_KEY_SID
+  - TWILIO_API_KEY_SECRET
+  - TWILIO_TWIML_APP_SID
+  - TWILIO_PREFLIGHT_APP_SID
+  # Media placement, not the account's region (that is CAPE_TWILIO_REGION above; TWILIO_REGION / TWILIO_EDGE are
+  # refused: the twilio library reads them).
+  - CAPE_TWILIO_CONFERENCE_REGION
+  - CAPE_TWILIO_SDK_EDGE
+  - CAPE_TWILIO_VOICE
+  # Codefox Admin (feed + AI gateway: all of Cape's AI, on Admin's keys and
+  # models) and Fennec: each pair holds a secret minted on the other box.
+  # Unmanaged, but `init` writes Admin's three when Admin is in the same
+  # selection (plan.ts `pairingFor`), and the Fennec secret from the box key
+  # (links.ts).
+  - CODEFOX_AUTH_ORIGIN
+  - CODEFOX_AUTH_FEED_SECRET
+  - FENNEC_ORIGIN
+  - CAPE_FENNEC_SECRET
+  # Vulpes Library's read of a call's notes (H14): the library->cape link's secret,
+  # written from the box key with Library's (links.ts). Off until set.
+  - LIBRARY_CAPE_SECRET
+  # The suite, as `foxden init` tells it: which products share this box, and their
+  # addresses, for the app switcher. Each origin alone turns on no feature here.
+  - CODEFOX_SUITE
+  - RECALL_ORIGIN
+  - CORSAC_ORIGIN
+  - PAMPAS_ORIGIN
+  - COMMUNICATIONS_ORIGIN
+  - LIBRARY_ORIGIN
+  # Sign-in through Codefox Admin (app/api/auth/codefox/*). Cape has no
+  # direct-Google sign-in.
+  - CODEFOX_AUTH_ISSUER
+  # The bug-report button (app/api/bug-report): the secret Pulse verifies.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  # Backups, read on the box by deploy/backup.sh (P5).
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  # Alert and heartbeat commands, read on the box by deploy/backup.sh and deploy/monitor.sh.
+  - BACKUP_ALERT_CMD
+  - BACKUP_HEARTBEAT_CMD
+  - MONITOR_ALERT_CMD
+  - MONITOR_HEARTBEAT_CMD
+
+# The sovereignty matrix (R11/R13): Cape's three AI services, each through
+# Codefox Admin's gateway whenever it is connected, and off while it is not
+# (no product holds its own AI key). Sign-in, the carrier and email are
+# configured elsewhere.
+services:
+  - id: ai
+    label: AI call summaries
+    doctorChecks: []
+    sovereignty:
+      # Connected to Admin (its origin, usually from CODEFOX_APEX, and Cape's
+      # feed secret there), summaries go through Admin's gateway.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway; Admin chooses the model and holds the keys, limits and prices
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      # Without Admin, summaries are off.
+      none:
+        available: true
+        degrade: no call summaries or outcome hints; calls, recordings and wrap-ups work as before
+    dataLeavesBox:
+      codefoxOperated: call transcripts reach the model through your own Admin install, and from there the provider it routes Cape to
+      none: nothing leaves the box
+  - id: ai-transcribe
+    label: AI call transcripts
+    doctorChecks: []
+    sovereignty:
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway; Admin chooses the model and holds the keys, limits and prices
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      # Without Admin, transcripts are off.
+      none:
+        available: true
+        degrade: no call transcripts, and so no summaries; calls and recordings work as before
+    dataLeavesBox:
+      codefoxOperated: call audio reaches the transcription model through your own Admin install, and from there the provider it routes Cape to
+      none: nothing leaves the box
+  - id: ai-voice
+    label: AI voice for prompts
+    doctorChecks: []
+    sovereignty:
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway; Admin chooses the voice model and holds the keys, limits and prices
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      # Without Admin, prompts are read in the carrier's voice.
+      none:
+        available: true
+        degrade: prompts are read in the carrier's voice (or play an uploaded recording)
+    dataLeavesBox:
+      codefoxOperated: the prompts' words reach the voice model through your own Admin install, and from there the provider it routes Cape to
+      none: nothing leaves the box

@@ -1,0 +1,68 @@
+{
+  "name": "@codefox/pampas",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "worker": "tsx lib/jobs/worker.ts",
+    "typecheck": "tsc --noEmit && npm --prefix packages/core run typecheck && npm --prefix packages/react run typecheck",
+    "test": "vitest run --config vitest.config.ts && npm --prefix packages/core test && npm --prefix packages/react test",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:migrate": "node scripts/db-migrate.mjs",
+    "import-form": "tsx --tsconfig tsconfig.json scripts/import-form.ts",
+    "dev-seed": "tsx --tsconfig tsconfig.json scripts/dev-seed.ts",
+    "provision-admin": "tsx --tsconfig tsconfig.json scripts/provision-admin.ts",
+    "provision-partner-lead-form": "tsx --tsconfig tsconfig.json scripts/provision-partner-lead-form.ts",
+    "provision-password-admin": "tsx --tsconfig tsconfig.json scripts/provision-password-admin.ts",
+    "export-csv": "tsx --tsconfig tsconfig.json scripts/export-csv.ts"
+  },
+  "dependencies": {
+    "@asteasolutions/zod-to-openapi": "^7.3.4",
+    "@codefoxai/pampas-core": "file:packages/core",
+    "@codefoxai/pampas-react": "file:packages/react",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@node-rs/argon2": "^2.2.2",
+    "clsx": "^2.1.1",
+    "disposable-email-domains": "^1.0.62",
+    "drizzle-orm": "^0.45.4",
+    "file-type": "^22.0.2",
+    "jose": "^6.2.15",
+    "lucide-react": "^1.69.0",
+    "mammoth": "^1.13.0",
+    "next": "^16.4.5",
+    "nodemailer": "^10.3.1",
+    "opentype.js": "^2.0.0",
+    "parse5": "^8.0.1",
+    "postcss": "^8.5.26",
+    "postgres": "^3.4.9",
+    "qrcode": "^1.5.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.3",
+    "tailwind-merge": "^3.6.0",
+    "unpdf": "^1.8.1",
+    "yazl": "^3.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^22.20.5",
+    "@types/nodemailer": "^7.0.0",
+    "@types/react": "^19.3.0",
+    "@types/yazl": "^3.3.1",
+    "jszip": "^3.10.1",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.3",
+    "vitest": "^4.1.12"
+  },
+  "license": "Apache-2.0",
+  "overrides": {
+    "@asteasolutions/zod-to-openapi": {
+      "zod": "$zod"
+    }
+  }
+}

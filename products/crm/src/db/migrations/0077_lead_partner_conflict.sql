@@ -1,0 +1,21 @@
+-- A referral that landed on a record we already had, flagged for a human.
+--
+-- `deals.partner_attribution_conflict` has existed since 0048 and is raised when
+-- two sources disagree about who introduced a deal. Until now a LEAD could not
+-- carry the same doubt, because a lead's partner was only ever set by a member
+-- pressing a button — there was nobody to disagree with.
+--
+-- Phase 3 gives an external party a write path into the funnel, and with it two
+-- new ways for attribution to be in question:
+--
+--   * a partner submits a referral for somebody we are already working, which
+--     folds onto the existing lead. Crediting that automatically is a commercial
+--     decision with money attached, so it is flagged and left to a human;
+--   * a submission arrives whose intake token does not verify. The lead is still
+--     created — dropping it punishes the referred company for something the
+--     referrer did — but it lands unattributed and marked.
+--
+-- Same column name and same default as the deals one, so the two read alike and
+-- `qualifyLead` can carry the doubt forward rather than losing it at conversion.
+ALTER TABLE leads
+  ADD COLUMN partner_attribution_conflict boolean NOT NULL DEFAULT false;

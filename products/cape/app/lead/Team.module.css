@@ -1,0 +1,57 @@
+/* Team (den canon v9, a collection): the head band and its figures, then the agents as library cards. What is left
+   here is the board's own layout and its two motions — a card a poll changed flashes once, and a ringing agent's
+   mark pulses on the South African ring cadence. Every colour is a chassis role; the state is always a word too. */
+.body { box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; padding: var(--fx-page-py) var(--fx-page-px) 56px; }
+.live { display: inline-flex; vertical-align: middle; margin-inline-start: 6px; }
+
+/* Stage 5b: the Waiting strip and the Alerts list, side by side where there is room. */
+.top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-bottom: 24px; }
+@media (min-width: 1600px) { .top { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); align-items: start; } }
+
+/* The board. */
+.board { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; align-items: start; }
+.agent { position: relative; margin: 0; padding: 18px; min-width: 0; display: grid; gap: 10px; align-content: start; }
+.head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.name { margin: 0; min-width: 0; font: inherit; }
+.state { flex: none; }
+.time { display: flex; align-items: baseline; gap: 8px; }
+.time time { font: 400 26px/1 var(--fx-font-mono, var(--brand-font-mono)), monospace; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.time span { font-size: 13px; color: var(--fx-muted); }
+.line { min-height: 19px; margin: 0; font-size: 13px; color: var(--fx-muted); }
+.line strong { color: var(--fx-ink); font-weight: 600; }
+.recPaused { justify-self: start; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; }
+.actions > * { white-space: nowrap; }
+.actions > a { display: inline-flex; align-items: center; min-height: 24px; }
+.actions button { margin-left: auto; }
+/* Force offline: the shared editor, opened across the whole card. */
+.editor { min-width: 0; }
+.editor > form { margin: 0; padding: 0; border: 0; box-shadow: none; background: transparent; }
+
+/* A poll changed this card: one flash, on the neutral line (never the accent: it is not a selection). Two names, so a
+   second change in a row restarts it. */
+.agent[data-flash="a"] { animation: flash-a 700ms var(--fx-ease); }
+.agent[data-flash="b"] { animation: flash-b 700ms var(--fx-ease); }
+@keyframes flash-a { 30% { box-shadow: 0 0 0 3px var(--fx-line-strong); } }
+@keyframes flash-b { 30% { box-shadow: 0 0 0 3px var(--fx-line-strong); } }
+/* Ringing: the South African cadence on the chip's mark — 0.4 s on, 0.2 s off, 0.4 s on, 2 s off. */
+.agent[data-state="ringing"] .state svg { animation: sa-ring 3s linear infinite; }
+@keyframes sa-ring { 0%, 13.3% { transform: scale(1.25); } 13.4%, 19.9% { transform: none; } 20%, 33.3% { transform: scale(1.25); } 33.4%, 100% { transform: none; } }
+
+/* Calm display and reduced motion: nothing pulses or flashes. */
+.team[data-calm] .agent[data-flash], .team[data-calm] .agent[data-state] .state svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .team .agent[data-flash], .team .agent[data-state] .state svg { animation: none; } }
+
+@media (max-width: 699px) {
+  .body { padding-bottom: 40px; }
+  .top { gap: 16px; margin-bottom: 16px; }
+  .board { gap: 10px; }
+  .agent { padding: 16px; }
+  .time time { font-size: 22px; }
+}
+
+/* Stage 5e: an on-call agent's Listen / Whisper / Barge, and who is monitoring the call. */
+.monitor { display: grid; gap: 6px; }
+.monitorKeys { display: flex; flex-wrap: wrap; gap: 6px; }
+.monitorWhy { display: grid; gap: 2px; margin: 0; font-size: 12px; line-height: 1.35; color: var(--fx-muted); }
+.monitored { justify-self: start; }

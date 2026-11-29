@@ -1,0 +1,12 @@
+{
+  "about": "A room showing a Corsac signed document by reference, asked for a verified visitor, and the two shapes of answer: a short grant on Corsac's files route, or a deny because the visitor is not one of its recipients.",
+  "request": {
+    "v": 1,
+    "purpose": "view",
+    "item": { "app": "corsac", "type": "signed-document", "documentId": "doc_Q2n8xK4pL7aB9cD1", "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752" },
+    "outsider": { "email": "willem@apex.example", "verified": true },
+    "room": { "id": "rom_apex", "name": "Apex data room" }
+  },
+  "allow": { "allow": true, "url": "https://sign.example.test/api/suite/library/files/doc_Q2n8xK4pL7aB9cD1?grant=g0k3n", "expiresAt": "2026-11-02T09:02:00.000Z" },
+  "deny": { "deny": true, "reason": "not_recipient" }
+}

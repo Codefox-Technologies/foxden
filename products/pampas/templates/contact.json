@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "pages": [{ "id": "p1", "title": "Get in touch" }],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Your name", "pageId": "p1", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Email", "pageId": "p1", "required": true, "autocomplete": "email" },
+    { "id": "reason", "key": "reason", "type": "select", "label": "What is this about?", "pageId": "p1", "required": true, "options": [
+      { "id": "fix", "label": "Something we built is shaky (FIX)" }, { "id": "build", "label": "We need software that doesn't exist yet (BUILD)" }, { "id": "liberate", "label": "We're renting tools that half-fit (LIBERATE)" }, { "id": "other", "label": "Something else" } ] },
+    { "id": "repo", "key": "repo", "type": "url", "label": "Repository (optional)", "pageId": "p1", "hiddenByDefault": true, "validation": { "maxLength": 500 } },
+    { "id": "message", "key": "message", "type": "long_text", "label": "Tell us a little", "pageId": "p1", "validation": { "maxLength": 5000 } }
+  ],
+  "logic": [ { "id": "show-repo", "when": { "all": [ { "source": "field:reason", "operator": "is", "value": "fix" } ] }, "then": [ { "action": "show", "fieldId": "repo" } ] } ],
+  "variables": [], "hiddenFields": ["source"],
+  "screens": { "thankYou": { "title": "Thanks, @{field.name|friend}.", "message": "We read every message ourselves and reply within one business day." } },
+  "layout": "classic",
+  "theme": { "density": "regular" },
+  "settings": { "privacy": {}, "captureUtm": true, "locale": "en" }
+}

@@ -1,0 +1,237 @@
+/* ---------- The About page ----------
+   /about is the one staff address that is also a public one: it renders for
+   anybody who opens it, signed in or not, so it reads as the product's
+   landing page rather than as a settings pane. It wears the shell either way
+   (`AboutShell`) and sits in the shared page frame — `page-scroll` + `page`,
+   app/globals.css — which owns its width, centring, gutters and the gap
+   between its blocks. This file owns nothing but what is particular to the
+   page, the chassis owns the controls, the surfaces and every colour, and
+   nothing here hand-types a hex.
+
+   The type scale below is UNLAYERED, and no longer has to be. It was: while
+   `app/globals.css` sized h1/h2/h3 unlayered, an unlayered declaration
+   outranked anything inside `@layer` whatever its specificity, so a layered
+   `font-size` here would simply never have applied. Those sizes are layered
+   now, and `.culpeo-landing h1` outranks them on specificity either way — so
+   the split survives as history rather than as a constraint. It is left
+   alone because it is correct in both worlds, and because this block names no
+   colour and matches no `.fx-*` control, which is what keeps an unlayered
+   rule here from repeating the cascade fault that once ate
+   `.fx-btn-primary`'s colour out of ui.css's components layer.
+
+   Everything else is in `@layer components`, after ui.css's own, so a chassis
+   class still wins wherever one is on the element. */
+
+/* Steps, not clamps. A clamp is only in the register (canon §9) at its two
+   rails and lands wherever the viewport puts it in between — these two
+   measured 46px and 26px at 1440, 46 and 23.04 at 768, 32 and 21 at 390, four
+   of which are not sizes the suite has. The register's top display step is
+   40 and its title step is 24, with one drop at the suite's own phone width
+   (639px, where den.css tightens the gutter). */
+.culpeo-landing h1 {
+  font-size: 40px;
+  line-height: var(--fx-leading-display);
+  letter-spacing: var(--fx-track-display);
+}
+.culpeo-landing h2 {
+  font-size: 24px;
+  line-height: var(--fx-leading-title);
+  letter-spacing: var(--fx-track-title);
+}
+@media (max-width: 639px) {
+  .culpeo-landing h1 {
+    font-size: 28px;
+  }
+  .culpeo-landing h2 {
+    font-size: 18px;
+  }
+}
+.culpeo-landing h3 {
+  font-size: 16px;
+  line-height: var(--fx-leading-title);
+  letter-spacing: var(--fx-track-title);
+}
+.culpeo-landing p {
+  line-height: var(--fx-leading-body);
+  text-wrap: pretty;
+}
+
+@layer components {
+  /* All this element still says for itself. Its width, centring, gutters and
+     the gap between its sections are `.page`'s, like every other screen's.
+
+     The hero's halo is `position: absolute; inset: -28px` (about.css), so it
+     bleeds past the mark on purpose. Between 641px — where the hero is still
+     two columns — and the rail's breakpoint, the mark sits at the page's right
+     edge and that bleed became 6px of real horizontal page scroll at 768px.
+     Clipped here rather than shrunk there: decoration must never change what
+     the page can scroll. `clip` and not `hidden`, which would make this a
+     scroll container and break nothing visibly but mean something else. */
+  .culpeo-landing {
+    overflow-x: clip;
+    container: landing / inline-size;
+  }
+
+  /* The hero is `.about-hero` from about.css — the mark, its halo and the
+     mobile collapse are already there. This is only the copy beside it. */
+  .culpeo-landing-copy {
+    display: grid;
+    justify-items: start;
+    gap: var(--fx-space-4);
+  }
+  .culpeo-landing-lede {
+    max-width: 52ch;
+    font-size: 18px;
+    color: var(--fx-muted);
+  }
+  .culpeo-landing-cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--fx-space-2);
+  }
+
+  /* The hero's "How it works" jumps to the section below, and the shell the
+     page now sits in puts a fixed top bar over it below 900px — which landed
+     the heading underneath the bar. Only below the breakpoint: above it there
+     is no bar to clear. */
+  @media (max-width: 899px) {
+    .culpeo-landing #how {
+      scroll-margin-top: calc(var(--fx-topbar-h) + var(--fx-space-4));
+    }
+  }
+
+  /* Under the frame's gap, so a heading reads as belonging to the block
+     under it rather than floating between two. The old 20px sat against a
+     48px page gap; against 24px it would have been the same distance twice. */
+  .culpeo-landing-section {
+    display: grid;
+    gap: var(--fx-space-4);
+  }
+  .culpeo-landing-sub {
+    max-width: 62ch;
+    color: var(--fx-muted);
+  }
+
+  /* `minmax(min(X, 100%), …)` rather than `minmax(X, …)`: an auto-fit track
+     holds its floor even when the container is narrower than it, which is a
+     phone-width horizontal scrollbar. */
+  /* Column counts that divide the six cards, stepped by the page's own width.
+     `auto-fit` with a fixed minimum fills as many tracks as fit whatever the
+     item count, so at 1440 the six cards drew four and two, with two empty
+     slots on the second row. Three, two and one each leave no orphan. */
+  .culpeo-landing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--fx-space-4);
+  }
+  @container landing (width < 900px) {
+    .culpeo-landing-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container landing (width < 560px) {
+    .culpeo-landing-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  /* On `.fx-card`: the surface, border, radius and shadow are the chassis'. */
+  .culpeo-landing-card {
+    display: grid;
+    align-content: start;
+    gap: var(--fx-space-2);
+    padding: var(--fx-space-5);
+  }
+  .culpeo-landing-card p {
+    font-size: var(--fx-text-ui);
+    color: var(--fx-muted);
+  }
+  .culpeo-landing-glyph {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin-bottom: var(--fx-space-1);
+    border-radius: var(--fx-radius);
+    background: var(--fx-accent-soft);
+    color: var(--fx-accent-ink);
+  }
+  /* Four steps read as two by two, never three and one: the same auto-fit
+     problem left step 4 alone on its own row. And on the surface rather than
+     the species panel — under v9 the panel is chrome (canon v9.3), and as a
+     content ground it drew a large pink slab between two white sections,
+     where the "Self-hosted, and open" card below it is white. */
+  .culpeo-landing-steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fx-space-5) var(--fx-space-8);
+    padding: var(--fx-space-6);
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    background: var(--fx-surface);
+  }
+  @container landing (width < 560px) {
+    .culpeo-landing-steps { grid-template-columns: minmax(0, 1fr); }
+  }
+  .culpeo-landing-step {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: var(--fx-space-2) var(--fx-space-4);
+  }
+  .culpeo-landing-step-n {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--fx-radius-pill);
+    background: var(--fx-accent-fill);
+    color: var(--fx-accent-fill-ink);
+    font-size: var(--fx-text-xs);
+    font-weight: var(--fx-weight-label);
+    font-variant-numeric: tabular-nums;
+  }
+  .culpeo-landing-step p {
+    grid-column: 2;
+    font-size: var(--fx-text-ui);
+    color: var(--fx-muted);
+  }
+
+  /* The ownership list, on `.fx-card`. */
+  .culpeo-landing-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: var(--fx-space-5) var(--fx-space-8);
+    margin: 0;
+    padding: var(--fx-space-5);
+  }
+  .culpeo-landing-list div {
+    display: grid;
+    gap: 2px;
+  }
+  .culpeo-landing-list dt {
+    font-weight: var(--fx-weight-label);
+  }
+  .culpeo-landing-list dd {
+    margin: 0;
+    font-size: var(--fx-text-ui);
+    line-height: var(--fx-leading-body);
+    color: var(--fx-muted);
+  }
+
+  .culpeo-landing-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--fx-space-4);
+    padding-top: var(--fx-space-6);
+    border-top: 1px solid var(--fx-line);
+  }
+  .culpeo-landing-foot p {
+    font-size: var(--fx-text-sm);
+    color: var(--fx-muted);
+  }
+
+  /* 12px is the mono register (canon §9). 0.92em of the 14px around it came
+     out at 12.88px, which is not a step. */
+  .culpeo-landing code {
+    font-family: var(--font-mono), monospace;
+    font-size: var(--fx-text-xs);
+  }
+}

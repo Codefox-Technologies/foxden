@@ -1,0 +1,11 @@
+-- Turning a chat channel off.
+--
+-- A retired channel stops accepting *new* conversations and keeps everything it already holds: the rows stay
+-- where they are, staff keep answering them, and clearing the column puts the address back in service. That is
+-- why this is a nullable timestamp rather than a delete — `conversations`, `messages`, `channel_identities` and
+-- `audit_events` all hang off `inboxes` with ON DELETE CASCADE, so dropping an inbox row would take a customer's
+-- whole history with it, silently and with nothing to restore from.
+--
+-- NULL is open, so every channel that exists today is unaffected. No index: the only lookup that reads this
+-- column resolves one slug, and `inboxes_slug_idx` already does that.
+alter table inboxes add column retired_at timestamptz;

@@ -1,0 +1,130 @@
+# Arctic — Caddy edge for the in-stack TLS profile ("tls" in docker-compose.yml).
+#
+# NOT a template. infra/nginx/sites-available/recall.conf uses {{DOMAIN}} and
+# scripts/install.sh sed's it in at install time; this file is shipped as-is
+# and read entirely from the container's environment (Caddy's `{$VAR}` /
+# `{$VAR:default}` placeholder syntax) via docker-compose.yml's `env_file: .env`
+# on the caddy service. There is no install-time rewrite step for this path —
+# the file in the image is byte-identical to the file on every box.
+#
+# Only active when COMPOSE_PROFILES includes "tls" (see docker-compose.yml).
+# An operator running host nginx (infra/nginx/) never pulls this container up
+# and this file is never read.
+
+{
+	email {$ARCTIC_ACME_EMAIL}
+	# Caddy defaults to production Let's Encrypt. The :default half of this
+	# placeholder is what makes ARCTIC_ACME_CA optional rather than required —
+	# an empty env var would otherwise pass `acme_ca` an empty string and break
+	# ACME entirely. Point this at LE's staging directory
+	# (https://acme-staging-v02.api.letsencrypt.org/directory) while manually
+	# verifying a new install: staging has its own (much higher) rate limit, so
+	# a few failed attempts while getting DNS/ports right don't burn production
+	# LE's 5-duplicate-certificates-per-week limit for the domain.
+	acme_ca {$ARCTIC_ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+}
+
+{$ARCTIC_DOMAIN} {
+	# Shared Basic-Auth gate, same rationale and same lifecycle as the nginx
+	# `auth_basic` block it replaces (see README.md roadmap: "retire the
+	# Basic-Auth gate"). ARCTIC_BASIC_AUTH_HASH is a bcrypt hash generated with
+	# `docker run --rm caddy:2-alpine caddy hash-password --plaintext '...'` —
+	# see .env.prod.example.
+	#
+	# ARCTIC_BASIC_AUTH_GATE=off retires the gate: the ops runbook's Auth0
+	# cutover, for a box whose in-app SSO (Auth.js against Google or Auth0) is
+	# the gate — two sign-ins in a row is not a product anyone can be sent a
+	# link to. `{$VAR}` is substituted when the Caddyfile is parsed, so the
+	# matcher below is a constant expression: with the gate on it matches
+	# every request, off it matches none and basic_auth never runs.
+	#
+	# Fail-closed: only the literal `off` retires the gate. A blank
+	# `ARCTIC_BASIC_AUTH_GATE=` line in .env is SET, so Caddy substitutes the
+	# empty string rather than the `:on` default — compared with `== "on"` that
+	# silently opened the box. Blank, a typo, `on`: all gated.
+	@basicAuthGate expression `"{$ARCTIC_BASIC_AUTH_GATE:on}" != "off"`
+	basic_auth @basicAuthGate {
+		{$ARCTIC_BASIC_AUTH_USER} {$ARCTIC_BASIC_AUTH_HASH}
+	}
+
+	# Compression for the text the app answers with: the JSON every page
+	# fetches, plus its HTML, CSS, JS and SVG. Scoped twice over, because a
+	# blanket `encode` sits in front of two things it would break:
+	#
+	# Request side (@compressible) — skipped entirely for
+	#   - /bot-connect/*: the noVNC console, a websocket carrying an already
+	#     compressed framebuffer; matched on the path before handle_path
+	#     strips it, since encode runs ahead of the handle blocks.
+	#   - any Upgrade request (websockets wherever they appear).
+	#   - an EventSource (`Accept: text/event-stream`): /api/events is SSE,
+	#     and a compressor buffers until it has a block worth emitting, so
+	#     live events would arrive late or in bursts.
+	#
+	# Response side (match) — only the listed types, which leaves out
+	# text/event-stream and the text/plain stream /api/meetings/[id]/ask
+	# writes token by token, as well as audio, video and images that are
+	# compressed already. Bodies under minimum_length cost more in framing
+	# than they save. A response the app already encoded is passed through.
+	@compressible {
+		not path /bot-connect/*
+		not header Upgrade *
+		not header Accept *text/event-stream*
+	}
+	encode @compressible {
+		zstd
+		gzip
+		minimum_length 1024
+		match {
+			header Content-Type application/json*
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type application/javascript*
+			header Content-Type text/javascript*
+			header Content-Type image/svg+xml*
+		}
+	}
+
+	# Bot "Connect" flow — noVNC (bot-service's in-browser Google sign-in UI:
+	# RUNBOOK.md §6/§7). handle_path strips the /bot-connect prefix the same
+	# way nginx's `proxy_pass http://.../` trailing slash did, so bot-service
+	# sees requests rooted at /. Websocket upgrade is native to Caddy's
+	# reverse_proxy (no header wiring needed, unlike nginx). Caddy also applies
+	# no read timeout to an established proxied connection, so the 3600s idle
+	# allowance nginx needed to spell out for noVNC's websocket is just how
+	# reverse_proxy already behaves here — nothing to configure.
+	handle_path /bot-connect/* {
+		# With the Basic-Auth gate off, the console sits behind the app's own
+		# admin-session probe instead (the runbook's nginx `auth_request`):
+		# /api/connect/authz answers 200 for an admin session, 401/403 for
+		# anything else, and Caddy returns that answer rather than the console.
+		# The exact complement of @basicAuthGate, so exactly one of the two runs.
+		@ssoGated expression `"{$ARCTIC_BASIC_AUTH_GATE:on}" == "off"`
+		forward_auth @ssoGated app:3000 {
+			uri /api/connect/authz
+			# forward_auth copies the client's headers onto the probe, so noVNC's
+			# websocket handshake reached Next as an Upgrade request, which it
+			# drops with an empty reply — Caddy's 502, "Failed to connect to
+			# server". The probe is a plain GET; the proxied request below still
+			# carries the upgrade.
+			header_up -Connection
+			header_up -Upgrade
+		}
+		reverse_proxy bot-service:6080
+	}
+
+	# Sane default for proxied request bodies (matches nginx's client_max_body_size).
+	request_body {
+		max_size 25MB
+	}
+
+	# Public app — Next.js, reachable in-network as app:3000 (docker-compose.yml
+	# also publishes 127.0.0.1:3000 on the host for the host-nginx path — harmless
+	# here since it's loopback-only).
+	#
+	# Exactly two routes are proxied above and here. bot-service's own API on
+	# :8787 is deliberately NOT one of them: it's internal-only (reached
+	# in-network by the app as http://bot-service:8787) and must never be
+	# publicly reachable without BOT_SERVICE_SECRET enforcement (see
+	# bot-service/RUNBOOK.md §6 Security).
+	reverse_proxy app:3000
+}

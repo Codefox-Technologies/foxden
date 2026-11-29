@@ -1,0 +1,16 @@
+{
+  "$comment": "Cross-product contract, second shape: a PARTNER-submitted referral. Pampas' fennec destination pins its rendered lead to these bytes (lib/destinations/fennec.test.ts); Fennec's website.test.ts parses the same object with websiteLeadSchema. Same endpoint and same schema as fennec-website-lead.json — every key beyond the original eight is optional, so an un-updated sender and an un-updated receiver both keep working. Key ORDER is part of the contract: the body is stringified exactly once and the signature is computed over those bytes, so a re-ordered render is a signature that does not verify. Product CIs are isolated, so this crosses the boundary as data, never as a cross-product import. The `submissionToken` is a HIDDEN field, not a mapped answer: Fennec mints it, the portal puts it on the frame\u2019s URL, Pampas captures it and carries it here, and Fennec verifies it at the door and never stores it. The value below is a shape, not a valid signature \u2014 no test verifies it, and both sides would be wrong to. Change only when both sides ship together.",
+  "lead": {
+    "name": "Thabo Nkosi",
+    "email": "thabo@vantage-logistics.co.za",
+    "company": "Vantage Logistics",
+    "phone": "+27 82 555 1234",
+    "message": "source: pampas:partner-lead\n\nMet him at their depot open day. They are replacing a paper job card system before their audit in March.",
+    "submittedAt": "2026-09-16T19:40:00.000Z",
+    "firstName": "Thabo",
+    "lastName": "Nkosi",
+    "jobTitle": "Chief Technology Officer",
+    "hqPhone": "+27 11 555 0100",
+    "submissionToken": "cHRyX3N0cmF0aXgucHVfa2FyaW0uMTc4OTU5NDQwMDAwMA.0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}

@@ -1,0 +1,565 @@
+# Fennec CRM (product id: fennec) — foxden's Phase 2 manifest.
+#
+# Sources of truth: products/crm/docker-compose.deploy.yml (the prod stack,
+# run from /opt/codefox-crm), products/crm/.env.example (the env contract the
+# drift test keys off), products/crm/deploy/backup.sh (backup + cron slot),
+# and products/crm/src/app/api/health/route.ts (health JSON shape).
+
+id: fennec
+name: Fennec
+installDir: /opt/codefox-crm
+productPath: products/crm
+envExample: products/crm/.env.example
+
+stack:
+  # CONSTANT — matches the prod reality: the stack has always been run from
+  # /opt/codefox-crm with the default (directory-derived) project name, and
+  # the pgdata/proposals-data/acquisition-spool volumes are namespaced under
+  # it. Pinned here so a different installDir can never orphan those volumes.
+  name: codefox-crm
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.deploy.yml
+  # The updater sidecar (packages/updater) — what `foxden update` drives.
+  profiles:
+    - updater
+  overlays: []
+
+sizing:
+  # Five services (postgres, app, worker, mcp, acquisition-worker) but no
+  # meeting-bot fleet: one tier covers it. The opt-in renderer (the compose
+  # file's `renderer` profile, quote PDFs) adds its 1 GB limit while it prints
+  # [ESTIMATE]; it is off on a foxden install, so the floor leaves it out.
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 4
+      diskGb: 40
+  headroomGb: 1.0
+
+# Loopback-only publishes (127.0.0.1:3010 app, 127.0.0.1:3011 mcp) — no host
+# ports of its own; the foxden shared ingress owns 80/443.
+ports: []
+
+ingress:
+  mode: shared
+  subdomain: crm
+  upstreamPort: 3010
+  # The MCP server is a SEPARATE compose service published on 127.0.0.1:3011
+  # (docker-compose.deploy.yml — its own comment says a `location /mcp` proxy
+  # block is required to expose it). `foxden mcp` builds the client endpoint
+  # as APP_ORIGIN + /mcp, so without this route every suite install's Fennec
+  # MCP entry 404s against the Next app on 3010.
+  routes:
+    - pathPrefix: /mcp
+      upstreamPort: 3011
+
+health:
+  # app publishes 127.0.0.1:3010 -> 3000; route.ts surfaces GIT_SHA as
+  # `version` (null on an unstamped local build).
+  url: http://127.0.0.1:3010/api/health
+  versionField: version
+
+images:
+  # The deploy compose file reads `${CRM_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}`
+  # on every image, so CRM_REGISTRY is the mirror override the CLI exposes and
+  # the compose file honours. Pull credentials are the UPDATER_REGISTRY_*
+  # rows (answerKeys registryUsername/registryToken): the updater sidecar signs
+  # itself in with them, and init's host-side `docker login` reads the same.
+  registryEnv: CRM_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  repos:
+    - codefox-crm
+    - codefox-crm-acquisition-worker
+    # The suite's updater sidecar, published at the same commit.
+    - codefox-updater
+    # The suite's PDF renderer (packages/renderer), published by crm-deploy at
+    # the same commit too. Behind the compose file's `renderer` profile, which
+    # COMPOSE_PROFILES below leaves off: `init` does not stage its seccomp file yet.
+    - codefox-library-renderer
+
+backup:
+  # Two artifacts per run: the pg_dump AND a tar of the proposals-data volume
+  # (deploy/backup.sh header). 01:15 is Fennec's real slot in the fleet
+  # stagger (crm 15 1, pulse 20 1, corsac 25 1, admin 30 1, recall 35 1).
+  script: deploy/backup.sh
+  cron: "15 1 * * *"
+  # backup.sh names artifacts codefox_crm-<stamp>.dump[.gpg] (and
+  # codefox_crm-uploads-*.tar[.gpg]) — NOT `fennec-`, the code's
+  # manifest.id default. Without this, `foxden backup` never sees a
+  # single artifact the script actually wrote.
+  artifactPrefix: codefox_crm-
+  logPath: /var/log/codefox-crm-backup.log
+
+# `foxden restore` — eject onto a different box (R14; no v2 PRD exists —
+# see src/manifest/schema.ts §"Sovereignty matrix").
+restore:
+  script: deploy/restore.sh
+  # APP_SECRET is NOT regenerated: the restored database is keyed by it. Every
+  # stored Google refresh token is encrypted under it, every MCP API key and
+  # OAuth connector is stored as an HMAC under it, and every unsubscribe link
+  # already mailed was signed with it (src/common/crypto.ts). A new one on the
+  # new box means every user reconnects Google, every key and connector is
+  # re-made, and every sent unsubscribe link answers 400. It travels with the
+  # backup the way it was escrowed at init, as Corsac's and Admin's do.
+  # ACQUISITION_WORKER_SECRET only pairs the worker with the app, so a new box
+  # gets a new one. POSTGRES_PASSWORD is baked into DATABASE_URL and the db
+  # user's password on the OLD host — the restore recreates the db with the
+  # archive's password (already in .env), so it does NOT appear here.
+  regenerateSecrets:
+    - ACQUISITION_WORKER_SECRET
+    # A pairing with this box's own sidecar; the new box's first update re-pairs.
+    - UPDATER_SECRET
+    # The runtime login fennec_app is a cluster role, in no dump: restore.sh's
+    # `up -d` runs the migrate one-shot, which makes it on the new box with
+    # whatever .env says, so a fresh one costs nothing and never travels.
+    - FENNEC_DB_APP_PASSWORD
+  providerHandoff:
+    - name: "APP_SECRET from the old box"
+      key: APP_SECRET
+      note: "must be the old box's escrowed value: put it in .env before restoring (or now, then recreate the app). A new one breaks every Google connection, MCP key and connector, and every unsubscribe link already mailed."
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+    - name: "Google OAuth redirect URI"
+      note: "add https://crm.<new-domain>/api/integrations/google/callback in the Google Cloud console (and remove the old host's)."
+    - name: "Google OAuth client id/secret"
+      key: GOOGLE_CLIENT_ID
+      note: "verify the client id/secret in .env still resolve to a client whose consent screen names your org."
+    - name: "Microsoft Entra redirect URI"
+      note: "only if ENTRA_CLIENT_ID is set: add https://crm.<new-domain>/api/auth/entra/callback and, for Microsoft 365 mail and calendar, https://crm.<new-domain>/api/integrations/microsoft/callback to the app registration's redirect URIs (and remove the old host's)."
+    - name: "Codefox Admin sign-in client"
+      note: "only if CODEFOX_AUTH_ISSUER is set: point Admin's FENNEC_ORIGIN (or its CODEFOX_APEX) at https://crm.<new-domain>; Admin registers Fennec's sign-in callback from that origin, and refuses every sign-in until it moves."
+    - name: "Resend outbound email"
+      key: RESEND_API_KEY
+      note: "if set, verify the Resend API key still authorizes the new host's domain (SPF/DKIM may need re-verification)."
+    - name: "Pulse handoff outbox"
+      key: PULSE_HANDOFF_URL
+      note: "if set, update the shared secret on the Pulse side to accept the new origin."
+
+# The suite's updater sidecar (packages/updater; the `updater` service in
+# docker-compose.deploy.yml). No urlEnv: Fennec has no in-app update screen.
+updater:
+  container: updater
+  secretEnv: UPDATER_SECRET
+  appId: fennec-updater
+
+migrate:
+  service: migrate
+  # With no Google or Microsoft client (and no Admin alongside), the one-shot's
+  # log holds the first owner's one-time setup link (products/crm
+  # scripts/setup-link.mjs); the hand-over screen points at it.
+  printsSetupLink: true
+
+# Outbound email (R12, deliverability). Fennec sends via Resend
+# (RESEND_API_KEY + RESEND_WEBHOOK_SECRET, both unmanaged), from each brand's
+# own sender, else the box's EMAIL_FROM (unmanaged), which `foxden email set`
+# and `foxden init` write with the key. The domain doctor checks stays the
+# .env's SEED_OWNER_EMAIL (derived from adminEmail): EMAIL_FROM is blank on a
+# box with no mail yet, and doctor would then fall back to Fennec's own host,
+# which nobody sends from.
+email:
+  used: true
+  sendingDomainEnv: SEED_OWNER_EMAIL
+  resendApiKeyEnv: RESEND_API_KEY
+  fromEnv: EMAIL_FROM
+  webhookCallbackPath: /api/webhooks/resend
+  dkimSelectors:
+    - resend
+
+# The key contract (products/crm/.env.example). Every KEY= line in that
+# file appears below, either as a managed row or in `unmanaged` — the drift
+# test fails the build if the two files disagree. GOOGLE_SA_KEY_BASE64 carries
+# digits; until audit 07's 7.16 the drift regexp could not see a digit, so it
+# stood outside the contract while this comment said it was merely
+# uncaptured. It is declared below now.
+env:
+  # --- generated: secrets the installer must create. POSTGRES_PASSWORD is
+  # what the compose file demands from .env (`${POSTGRES_PASSWORD:?set in
+  # /opt/codefox-crm/.env}`); APP_SECRET derives every per-purpose HMAC key;
+  # ACQUISITION_WORKER_SECRET authenticates the acquisition-worker service,
+  # which runs by default (it needs no external API keys).
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  # The runtime login fennec_app's password (suite database plan §7.1): the
+  # app, the worker and the MCP server connect as it, never as the owner, and
+  # the migrate one-shot makes the role with it. Random per box, never derived
+  # from CODEFOX_BOX_KEY. On a box installed before it existed, re-running
+  # `foxden init` backfills it (a blank generated key is filled; nothing set is
+  # clobbered), and compose refuses to start until it is there.
+  - key: FENNEC_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: ACQUISITION_WORKER_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- derived. The wizard's `domain` answer is the CRM's public host (for
+  # the suite box, `crm.<apex>` — the same host the shared ingress serves).
+  # DATABASE_URL uses the template form: the owner's, as the compose file's
+  # migrate one-shot builds it, for an operator's own `psql`. No container is
+  # handed it from .env: app, worker and mcp get fennec_app's URL from compose.
+  - key: APP_ORIGIN
+    kind: derived
+    from: domain
+    shape: https-url
+  - key: MCP_ALLOWED_HOSTS
+    kind: derived
+    from: domain
+    shape: domain
+  - key: DATABASE_URL
+    kind: derived
+    from: template
+    template: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+  - key: SEED_OWNER_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+  # Whose Google accounts join by their domain: the admin's own domain on a
+  # fresh box. `init` keeps a list an operator has since edited. Public mail
+  # domains (gmail.com…) are ignored even when listed. Blank admits nobody by
+  # domain; invited people, existing members and the first owner still sign
+  # in — Fennec has no codefox.ai default (FNC-95).
+  - key: ALLOWED_EMAIL_DOMAINS
+    kind: derived
+    from: adminEmail
+    shape: email-domain
+
+  # --- prompted, optional (12 Nov 2026). The Google client is Google sign-in
+  # AND the Workspace integration's scopes (products/crm/.env.example's Google
+  # block), and Fennec keeps it after the central-SSO cutover. It is not needed
+  # to start: with the pair blank Fennec boots with Google off (`features.google()`
+  # and `googleSso()` both ask for the pair, whatever GOOGLE_PROVIDER says), so
+  # no Gmail, Calendar or Google sign-in until it is given, and Admin's Setup
+  # page shows Google as not connected. People still sign in through Admin, by
+  # Entra, or by the owner's one-time link (`migrate.printsSetupLink`). Both
+  # halves or neither.
+  - key: GOOGLE_CLIENT_ID
+    kind: prompted
+    prompt: "Google OAuth client id (Google sign-in and the Workspace integration)"
+    answerKey: googleClientId
+    optional: true
+  - key: GOOGLE_CLIENT_SECRET
+    kind: prompted
+    prompt: "Google OAuth client secret"
+    answerKey: googleClientSecret
+    secret: true
+    optional: true
+  # Microsoft Entra ID sign-in, optional (all three or none, fail-closed). The
+  # same answers as Admin's rows, so one app registration serves both. With all
+  # three set, Fennec also offers each person Microsoft 365 mail and calendar
+  # (MICROSOFT_PROVIDER inferred `microsoft`), the Outlook twin of the Google
+  # Workspace connection: the onboarding choice of either suite.
+  - key: ENTRA_CLIENT_ID
+    kind: prompted
+    prompt: "Microsoft Entra app (client) id"
+    answerKey: entraClientId
+    optional: true
+  - key: ENTRA_CLIENT_SECRET
+    kind: prompted
+    prompt: "Microsoft Entra client secret"
+    answerKey: entraClientSecret
+    secret: true
+    optional: true
+  - key: ENTRA_ALLOWED_TENANTS
+    kind: prompted
+    prompt: "Microsoft Entra directory (tenant) id"
+    answerKey: entraTenantId
+    optional: true
+  # The organisation's name, read once: Fennec's first start (the migrate
+  # one-shot) names the brand it creates on an empty database from it, and
+  # Settings → Workspace renames it after that. Optional, so doctor asks
+  # nothing of a box set up before it existed.
+  - key: SEED_ORG_NAME
+    kind: prompted
+    prompt: "Organisation name (shown in the app and on outbound email)"
+    answerKey: orgName
+    optional: true
+
+  # --- fixed: the same value on every install.
+  # GOOGLE_PROVIDER=google because `mock` (what a blank value means under
+  # `npm run dev`) disables SSO and writes sample data onto real timelines.
+  # With no client pair it turns nothing on: every Google feature asks for the
+  # pair as well (products/crm/src/config/env.test.ts pins that).
+  - key: GOOGLE_PROVIDER
+    kind: fixed
+    value: google
+
+  # --- the version pin (audit 16 blocker 2) and the updater sidecar
+  # (packages/updater). COMPOSE_PROFILES turns the sidecar on and is this
+  # stack's own; every other row is the suite's, spelled out once in _shared.yaml.
+  - shared: tag-pin
+  - shared: updater-secret
+  - shared: updater-pull
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "updater"
+  - shared: updater-knobs
+  - shared: compose-file
+  - shared: apex
+  # Who manages Fennec's people: `admin` (Codefox Admin) or `fennec` (its own
+  # Settings → People; blank means this). `init` writes it when Admin is in the
+  # selection (plan.ts `pairingFor`, with ACCESS_ENFORCEMENT=enforce for
+  # `admin`); `config set` refuses any other word. `admin` without the pairing
+  # keys and enforce is a Fennec that refuses to boot, which doctor warns of.
+  - key: PEOPLE_MANAGED_BY
+    kind: optional
+    shape: admin-or-fennec
+  # "Call with Cape" (review F6 I-3): its own operator decision, off by default. A switch in Admin (Server ›
+  # Products › Fennec), which writes `1` and clears the key for off. `flag01`, not `presence`: installs before the
+  # switch hold `false`, which must read off here as it does in Fennec. Fennec also reads `true` and `on` as on.
+  - key: CAPE_DIAL
+    kind: optional
+    shape: flag01
+    about: "Call with Cape: on makes Cape this server's dialler, so every call button hands the number to Cape and Cape's calls move leads. Off keeps the buttons as they are. Needs Fennec linked to Cape."
+
+# Every remaining KEY= in .env.example — the CLI reads none and writes none;
+# optional features fail closed when unset. Grouped in the file's own order.
+unmanaged:
+  # Microsoft 365 mail and calendar: microsoft | mock | off; blank infers it from ENTRA_*.
+  - MICROSOFT_PROVIDER
+  # The Engagement rollup reads ENGAGEMENT_MAILBOXES as the app: true, or blank for
+  # off. Needs an administrator's grant in the tenant, so foxden never turns it on.
+  - MICROSOFT_APPLICATION_MAIL
+  # The products on this box, by id, as `foxden init` writes them: under
+  # CODEFOX_APEX the app switcher links exactly these.
+  - CODEFOX_SUITE
+  # The forms host the partner portal frames Upload a lead from; resolved from
+  # CODEFOX_APEX and named only on a suite that is not on one apex.
+  - PAMPAS_ORIGIN
+  # The suite bug-report button. The secret is generated once on the Pulse box
+  # (BUG_INTAKE_SECRET) and pasted into every product, so foxden cannot mint it
+  # (Pulse is operate-only: no install mints it). PULSE_ORIGIN is usually already resolved from
+  # CODEFOX_APEX and only needs naming on a suite that is not on one apex.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  # outbound email (Resend)
+  - RESEND_API_KEY
+  - RESEND_WEBHOOK_SECRET
+  # The sender for a brand that has none of its own (`foxden email set --from`).
+  - EMAIL_FROM
+  # Optional operator-owned SMTP transport, including credentials in the URL.
+  - SMTP_URL
+  # web push (npx web-push generate-vapid-keys)
+  - VAPID_PUBLIC_KEY
+  - VAPID_PRIVATE_KEY
+  - VAPID_SUBJECT
+  # inbound capture webhooks: the website form's and the partner portal's
+  # uploads. `foxden init` writes it from the box key even with no Pampas on
+  # the box (the `pampas->fennec` link's value, `receiverAlone`), so a Pampas
+  # added later is wired to the same secret.
+  - WEBSITE_WEBHOOK_SECRET
+  # bootstrap cosmetics (the email half is derived above)
+  - SEED_OWNER_NAME
+  # Arctic meeting notifier (+ legacy alias). Its secret, Corsac's and Cape's below are
+  # written from the box key by `foxden init` / `foxden link set` (src/links.ts); a
+  # value set here by hand is kept.
+  - ARCTIC_WEBHOOK_SECRET
+  - RECALL_WEBHOOK_SECRET
+  # CloudTalk call auto-log + API
+  - CLOUDTALK_WEBHOOK_TOKEN
+  - CLOUDTALK_WEBHOOK_TOKEN_PREVIOUS
+  - CLOUDTALK_API_KEY_ID
+  - CLOUDTALK_API_SECRET
+  # call-transcript signal extraction and the call-transcription switch
+  # (transcription itself is Codefox Admin's gateway)
+  - CALL_SIGNAL_EXTRACTION
+  - CALL_TRANSCRIPTION
+  # Google Workspace integration scopes beyond the OAuth client itself.
+  # GOOGLE_SA_KEY_BASE64 is a service-account JSON the operator downloads from
+  # their own Google Cloud project — foxden neither mints nor reads it.
+  - GOOGLE_SA_KEY_BASE64
+  - ENGAGEMENT_MAILBOXES
+  # Google for sign-in only: true reads nobody's mailbox or calendar and asks
+  # for no such scope. Blank (false) keeps sign-in connecting Gmail and Calendar.
+  - GOOGLE_SIGNIN_ONLY
+  # The dialling region a number written without "+" is read as (US for a
+  # US/Canadian book). Part of every contact's stored dedup key, so it is the
+  # operator's call and changing it afterwards needs their data re-derived
+  # (scripts/renormalize-phones.ts).
+  - PHONE_REGION
+  # The IANA zone the business day, the SLA deadline and the nightly jobs run
+  # on — and the zone every date in the UI renders in. Stored-data
+  # configuration like PHONE_REGION above.
+  - BUSINESS_TIMEZONE
+  # The days the business works (weekday numbers or names, Monday to Friday
+  # when unset and none is picked on screen). A day off is closed like a
+  # public holiday for the same deadlines, sends and pop-ups.
+  - BUSINESS_WEEK
+  # The working hours inside that day (HH:MM-HH:MM, 09:00-18:00 when unset):
+  # their close is when the SLA, missed-call and paper tasks fall due, and
+  # sequence sends and the missed-call, document-view and signed-SOW pop-ups
+  # wait for their opening.
+  - BUSINESS_HOURS
+  # Public holidays (YYYY-MM-DD dates, none when unset), closed like a Saturday
+  # for the same deadlines, sends and pop-ups. They do not recur, so the
+  # operator rolls the list forward each year.
+  - BUSINESS_HOLIDAYS
+  # Optional modules this instance switches off. Blank means everything is on.
+  # Off is more than hidden: the module's background jobs stop, and switching
+  # `sequences` off ends in-flight enrolments for good rather than pausing
+  # them. A wizard step could own this one day; today it is the operator's list.
+  - DISABLED_MODULES
+  # backups (read on the box by deploy/backup.sh + restore-verify.sh —
+  # staged and cron'd by foxden, values operator-set)
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  - BACKUP_KEEP_DAYS
+  - BACKUP_ALERT_CMD
+  - BACKUP_HEARTBEAT_CMD
+  # Pulse handoff outbox
+  - PULSE_HANDOFF_URL
+  - PULSE_HANDOFF_SECRET
+  # Lusha enrichment
+  - LUSHA_API_KEY
+  # The outbound agents' Slack channel: a bot token the operator makes in their
+  # own Slack workspace, the channel's id, and a proxy origin nobody needs.
+  - SLACK_BOT_TOKEN
+  - OUTBOUND_SLACK_CHANNEL
+  - SLACK_API_ORIGIN
+  # Codefox admin console: access feed + MCP audit rail (Codefox-internal).
+  # The origin usually resolves from CODEFOX_APEX; `init` names it when it pairs.
+  - CODEFOX_AUTH_FEED_SECRET
+  - CODEFOX_AUTH_ORIGIN
+  - ACCESS_ENFORCEMENT
+  # Login delegated to Admin's central SSO (relying-party leg landed
+  # 2026-09-07). Unmanaged; `init` pairs it when Admin is in the same selection
+  # (plan.ts `pairingFor`).
+  - CODEFOX_AUTH_ISSUER
+  # Corsac Sign exchange: all four are written by `foxden init` / `foxden link set` with Corsac on the box.
+  # CORSAC_ORIGIN usually resolves from CODEFOX_APEX.
+  - CORSAC_WEBHOOK_SECRET
+  - CORSAC_ACTIVITY_WEBHOOK_SECRET
+  - CORSAC_API_KEY
+  - CORSAC_ORIGIN
+  # Cape Calls (stage 9): the pair secret is derived from the box key into
+  # Cape and Fennec alike (`foxden link set`); CAPE_ORIGIN usually resolves from CODEFOX_APEX.
+  - CAPE_FENNEC_SECRET
+  - CAPE_ORIGIN
+  # Library (phase 2): the pair secret, derived from the box key into Library
+  # and Fennec alike (`foxden init` / `foxden link set`, fennec->library), and
+  # Library's origin, which no apex fills.
+  - LIBRARY_FENNEC_SECRET
+  - LIBRARY_ORIGIN
+  # Culpeo (FNC-550): the pair secret, derived from the box key into Culpeo and
+  # Fennec alike (`foxden init` / `foxden link set`, communications->fennec).
+  # Fennec only answers, so it needs no Culpeo origin.
+  - CULPEO_FENNEC_SECRET
+  # Library keeps this product's files: with
+  # LIBRARY_ORIGIN, every file is stored there. Written by `foxden link set`.
+  - LIBRARY_FILES_SECRET
+  # A quote's Download PDF: the compose file's own renderer, http://renderer:3482,
+  # once the `renderer` profile runs it. Blank, the button is not drawn.
+  - FENNEC_RENDERER_URL
+  # Suite peers under Fennec's own names (each fills from CODEFOX_APEX unless
+  # named) and the server-wide first day of the business week.
+  - ADMIN_ORIGIN
+  - FENNEC_ORIGIN
+  - RECALL_ORIGIN
+  - COMMUNICATIONS_ORIGIN
+  - BUSINESS_WEEK_START
+
+# The sovereignty matrix (R11/R13 — R13 is enrichment here), in the terms
+# Fennec's own settings page uses (products/crm/src/modules/settings/
+# integrations.ts): the keys each row names are the ones that switch it on.
+services:
+  - id: sso
+    label: Sign-in
+    wizardStep: 5
+    doctorChecks: []
+    sovereignty:
+      # Admin's sign-in once CODEFOX_AUTH_ISSUER is set (`init` writes it when
+      # Admin is installed alongside); Google and Entra are each a complete way
+      # in on their own.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin sign-in; the login page's SSO button goes to your Admin install
+        envKeys: [CODEFOX_AUTH_ISSUER]
+      operatorSupplied:
+        available: true
+        # The Google client pair is the switch: invited people, existing
+        # members and the first owner sign in with it even while
+        # ALLOWED_EMAIL_DOMAINS is blank, so the list only widens who.
+        envKeys: [GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET]
+        alternatives:
+          - [ENTRA_CLIENT_ID, ENTRA_CLIENT_SECRET]
+    dataLeavesBox:
+      codefoxOperated: sign-in flows go through your own Admin install; nothing leaves the box
+      operatorSupplied: sign-in email + Google (or Entra) id round-trips through your own OAuth app
+  - id: ai
+    label: Call transcription
+    wizardStep: 6
+    # The suite's one AI rule, as for ai-models below: through Codefox Admin's
+    # gateway or off.
+    doctorChecks: []
+    sovereignty:
+      # Whether calls are transcribed is CALL_TRANSCRIPTION; WHERE is
+      # features.callTranscriptionRoute. With Admin connected (the feed
+      # secret, plus Admin's origin or the apex), Admin's `transcribe` tier
+      # does it and chooses the model.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway, whose transcribe tier chooses the model; switch it on with CALL_TRANSCRIPTION=true
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      none:
+        available: true
+        degrade: no self-transcription; Fennec fetches the call provider's own transcript, where there is one
+    dataLeavesBox:
+      codefoxOperated: call audio reaches the model through your own Admin install, and from there the provider it routes Fennec's transcribe tier to
+      none: nothing leaves the box
+  # Chat models: predictions, narratives, the copilot, AI call notes and paper
+  # subjects. The suite's one AI rule (@codefox/shared/ai/mode.ts): the feed
+  # secret connects Admin, and then AI goes through Admin's gateway; without
+  # it, AI is off.
+  - id: ai-models
+    label: AI models (insights, forecasts, copilot)
+    doctorChecks: []
+    sovereignty:
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's AI gateway; Admin chooses the model for each tier and holds the keys, limits and prices
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      none:
+        available: true
+        degrade: AI is off (no predictions, forecasts, narratives, copilot, AI call notes or drafted agreement subjects); the CRM itself is unchanged
+    dataLeavesBox:
+      codefoxOperated: deal context, call transcripts and copilot questions reach the model through your own Admin install, and from there the vendor it routes to
+      none: nothing leaves the box
+  - id: email
+    label: Outbound email (Resend)
+    wizardStep: 7
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        # The key alone sends (features.email); RESEND_WEBHOOK_SECRET only
+        # verifies the delivery events Resend posts back.
+        envKeys: [RESEND_API_KEY]
+      none:
+        available: true
+        degrade: no outbound email; Fennec's mail templates render but are never sent
+    dataLeavesBox:
+      operatorSupplied: recipient addresses + message bodies go through Resend
+      none: nothing leaves the box
+  - id: enrichment
+    label: Contact enrichment (Lusha)
+    wizardStep: 8
+    doctorChecks: [enrichment-provider]
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys: [LUSHA_API_KEY]
+      none:
+        available: true
+        degrade: the enrich button and the Lusha prospecting page are hidden in the product UI
+    dataLeavesBox:
+      operatorSupplied: contact emails + names probed against the Lusha API
+      none: nothing leaves the box

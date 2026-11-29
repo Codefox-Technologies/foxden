@@ -1,0 +1,33 @@
+/* The inbox as a page (app/(app)/inbox): the suite's panel, at the page's width rather than a popover's. */
+
+/* What needs a yes or no, then the notifications: two parts of one column, a section's gap between them. */
+.inbox { display: grid; gap: var(--fx-space-6); min-width: 0; }
+.inbox > :global(.lib-section) { margin-top: 0; }
+
+/* A list, so it takes the column's width like every other list (den canon v9, 4.1), in the canon's white card. */
+.page {
+  border: 1px solid var(--fx-line);
+  box-shadow: var(--fx-shadow-card);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  overflow: hidden;
+}
+
+.page :global(.fx-notif) {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+}
+
+.page :global(.fx-notif-scroll) {
+  max-height: none;
+}
+
+/* An inbox with nothing in it (no tabs, only the panel's empty) wears the suite's one empty edge, as Templates' and
+   every other empty screen's EmptyState does (ui.css .fx-empty: dashed, so it never reads as a card that failed to
+   fill); with anything in it, it is the list's white card again. */
+.page:has(:global(.fx-notif-empty)):not(:has(:global(.fx-notif-tab))) {
+  border-style: dashed;
+  border-color: var(--fx-line-strong);
+  box-shadow: none;
+}

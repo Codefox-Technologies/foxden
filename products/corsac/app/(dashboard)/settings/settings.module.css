@@ -1,0 +1,36 @@
+/* The settings pages under their head band. Every section, field, table, chip and notice is the den library's; what
+   is left here is layout no library part knows: the sections' rhythm, a field's reading width, a form's columns. */
+.body { display: grid; gap: 24px; align-content: start; min-width: 0; }
+.body > * { min-width: 0; }
+
+/* A section's form: fields one gap apart at a reading width, then the save row. */
+.fields { display: grid; gap: 18px; min-width: 0; }
+.field { max-width: 560px; }
+.short { max-width: 200px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); gap: 16px; }
+.actions { padding-block-end: 0; }
+
+/* A list: its heading and count, then the library table. */
+.list { display: grid; gap: 12px; min-width: 0; }
+
+/* Webhook events: a grid of checkboxes rather than one long column. */
+.events :global(.fx-choice-items) { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px 16px; }
+
+/* The accent preview beside the verdict, and the saved logo above its picker. */
+.swatch { display: inline-block; width: 12px; height: 12px; margin-inline-start: 6px; vertical-align: middle; border-radius: 2px; }
+.logo { display: block; max-width: 200px; max-height: 48px; }
+
+@media (max-width: 520px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* A second, rarer form kept closed under the page's main one. */
+.fold > summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--fx-accent-ink);
+  font-weight: 600;
+}
+.fold > summary:hover { text-decoration: underline; }
+.fold[open] > summary { margin-bottom: 8px; }

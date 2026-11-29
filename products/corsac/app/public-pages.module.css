@@ -1,0 +1,90 @@
+/* Corsac's public faces, layout only: the top bar and the centred column of
+   /verify, /trust and /limitations (components/brand/BrandScreen.tsx
+   PublicPage), and the one standing-card tweak. Every surface, control and
+   mark is the den library's; colour is chassis roles, never a hex. */
+
+.shell {
+  min-height: 100dvh;
+  background: var(--fx-texture, none), var(--fx-ground);
+  color: var(--fx-ink);
+}
+
+/* White, the lockup and the page's name over a hairline; the head band under
+   it carries the species. Its row lines up with the column below. */
+.chrome {
+  border-bottom: 1px solid var(--fx-line);
+  background: var(--fx-surface);
+}
+
+.chromeRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 920px;
+  min-height: 52px;
+  margin: 0 auto;
+  padding: 0 var(--fx-page-px);
+}
+
+.chromeRule {
+  width: 1px;
+  height: 14px;
+  background: var(--fx-line-strong);
+}
+
+/* The label register (canon §9): Source Sans 3 12px 600, sentence case. */
+.chromeLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+
+.main {
+  box-sizing: border-box;
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px var(--fx-page-px) 64px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* A reading page (trust, limitations): the column a card needs for its prose
+   to hold the library's 68ch measure, so no card is half empty. */
+.reading {
+  max-width: 720px;
+}
+
+.footer {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--fx-muted);
+}
+
+.footer p {
+  margin: 6px 0 0;
+}
+
+.footer a {
+  color: var(--fx-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* The shipped byline asset (packages/brand/react/Lockup.tsx), at the canon's
+   13px register (§4.2): the footer's quiet attribution under the lockup. */
+.byline {
+  height: 13px;
+  width: auto;
+}
+
+/* The standing card keeps the left edge for what is read in it: a consent
+   sentence, a form. The title and the brand block stay centred. */
+.screenCard {
+  font-family: var(--fx-font-body, var(--font-source-sans)), system-ui, sans-serif;
+}
+
+.screenCard :global(.fx-screen-title) {
+  font-family: var(--fx-font-display, var(--font-sora)), system-ui, sans-serif;
+}

@@ -1,0 +1,27 @@
+node_modules/
+.next/
+out/
+coverage/
+
+.env
+.env.local
+.env*.local
+
+*.tsbuildinfo
+next-env.d.ts
+
+.DS_Store
+
+/data/
+
+# e2e: generated fixture + playwright output
+/e2e/fixtures/
+/test-results/
+/playwright-report/
+
+# Written by `next dev` (next/dist/server/lib/generate-agent-files.js) on every
+# boot, and never carried in-repo — the committed agent guidance is AGENTS.md at
+# the repo root, which CLAUDE.md there already includes. Scoped with a leading
+# slash so it cannot reach the hand-written CLAUDE.md files other products keep.
+/AGENTS.md
+/CLAUDE.md

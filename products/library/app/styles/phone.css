@@ -1,0 +1,99 @@
+/* Library on a phone (WS10): every screen a member reads, at a phone's width and under a
+   finger. den.css already lifts the chassis' controls to 44px there (its touch register); these are
+   Library's own controls and rows that size themselves, given the same 44px floor, and the few places
+   a phone wants a different layout. Two conditions, as the chassis has them: a finger anywhere
+   (`pointer: coarse`) sizes targets; a phone's width (under 640px) changes layout. A desk with a mouse
+   keeps its density. Chassis variables only. */
+
+/* A key chord is for a keyboard: a comment's Send does not show it on a touch screen. */
+@media (pointer: coarse) {
+  .lib-composer-actions .fx-kbd { display: none; }
+}
+
+/* ---------- targets a finger can hit ---------- */
+@media (pointer: coarse), (max-width: 639px) {
+  /* A key cap is for a keyboard: the graph's Timeline door does not show its T on a touch screen. */
+  .lib-graph-timeline-open .fx-kbd { display: none; }
+
+  /* A space's and a folder's pages (SpaceTree), and a page's "Pages inside". The fold keeps its look
+     and takes a 44px square, its margins giving back what it adds, so the rows keep their rhythm. */
+  .lib-page-twisty { width: 44px; height: 44px; margin: 0 -12px; }
+
+  /* Home's and the trash's rows, search's results, what links here. */
+  .lib-row-item { padding-block: 0; }
+  .lib-row-title { min-width: 44px; padding-block: 11px; line-height: 22px; }
+  :is(.lib-results, .lib-backlinks) a { display: inline-block; min-width: 44px; padding-block: 11px; line-height: 22px; }
+  :is(.lib-results, .lib-backlinks) > li { padding-block: var(--fx-space-1) var(--fx-space-3); }
+
+  /* A doc's properties, and the line under a page (History). */
+  .lib-frontmatter > summary { min-height: 44px; }
+  .lib-doc-meta a { display: inline-block; min-width: 44px; line-height: 44px; }
+
+  /* A file's versions: the number opens that version. */
+  .lib-file-versions td:first-child a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+
+  /* The graph's own controls, on its page and on Home's and a space's band. */
+  .lib-graph-tool, .lib-graph-play { width: 44px; height: 44px; }
+  .lib-graph-tray-toggle, .lib-graph-key-toggle, .lib-graph-mini-open, .lib-graph-key-row { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; }
+  /* An open key's 44px rows scroll inside it rather than climbing past the graph's own controls. */
+  .lib-graph-key ul { max-height: calc(100dvh - var(--fx-topbar-h, 56px) - 180px); overflow-y: auto; }
+
+  /* Three of the chassis' controls stop short of the floor on a phone, so Library lifts them here until
+     the chassis does: a segmented control's items, 36px inside its 44px track; the phone
+     bar's brand link, 24px tall; and a page's way back, 18px. */
+  .fx-seg-item { min-width: 44px; min-height: 44px; }
+  /* Its track then holds the items with no inset of its own, so a view switch is the 44px row it sits in, not 52. */
+  .fx-seg { min-height: 0; padding: 0; }
+  .fx-seg-thumb { top: 0; bottom: 0; left: 0; width: calc(100% / var(--fx-seg-count, 2)); }
+  .fx-topbar .fx-rail-brand { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+  .fx-page-back { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
+
+  /* A checkbox or a radio is hit through its label, which takes the floor. */
+  label:has(> input:is([type="checkbox"], [type="radio"])) { min-height: 44px; }
+  /* A link standing alone on its line in Settings (Set the brand). */
+  .lib-settings-form > p > a:only-child { display: inline-flex; align-items: center; min-height: 44px; }
+
+  /* The graph's time line: the whole strip answers a finger, not its 16px track. */
+  .lib-graph-range { top: 6px; height: 44px; }
+
+  /* The drawer is the phone's rail (shell.css gives its own rows 44px): the spaces' trees too. */
+  .fx-drawer .lib-tree-item { min-height: 44px; }
+  .fx-drawer .lib-tree-twisty { width: 28px; height: 28px; }
+  .fx-drawer button.lib-tree-label { min-height: 44px; }
+  .fx-drawer .lib-tree-head .fx-btn { min-width: 44px; }
+}
+
+/* ---------- a phone's width ---------- */
+@media (max-width: 639px) {
+  /* A page's trail: its space and its parent, anything between them folded to "…", and no repeat of the
+     title under it. Each a 44px target, the row pulled up into the gutter it would otherwise add to. */
+  .lib-page-view .lib-crumbs { flex-wrap: nowrap; margin: calc(-1 * var(--fx-space-3)) 0 0; font-size: var(--fx-text-ui); }
+  .lib-page-view .lib-crumbs li { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; white-space: nowrap; }
+  .lib-page-view .lib-crumbs li:not(:first-child):not(:nth-last-child(2)), .lib-page-view .lib-crumbs li[aria-current="page"] { display: none; }
+  .lib-page-view .lib-crumbs li:nth-last-child(2):not(:nth-child(-n + 2))::before { content: "/ … /"; }
+  /* Its padding is the target's, taken back by its margin, so the words sit where they did. */
+  .lib-page-view .lib-crumbs a { display: block; box-sizing: border-box; min-width: 44px; margin-inline: -8px; padding-inline: 8px; overflow: hidden; line-height: 44px; text-overflow: ellipsis; }
+
+  /* An artifact's frame is the width of the screen, as a page's own content is on a phone. Its edges are
+     the screen's, so it drops its own. `width: 1px; min-width: 100%` keeps iOS from widening a frame to
+     its content's width. */
+  :is(.lib-page, .lib-outside-reading) .lib-artifact { margin-inline: calc(-1 * var(--fx-page-px)); }
+  :is(.lib-page, .lib-outside-reading) .lib-artifact-frame { width: 1px; min-width: 100%; border-inline: 0; border-radius: 0; }
+  :is(.lib-page, .lib-outside-reading) .lib-artifact-wait { border-radius: 0; }
+}
+
+/* A space's actions keep one line: its own (New page, a folder, an artifact, an upload) and its trash and
+   settings, whose ghost buttons need no gap between them. Under 380px New page shows its icon alone too. */
+@media (max-width: 639px) {
+  .lib-space-actions { flex-wrap: nowrap; column-gap: 0; }
+  .lib-space-actions > .lib-add-pages { flex-wrap: nowrap; gap: 6px; margin-right: var(--fx-space-1); }
+}
+@media (max-width: 379px) {
+  .lib-add-pages .lib-roomy-label { display: none; }
+  .lib-add-pages > .fx-btn:has(> .lib-roomy-label) { width: 44px; padding: 0; }
+}
+
+/* The graph's tray toggle sits beside its zoom column where graph.css moves it (700px): clear of it at 44px. */
+@media (max-width: 700px) {
+  .lib-graph-tray-toggle { left: 68px; }
+}

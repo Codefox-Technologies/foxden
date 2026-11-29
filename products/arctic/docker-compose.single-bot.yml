@@ -1,0 +1,42 @@
+# Single-bot overlay — one meeting at a time, no replica fleet.
+#
+# `docker-compose.yml` bakes in the target-4 bot fleet because that is what the
+# Codefox ring runs. Compose
+# overlays can add and override but never REMOVE a service, so a smaller
+# install cannot simply leave the replicas out — hence this file, which parks
+# them behind a profile nobody activates. `docker compose config` then renders
+# app + bot-service + stt and nothing else.
+#
+# Two installs need it:
+#
+#   - **A second instance on a shared host.** The replicas publish
+#     127.0.0.1:8788-8790 and 6081-6083, which the first stack on that box has
+#     already bound. Bringing the fleet up a second time fails with "port is
+#     already allocated" and the whole stack refuses to start — verified
+#     against the Acme ring on 28 Aug 2026, where those exact ports were held by
+#     the Codefox stack.
+#   - **A small box.** Each replica is a Chromium process at roughly 1 GB
+#     resident. Four of them do not fit the 2 vCPU / 4 GB baseline.
+#
+# Usage: append it to the compose file list, after the base file.
+#   docker compose -f docker-compose.yml -f docker-compose.single-bot.yml up -d
+#
+# The `fleet` profile is deliberately never documented as something to turn on.
+# It is a parking space, not a feature: activating it on a box that chose this
+# overlay would start the very replicas the overlay exists to suppress.
+services:
+  bot-service-2:
+    profiles: ["fleet"]
+  bot-service-3:
+    profiles: ["fleet"]
+  bot-service-4:
+    profiles: ["fleet"]
+
+  app:
+    environment:
+      # Same interpolation as the base file, different fallback. The app
+      # round-robins across BOT_SERVICE_URLS, so inheriting the four-instance
+      # default here would send three meetings in four to hostnames that do not
+      # resolve. A box that sets the variable in .env still wins, exactly as
+      # before — this only changes what an unset one falls back to.
+      BOT_SERVICE_URLS: ${BOT_SERVICE_URLS:-http://bot-service:8787}

@@ -1,0 +1,302 @@
+[
+  {
+    "answers": {
+      "name": "Avery North",
+      "email": "avery.north@example.com",
+      "email_updates": false,
+      "research_invites": true,
+      "partner_offers": true
+    },
+    "submittedAgoDays": 0
+  },
+  {
+    "answers": {
+      "name": "Rowan Field",
+      "email": "rowan.field@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 1
+  },
+  {
+    "answers": {
+      "name": "Quinn Harbor",
+      "email": "quinn.harbor@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 2
+  },
+  {
+    "answers": {
+      "name": "Morgan Vale",
+      "email": "morgan.vale@example.com",
+      "email_updates": false,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 3
+  },
+  {
+    "answers": {
+      "name": "Jordan Pike",
+      "email": "jordan.pike@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 4
+  },
+  {
+    "answers": {
+      "name": "Taylor Moss",
+      "email": "taylor.moss@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 5
+  },
+  {
+    "answers": {
+      "name": "Casey Brook",
+      "email": "casey.brook@example.com",
+      "email_updates": false,
+      "research_invites": false,
+      "partner_offers": true
+    },
+    "submittedAgoDays": 7
+  },
+  {
+    "answers": {
+      "name": "Riley Stone",
+      "email": "riley.stone@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 8
+  },
+  {
+    "answers": {
+      "name": "Devon Birch",
+      "email": "devon.birch@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 10
+  },
+  {
+    "answers": {
+      "name": "Jamie Lake",
+      "email": "jamie.lake@example.com",
+      "email_updates": false,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 12
+  },
+  {
+    "answers": {
+      "name": "Cameron Reed",
+      "email": "cameron.reed@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 14
+  },
+  {
+    "answers": {
+      "name": "Skyler West",
+      "email": "skyler.west@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 15
+  },
+  {
+    "answers": {
+      "name": "Robin Frost",
+      "email": "robin.frost@example.com",
+      "email_updates": false,
+      "research_invites": true,
+      "partner_offers": true
+    },
+    "submittedAgoDays": 17
+  },
+  {
+    "answers": {
+      "name": "Parker Glen",
+      "email": "parker.glen@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 19
+  },
+  {
+    "answers": {
+      "name": "Ellis Shore",
+      "email": "ellis.shore@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 21
+  },
+  {
+    "answers": {
+      "name": "Alex Cedar",
+      "email": "alex.cedar@example.com",
+      "email_updates": false,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 22
+  },
+  {
+    "answers": {
+      "name": "Sam Hollow",
+      "email": "sam.hollow@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 24
+  },
+  {
+    "answers": {
+      "name": "Drew Maple",
+      "email": "drew.maple@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 26
+  },
+  {
+    "answers": {
+      "name": "Reese Dawn",
+      "email": "reese.dawn@example.com",
+      "email_updates": false,
+      "research_invites": false,
+      "partner_offers": true
+    },
+    "submittedAgoDays": 28
+  },
+  {
+    "answers": {
+      "name": "Finley Heath",
+      "email": "finley.heath@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 30
+  },
+  {
+    "answers": {
+      "name": "Hayden Grove",
+      "email": "hayden.grove@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 32
+  },
+  {
+    "answers": {
+      "name": "Marley Ridge",
+      "email": "marley.ridge@example.com",
+      "email_updates": false,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 34
+  },
+  {
+    "answers": {
+      "name": "Kendall Fern",
+      "email": "kendall.fern@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 35
+  },
+  {
+    "answers": {
+      "name": "Blair Meadow",
+      "email": "blair.meadow@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 37
+  },
+  {
+    "answers": {
+      "name": "Arden Coast",
+      "email": "arden.coast@example.com",
+      "email_updates": false,
+      "research_invites": true,
+      "partner_offers": true
+    },
+    "submittedAgoDays": 40
+  },
+  {
+    "answers": {
+      "name": "Emery Hill",
+      "email": "emery.hill@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 42
+  },
+  {
+    "answers": {
+      "name": "Sage Wood",
+      "email": "sage.wood@example.com",
+      "email_updates": true,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 45
+  },
+  {
+    "answers": {
+      "name": "Remy Cloud",
+      "email": "remy.cloud@example.com",
+      "email_updates": false,
+      "research_invites": false,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 49
+  },
+  {
+    "answers": {
+      "name": "Lane Winter",
+      "email": "lane.winter@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 52
+  },
+  {
+    "answers": {
+      "name": "Dakota Spring",
+      "email": "dakota.spring@example.com",
+      "email_updates": true,
+      "research_invites": true,
+      "partner_offers": false
+    },
+    "submittedAgoDays": 56
+  }
+]

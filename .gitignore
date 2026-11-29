@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+# Claude Code session handoffs
+.handoff*.md
+.superpowers/
+.playwright-mcp/
+.discovery-runs/
+
+# scripts/env-secrets.sh plaintext staging file: encrypt into secrets.enc.env
+# (which IS committed) and delete this.
+**/deploy/secrets.env
+
+# claude-code worktrees (subagent isolation scratch)
+.claude/worktrees/
+demo/.ctx/
+# scripts/deps-map.mjs output
+.deps-map/

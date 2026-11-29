@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    { "id": "context", "title": "Context" },
+    { "id": "goals", "title": "Goals" },
+    { "id": "constraints", "title": "Constraints" },
+    { "id": "logistics", "title": "Logistics" }
+  ],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Your name", "pageId": "context", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Work email", "pageId": "context", "required": true, "autocomplete": "email" },
+    { "id": "organisation", "key": "organisation", "type": "short_text", "label": "Organisation", "pageId": "context", "required": true, "autocomplete": "organization", "validation": { "maxLength": 200 } },
+    { "id": "role", "key": "role", "type": "short_text", "label": "Your role", "pageId": "context", "required": true, "validation": { "maxLength": 200 } },
+    { "id": "service", "key": "service", "type": "select", "label": "What kind of support do you need?", "pageId": "context", "required": true, "options": [
+      { "id": "strategy", "label": "Strategy" }, { "id": "design", "label": "Design" }, { "id": "engineering", "label": "Engineering" }, { "id": "operations", "label": "Operations" }, { "id": "mixed", "label": "A mix of disciplines" }
+    ] },
+    { "id": "current_situation", "key": "current_situation", "type": "long_text", "label": "What is happening now?", "pageId": "context", "required": true, "validation": { "minLength": 20, "maxLength": 4000 } },
+    { "id": "desired_outcome", "key": "desired_outcome", "type": "long_text", "label": "What would a good outcome look like for @{field.organisation|your team}?", "pageId": "goals", "required": true, "validation": { "minLength": 20, "maxLength": 4000 } },
+    { "id": "priorities", "key": "priorities", "type": "ranking", "label": "Put these priorities in order", "pageId": "goals", "required": true, "options": [
+      { "id": "quality", "label": "Quality" }, { "id": "speed", "label": "Speed" }, { "id": "cost", "label": "Cost control" }, { "id": "autonomy", "label": "Team autonomy" }
+    ] },
+    { "id": "success_metric", "key": "success_metric", "type": "short_text", "label": "How will you know the work succeeded?", "pageId": "goals", "required": true, "validation": { "maxLength": 500 } },
+    { "id": "dependencies", "key": "dependencies", "type": "long_text", "label": "Which systems, suppliers or decisions does this depend on?", "pageId": "constraints", "validation": { "maxLength": 3000 } },
+    { "id": "budget_band", "key": "budget_band", "type": "select", "label": "What budget range is approved or realistic?", "pageId": "constraints", "required": true, "options": [
+      { "id": "under_10k", "label": "Under £10,000" }, { "id": "10k_25k", "label": "£10,000–£25,000" }, { "id": "25k_75k", "label": "£25,000–£75,000" }, { "id": "75k_plus", "label": "More than £75,000" }, { "id": "not_set", "label": "Not set yet" }
+    ] },
+    { "id": "deadline_known", "key": "deadline_known", "type": "yes_no", "label": "Is there a fixed deadline?", "pageId": "constraints", "required": true },
+    { "id": "target_date", "key": "target_date", "type": "date", "label": "What is the deadline?", "pageId": "constraints", "hiddenByDefault": true },
+    { "id": "decision_makers", "key": "decision_makers", "type": "long_text", "label": "Who needs to make or approve decisions?", "pageId": "logistics", "required": true, "validation": { "maxLength": 2000 } },
+    { "id": "working_style", "key": "working_style", "type": "multi_select", "label": "How would you like us to work with your team?", "pageId": "logistics", "required": true, "validation": { "minSelections": 1 }, "options": [
+      { "id": "workshops", "label": "Working sessions" }, { "id": "async", "label": "Written, asynchronous updates" }, { "id": "weekly", "label": "Weekly check-ins" }, { "id": "embedded", "label": "Embedded with the team" }
+    ] },
+    { "id": "contact_preference", "key": "contact_preference", "type": "select", "label": "Best way to arrange the first conversation", "pageId": "logistics", "required": true, "options": [
+      { "id": "email", "label": "Email" }, { "id": "phone", "label": "Phone" }, { "id": "video", "label": "Video call" }
+    ] },
+    { "id": "phone", "key": "phone", "type": "phone", "label": "Phone number", "pageId": "logistics", "hiddenByDefault": true, "autocomplete": "tel" },
+    { "id": "anything_else", "key": "anything_else", "type": "long_text", "label": "Anything else we should know before we speak?", "pageId": "logistics", "validation": { "maxLength": 3000 } }
+  ],
+  "logic": [
+    { "id": "fixed-date", "when": { "all": [{ "source": "field:deadline_known", "operator": "is", "value": true }] }, "then": [{ "action": "show", "fieldId": "target_date" }, { "action": "require", "fieldId": "target_date" }] },
+    { "id": "phone-number", "when": { "all": [{ "source": "field:contact_preference", "operator": "is", "value": "phone" }] }, "then": [{ "action": "show", "fieldId": "phone" }, { "action": "require", "fieldId": "phone" }] }
+  ],
+  "variables": [],
+  "hiddenFields": ["source"],
+  "screens": {
+    "welcome": { "title": "Tell us what the work needs", "message": "A little context now makes the first conversation more useful. Most people finish in six minutes." },
+    "thankYou": { "title": "Thanks, @{field.name|there}.", "message": "We’ll review this before we get in touch, so the first conversation can start with the substance." }
+  },
+  "layout": "classic",
+  "theme": { "presetId": "den", "density": "relaxed" },
+  "settings": { "privacy": {}, "captureUtm": true, "locale": "en" }
+}

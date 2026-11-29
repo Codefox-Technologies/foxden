@@ -1,0 +1,21 @@
+-- When the user group a notice mentions does not exist, the notice falls back to `@here` — and says so.
+--
+-- Measured on the live workspace on 28 October 2026: posting `<!subteam^S0NOTAREALGROUP>` to a real
+-- channel returns `ok`, shows the message, and notifies nobody. Nothing in the answer tells it apart
+-- from a working mention, so a group that is deleted (or mistyped where Culpeo could not list the
+-- groups to pick from) turns every "needs people" notice into a message no human is told about.
+--
+-- From this migration the worker resolves a group mention against `usergroups.list` before it renders,
+-- and posts `@here` instead when the workspace does not have that group. This column is how the
+-- operator finds out: the inbox's card on Settings › Slack reads it and says the mention fell back,
+-- and since when, exactly as it says a channel is missing or a webhook was rejected.
+--
+-- A timestamp rather than a state word, for two reasons. The only state worth naming is "it happened",
+-- which a null already says the other half of; and the one question an operator asks next is how long
+-- their notices have been going somewhere louder than they chose, which a word cannot answer.
+--
+-- NULL on every existing row, which is the truth: nothing has fallen back yet. The worker clears it
+-- again the moment the group resolves (recreated in Slack, or another one chosen), and saving the
+-- inbox's mention clears it too — a stale red card is how a page stops being read. No index: every
+-- read of this column already has the inbox's own row by primary key.
+alter table slack_inbox_settings add column mention_fell_back_at timestamptz;

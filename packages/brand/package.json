@@ -1,0 +1,26 @@
+{
+  "name": "@codefox/brand",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Codefox brand source of truth: tokens, assets, guidelines, styleguide.",
+  "scripts": {
+    "test": "node scripts/build-styleguide.mjs && node --test --test-concurrency=1",
+    "build": "node scripts/build-css.mjs && node scripts/build-styleguide.mjs",
+    "styleguide": "npm run build && node scripts/serve.mjs",
+    "sync-registry": "node scripts/sync-registry.mjs",
+    "design-check": "node scripts/build-styleguide.mjs && impeccable detect dist/styleguide.html"
+  },
+  "devDependencies": {
+    "impeccable": "^3.5.0"
+  },
+  "license": "Apache-2.0",
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

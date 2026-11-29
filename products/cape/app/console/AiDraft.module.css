@@ -1,0 +1,39 @@
+/* The wrap-up's AI draft (plan 05 A3), in direction A's quiet register: a hairline panel beside the note, the accent
+   only on its mark and the hint's word. With a draft coming, the note and the draft share one row, exactly the note's
+   height (the 1366×768 wrap-up has no pixel spare): the draft fills its cell and a long one scrolls inside it, never
+   the page. At a phone's width they stack. Chassis roles only — no hand-typed colour. */
+.noteRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 16px; margin-top: 10px; align-items: stretch; }
+.noteCol { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }
+/* The label's own line height: the key sits in it without making the row any taller. */
+.noteHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 1lh; }
+.noteHead :global(.fx-btn-sm) { min-height: 24px; height: 24px; margin: -3px 0; padding-top: 0; padding-bottom: 0; }
+.noteCol > :global(.fx-textarea-wrap) { display: grid; min-height: 0; }
+.noteCol textarea { height: 100%; min-height: 64px; resize: none; }
+/* The cell takes the row's height from the note alone; the draft is laid over it. */
+.cell { position: relative; min-width: 0; min-height: 64px; }
+.draft { position: absolute; inset: 0; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--fx-line);
+  background: var(--fx-surface); font-size: 13px; min-width: 0; }
+/* A long draft scrolls in its panel: its last line fades out at the panel's edge, so it reads as "more below". */
+.draft[data-ai-draft="ready"] { padding-bottom: 14px; mask-image: linear-gradient(#000 calc(100% - 12px), transparent); }
+.draft[data-ai-draft="pending"] { bottom: auto; top: 28px; background: var(--fx-surface); border-style: dashed; border-color: var(--fx-line-strong); }
+.waiting { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; color: var(--fx-muted); }
+.kicker b { color: var(--fx-ink); font-size: 12px; font-weight: 600; }
+.head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.kicker { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--fx-muted); }
+.hint { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0; }
+.hint :global(.fx-btn-sm) { min-height: 26px; padding-top: 0; padding-bottom: 0; }
+.hintWords { margin: 0; color: var(--fx-muted); }
+.hintWords b { color: var(--fx-ink); font-weight: 650; }
+.confidence { font-size: 12px; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.prefilled { font-size: 12px; font-weight: 600; color: var(--fx-ink); }
+.summary { margin: 5px 0 0; padding: 0 0 0 17px; display: grid; gap: 1px; color: var(--fx-ink); line-height: 1.35; }
+.summary li::marker { color: var(--fx-muted); }
+.followUp { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 0; color: var(--fx-ink); min-width: 0; }
+.followUp span { flex: none; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.model { margin: 4px 0 0; }
+@media (max-width: 899px) {
+  .noteRow { grid-template-columns: minmax(0, 1fr); }
+  .cell { min-height: 0; }
+  /* Stacked, the draft takes its own height under the note, whole: nothing to scroll inside, so no fade either. */
+  .draft, .draft[data-ai-draft="ready"], .draft[data-ai-draft="pending"] { position: static; overflow: visible; mask-image: none; }
+}

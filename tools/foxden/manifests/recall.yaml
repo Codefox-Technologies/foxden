@@ -1,0 +1,618 @@
+# Arctic (product id: recall) — foxden's Phase 1 manifest.
+#
+# Sources of truth this was built from: products/arctic/scripts/install.sh and
+# products/arctic/.env.prod.example (the key contract).
+
+id: recall
+name: Arctic
+installDir: /opt/recall
+# The fleet box's Arctic predates foxden and was deployed by hand under the
+# stack's own name (arctic-deploy.yml, `/opt/codefox-recall`). install.sh's
+# default stays /opt/recall for a fresh install; this is where the operate
+# commands also look before calling the product not installed.
+legacyInstallDirs:
+  - /opt/codefox-recall
+productPath: products/arctic
+envExample: products/arctic/.env.prod.example
+
+stack:
+  # CONSTANT — never derived from installDir. install.sh pins this into .env
+  # regardless of INSTALL_DIR (L286/312); a manifest that derived it from the
+  # directory instead (the way arctic-deploy.yml's workflow does) would
+  # diverge from install.sh's own pin and orphan the data volume on the next
+  # mismatched deploy. See architecture notes decision C.
+  name: codefox-recall
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.yml
+  profiles:
+    - tls
+    - updater
+  overlays:
+    # The base compose file's 4-bot fleet does not fit a
+    # 2 vCPU / 4 GB box. install.sh never selects this overlay (research §1,
+    # "what install.sh does NOT do") — foxden does, automatically, on a
+    # baseline-tier box (Phase 1 gap fix, architecture notes T9).
+    - id: single-bot
+      file: docker-compose.single-bot.yml
+      appliesWhen:
+        tier: baseline
+    # Four more replicas, bot-service-5 to -8, on a box that meets the
+    # fleet-8 tier below. Arctic never shares a box with another product
+    # (select-products.ts), so the box's size is the whole decision, as it is
+    # for the single-bot overlay.
+    - id: two-bot
+      file: docker-compose.two-bot.yml
+      appliesWhen:
+        tier: personal
+    - id: fleet-8
+      file: docker-compose.fleet-8.yml
+      appliesWhen:
+        tier: fleet-8
+
+sizing:
+  tiers:
+    - id: baseline # one meeting at a time; requires the single-bot overlay
+      vcpu: 2
+      ramGb: 4
+      diskGb: 40
+    - id: personal # two concurrent meetings, validated on the ARM pilot
+      vcpu: 4
+      ramGb: 8
+      diskGb: 60
+    - id: fleet # up to 4 concurrent meetings; base compose file as shipped
+      vcpu: 6
+      ramGb: 8
+      diskGb: 60
+    # Up to 8 concurrent meetings; requires the fleet-8 overlay. Eight bots
+    # need about 10.3 cores and 10.8 GB (products/arctic/lib/bot/capacity.ts,
+    # BOT_COST), and capacity.test.ts holds this floor to fitting eight.
+    - id: fleet-8
+      vcpu: 12
+      ramGb: 12
+      diskGb: 80
+  headroomGb: 1.0
+  # Each meeting bot keeps about a core busy for the whole call, so a burstable
+  # type (AWS t3a, Azure B, GCP e2-medium) would run out of CPU credits and
+  # throttle mid-meeting. `foxden cloud` never rents one for Arctic.
+  sustainedCpu: true
+
+ports:
+  - 80
+  - 443
+# Caddy, the service that holds 80/443 and reads the Basic-Auth pair, exists
+# only under this compose profile; without it host nginx fronts the stack.
+portsProfile: tls
+
+# Standalone Arctic owns 80/443. The combined installer can project the
+# explicit shared layout below, recording that choice in FOXDEN_INGRESS.
+ingress:
+  mode: self
+  coInstall:
+    subdomain: meet
+    upstreamPort: 3000
+
+# Where the hand-over screen sends the operator to make the first admin, when no
+# SSO client was given (the password is then the only door).
+setupLink:
+  tokenKey: ARCTIC_SETUP_TOKEN
+  path: /signin?setup=
+
+health:
+  # Loopback, past Basic-Auth — the same URL arctic-deploy.yml's deploy gate
+  # and the updater sidecar's update.sh both poll.
+  url: http://127.0.0.1:3000/api/health
+  versionField: version
+
+images:
+  registryEnv: RECALL_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  repos:
+    - codefox-recall-app
+    - codefox-recall-bot
+    - codefox-recall-updater
+    - codefox-recall-stt
+
+backup:
+  script: deploy/backup.sh
+  # Arctic's real slot (arctic/deploy/backup.sh:13-15). The PRD's example
+  # hand-over text says 01:25, which is Corsac's slot, not Arctic's — see
+  # architecture notes decision C.
+  cron: "35 1 * * *"
+
+# `foxden restore` — eject onto a different box (R14; no v2 PRD exists —
+# see src/manifest/schema.ts §"Sovereignty matrix"). Values
+# are minimal and honest: only what the CLI genuinely needs to name so the
+# operator can rebuild Arctic on new hardware.
+restore:
+  script: deploy/restore.sh
+  # Session-signing and inter-service secrets. AUTH_SECRET rotation invalidates
+  # every existing login; BOT_SERVICE_SECRET is a shared secret between app and
+  # bot-service — neither is meaningful to carry across hosts. ARCTIC_UPDATER_SECRET
+  # is a pairing with the updater sidecar, which the new box's own init will
+  # re-pair, so regenerate it too. The Basic-Auth hash gets a new gate; the
+  # bcrypt of the old password cannot be re-wrapped for a different keyring.
+  # CRON_SECRET authenticates the calendar-sync endpoint — same reasoning.
+  # Preserve encryption roots, service pairings and the valid bcrypt hash.
+  # A database restore is not a credential rotation.
+  regenerateSecrets: []
+  providerHandoff:
+    - name: "Google OAuth redirect URIs"
+      note: "if AUTH_GOOGLE_ID is set: in the Google Cloud console, add https://<new-domain>/api/auth/callback/google (sign-in) and https://<new-domain>/api/calendar/callback (the calendar connection) to the OAuth client's Authorized redirect URIs (and remove the old host's)."
+    - name: "OIDC callback URL"
+      note: "only if AUTH_OIDC_ID is set: register https://<new-domain>/api/auth/callback/oidc as a redirect URI on the client at your OIDC provider (and remove the old host's)."
+    - name: "Codefox Auth sign-in client"
+      note: "only if CODEFOX_AUTH_ISSUER is set: point Admin's RECALL_ORIGIN at https://<new-domain>; Admin registers Arctic's /api/auth/codefox/callback from that origin, and refuses every sign-in until it moves."
+    - name: "Microsoft 365 calendar redirect URI"
+      note: "only if AUTH_MICROSOFT_ID is set: in the Entra admin center, add https://<new-domain>/api/auth/microsoft/callback (sign-in) and https://<new-domain>/api/calendar/callback (the calendar connection) to the app registration's Web redirect URIs (and remove the old host's). Same path as Google's calendar connection (Arctic has one callback for both providers), but each provider's console holds its own copy, so a domain move breaks this one exactly as it breaks Google's."
+    - name: "GHCR pull token"
+      key: RECALL_REGISTRY_TOKEN
+      note: "the pull token from Codefox; re-issue if the old host was shared or is being decommissioned."
+
+updater:
+  container: updater
+  urlEnv: ARCTIC_UPDATER_URL
+  secretEnv: ARCTIC_UPDATER_SECRET
+  appId: arctic-updater
+
+# Outbound email (R12 — deliverability). Arctic sends two things through
+# Resend (lib/email.ts): a meeting write-up shared by email, and member
+# invitations. Both are optional and hidden while the pair is unset, and
+# there is no inbound webhook, so only the DNS half of the check applies.
+email:
+  used: true
+  optional: true
+  sendingDomainEnv: RESEND_FROM_EMAIL
+  resendApiKeyEnv: RESEND_API_KEY
+  fromEnv: RESEND_FROM_EMAIL
+  dkimSelectors:
+    - resend
+
+# The 86-key contract (products/arctic/.env.prod.example, verified
+# `grep -c '^[A-Za-z_][A-Za-z0-9_]*='` = 86 on 2026-11-14; the count moves
+# whenever that file does, and the drift test below — not this comment — is
+# the gate). The regexp carries a digit class on purpose: the older
+# `^[A-Z_]\+` could not see Arctic's three digit-bearing SSO keys, and three keys —
+# one of them a secret — sat in this file in neither `env` nor `unmanaged`
+# for as long as the contract claimed to be complete (audit 07-H, 7.16).
+# Every KEY= line in that file appears below, either as a managed row here or
+# in `unmanaged` — the drift test in tests/unit/manifest.test.ts fails the
+# build if the two files disagree.
+env:
+  # --- generated: install.sh's `openssl rand -hex 32` / bcrypt secrets
+  # (L306-308, L256-257). CRON_SECRET is the Phase 1 gap fix: install.sh
+  # never generates it today (research §1), and the calendar-sync endpoint
+  # 503s without it (.env.prod.example:130-137).
+  - key: BOT_SERVICE_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: AUTH_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: ARCTIC_UPDATER_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: ARCTIC_BASIC_AUTH_HASH
+    kind: generated
+    gen: bcrypt
+    escape: compose-dollar
+    secret: true
+    profile: tls
+  - key: CRON_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  # The first admin is created from /signin?setup=<this> (4 Nov 2026): without it
+  # a production box refuses first-run, so install.sh and init both make one and
+  # print the link. A box that already has an admin never asks for it.
+  - key: ARCTIC_SETUP_TOKEN
+    kind: generated
+    gen: hex32
+    secret: true
+  # The db service's password, which docker-compose.yml also builds the app's
+  # DATABASE_URL from (`${POSTGRES_PASSWORD:?…}` — without it compose renders
+  # nothing). Read by Postgres only when the arctic-pg volume is first created,
+  # so it is never rotated: not in restore.regenerateSecrets, the restored
+  # database keeps the archive's .env value, as Fennec's and Pampas' do.
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- derived: computed from the two prompts (install.sh L279-281, L309-316).
+  # ARCTIC_DOMAIN is the bare domain (Caddy's `{$ARCTIC_DOMAIN}`); APP_URL is
+  # the same domain as an https:// URL (compose aliases AUTH_URL to it).
+  # ADMIN_EMAILS accepts a comma-separated list; ARCTIC_ACME_EMAIL is a single
+  # LE contact address.
+  - key: APP_URL
+    kind: derived
+    from: domain
+    shape: https-url
+  - key: ARCTIC_DOMAIN
+    kind: derived
+    from: domain
+    shape: domain
+    profile: tls
+  - key: ADMIN_EMAILS
+    kind: derived
+    from: adminEmail
+    shape: csv-emails
+  - key: ARCTIC_ACME_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+    profile: tls
+  # Not install.sh's: it leaves the example's `your-org.com`, which admits
+  # nobody. The admin's own domain is the list a fresh box means; `init` keeps
+  # a list an operator has since edited.
+  - key: ALLOWED_EMAIL_DOMAINS
+    kind: derived
+    from: adminEmail
+    shape: email-domain
+
+  # --- prompted: install.sh's up-front prompts (L121-139). BASIC_AUTH_PASS
+  # itself is never written to .env — it only feeds the bcrypt hash above.
+  - key: RECALL_REGISTRY_USERNAME
+    kind: prompted
+    prompt: "Registry username (from Codefox)"
+    answerKey: registryUsername
+    optional: true
+  - key: RECALL_REGISTRY_TOKEN
+    kind: prompted
+    prompt: "Registry pull token"
+    answerKey: registryToken
+    secret: true
+    optional: true
+  - key: ARCTIC_BASIC_AUTH_USER
+    kind: prompted
+    prompt: "Basic-Auth username for the interim gate"
+    answerKey: basicAuthUser
+    profile: tls
+  # Google sign-in (and the calendar people connect), and Microsoft 365's
+  # calendar connection — each optional, and each the operator's own OAuth
+  # app, so they take the same answers as Admin's and Fennec's rows: one
+  # client and one app registration serve the suite. Google set turns on
+  # per-user login (unset = Basic-Auth-only single tenant); the Microsoft ID
+  # and secret together make its option appear. The tenant is optional
+  # (blank = "organizations", any work or school tenant).
+  - key: AUTH_GOOGLE_ID
+    kind: prompted
+    prompt: "Google OAuth client id"
+    answerKey: googleClientId
+    optional: true
+  - key: AUTH_GOOGLE_SECRET
+    kind: prompted
+    prompt: "Google OAuth client secret"
+    answerKey: googleClientSecret
+    secret: true
+    optional: true
+  - key: AUTH_MICROSOFT_ID
+    kind: prompted
+    prompt: "Microsoft Entra app (client) id"
+    answerKey: entraClientId
+    optional: true
+  - key: AUTH_MICROSOFT_SECRET
+    kind: prompted
+    prompt: "Microsoft Entra client secret"
+    answerKey: entraClientSecret
+    secret: true
+    optional: true
+  - key: AUTH_MICROSOFT_TENANT
+    kind: prompted
+    prompt: "Microsoft Entra directory (tenant) id"
+    answerKey: entraTenantId
+    optional: true
+
+  # --- fixed: the same value on every install (install.sh L287/313). The
+  # stack-internal URLs and the database path that used to sit here are now
+  # literals in docker-compose.yml's app service — not an operator's to set.
+  - key: FOXDEN_INGRESS
+    kind: optional
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "tls,updater"
+
+  # --- immutable: the STACK_NAME rule. `init` never writes this when .env
+  # already has one; `doctor` reports a mismatch instead of correcting it —
+  # see the `stack.nameSource` comment above and architecture notes decision C.
+  - key: STACK_NAME
+    kind: immutable
+    value: codefox-recall
+
+  # --- the version pin (audit 16 blocker 2) and the compose file: the suite's
+  # rows, spelled out once in _shared.yaml.
+  - shared: tag-pin
+  - shared: compose-file
+  # The updater's free-disk floor in GB; blank is the compose default, 4.
+  - key: UPDATER_MIN_FREE_GB
+    kind: optional
+    shape: whole-number
+  # Automatic updates, as a seed only (lib/auto-update.ts): read while no admin
+  # has chosen in Settings -> Updates, and outranked by that choice once made.
+  - key: ARCTIC_AUTO_UPDATE
+    kind: optional
+    shape: flag01
+  # The CRM bridge's privacy switch (lib/crm-notify.ts): on, and meetings not
+  # shared with the whole org reach Fennec naming who may read them. Off is
+  # today's behaviour; only a receiver that enforces the list itself should
+  # switch it on.
+  - key: CRM_WEBHOOK_SCOPED
+    kind: optional
+    shape: flag01
+  # The recording import (lib/import/): where an imported file waits while it is
+  # converted and transcribed, and the yt-dlp program that reads video links.
+  # Blank is the system's temporary folder and the image's own yt-dlp.
+  - key: IMPORT_DIR
+    kind: optional
+    about: Folder where an imported recording waits while it is converted and transcribed (blank is the system's temporary folder)
+  - key: ARCTIC_IMPORTS
+    kind: optional
+    about: off turns recording imports off for everyone, on a server open to strangers (blank is on)
+  - key: YT_DLP_PATH
+    kind: optional
+    about: The yt-dlp program that reads YouTube, Vimeo and Loom links (blank is the one in the image)
+  # The suite apex: resolves PULSE_ORIGIN for the bug-report button
+  # (lib/bug-report.ts), as it does in the other products.
+  - shared: apex
+
+# Every remaining KEY= in .env.prod.example — the CLI reads none of these and
+# writes none of these; they are left exactly as the operator set them (or
+# blank). Grouped in the file's own order for an easy side-by-side diff.
+unmanaged:
+  # The suite bug-report button. The secret is generated once on the Pulse box
+  # (BUG_INTAKE_SECRET) and pasted into every product, so foxden cannot mint it
+  # (Pulse is operate-only: no install mints it). PULSE_ORIGIN is usually already resolved from
+  # CODEFOX_APEX and only needs naming on a suite that is not on one apex.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  - ARCTIC_FEATURES
+  # Google/OIDC SSO (per-user login; unset = Basic-Auth-only single-tenant)
+  - AUTH_TRUST_HOST
+  # Calendar-token encryption key; falls back to AUTH_SECRET when unset, which
+  # is why it is declared next to it (lib/crypto-core.ts).
+  - CALENDAR_TOKEN_KEY
+  # A generic OIDC provider is the other way in beside Google (AUTH_GOOGLE_*,
+  # prompted above): the client id, its secret and the issuer URL all come OUT
+  # of the operator's identity provider, so foxden can no more mint
+  # AUTH_OIDC_SECRET than it can mint a Google secret; unmanaged for that
+  # reason, not because it is unimportant.
+  - AUTH_OIDC_ID
+  - AUTH_OIDC_SECRET
+  - AUTH_OIDC_ISSUER
+  # The org calendar switch: only meaningful once the tenant has consented to
+  # an application permission, which no installer can do on its behalf.
+  - AUTH_MICROSOFT_ORG_CALENDAR
+  # The Entra directories whose members are admitted outright (lib/deployment.ts
+  # entraSignIn; one id also pins the authority, as AUTH_MICROSOFT_TENANT does).
+  # The suite's name for it, so Admin's Connections "Allowed tenants" reaches
+  # Arctic through `foxden suite sync`; without this row sync skipped Arctic, which
+  # then asked `organizations` and a single-tenant registration failed (AADSTS50194).
+  - ENTRA_ALLOWED_TENANTS
+  # Codefox Auth central sign-in (lib/codefox-sso.ts). Codefox-operated boxes
+  # only; an installer box has no issuer to name, so foxden leaves both unset.
+  - CODEFOX_AUTH_ISSUER
+  # Membership managed elsewhere (lib/directory.ts): the admin screen of a
+  # platform directory that admits people at the identity provider — the Zed
+  # Meet box points it at AcmeCRM. An installer box has no such directory,
+  # so foxden leaves it unset and Arctic manages its own people.
+  - MEMBERSHIP_ADMIN_URL
+  # Invite-only admission (lib/deployment.ts, admissionMode). Foxden Cloud
+  # writes `members` into every instance it provisions; an installer box keeps
+  # the open default unless its operator runs `foxden config set` on it.
+  - ARCTIC_ADMISSION
+  # Who sets sign-in instead of the app (lib/deployment.ts, signInManagedBy).
+  # Foxden Cloud writes `Foxden Cloud`; an installer box leaves it blank.
+  - ARCTIC_SIGN_IN_MANAGED_BY
+  # Another suite's sign-out broadcast (lib/suite.ts) — a fact about the
+  # operator's own platform, like the directory above, so unmanaged.
+  - SUITE_SIGNOUT_COOKIE
+  - AUTH_LEGACY_PROVIDERS
+  # What the sign-in screen calls the OIDC provider (overrides the issuer host
+  # it would otherwise show), and where a refused person should write.
+  # Unmanaged for the same reason as the trio above — both are facts about
+  # the operator's organization, and foxden has no way to know either. Leaving
+  # them unset is a supported state: the screen then names the issuer host and
+  # says "ask an admin", which is what every install did before they existed.
+  - AUTH_SSO_LABEL
+  - SUPPORT_EMAIL
+  # Several email domains that are one organization (operator-set mapping;
+  # foxden neither writes nor reads it).
+  - EXPLICIT_ORG_DOMAINS
+  # CRM bridge (URL and secret written for Fennec by `foxden init` / `foxden link set`;
+  # the bridge's privacy switch CRM_WEBHOOK_SCOPED is an env row above)
+  - CRM_WEBHOOK_URL
+  - CRM_WEBHOOK_SECRET
+  - CRM_WEBHOOK_FOLLOW_VISIBILITY
+  # Library's brain (call notes): its origin and the pair's secret, both or nothing
+  - LIBRARY_ORIGIN
+  - LIBRARY_ARCTIC_SECRET
+  # "@<handle> raise" sources (Linear and CI only with RAISE_EXTERNAL=1)
+  - RAISE_EXTERNAL
+  - LINEAR_API_KEY
+  - LINEAR_TEAM_KEY
+  - GITHUB_TOKEN
+  - GITHUB_REPOS
+  # white-label brand identity
+  - BRAND_NAME
+  - BRAND_DESCRIPTOR
+  - BOT_NAME
+  - BOT_ACCOUNT_NAME
+  - BRAND_HANDLE
+  - BRAND_BYLINE
+  - BRAND_MARK_URL
+  - BRAND_LOCKUP_LIGHT_URL
+  - BRAND_LOCKUP_DARK_URL
+  # deployment kind
+  - ARCTIC_DEPLOYMENT
+  # built-in email + password sign-in: on | off | blank (automatic: on when no
+  # SSO provider is configured and DATABASE_URL + AUTH_SECRET are set)
+  - ARCTIC_PASSWORD_SIGNIN
+  # Codefox admin console: access feed + AI gateway (one credential pair, two
+  # consumers; set, all of Arctic's AI goes through Admin and the own-key rows
+  # above are ignored). Unmanaged — the secret is minted in the console, not by the
+  # installer, and ARCTIC_DEPLOYMENT above reads CODEFOX_AUTH_ORIGIN as its
+  # legacy managed/selfhost signal.
+  - CODEFOX_AUTH_ORIGIN
+  - CODEFOX_AUTH_FEED_SECRET
+  - ACCESS_ENFORCEMENT
+  # outbound email (lib/email.ts) — the `email:` block above reads these
+  - RESEND_API_KEY
+  - RESEND_FROM_EMAIL
+  # backups & monitoring (deploy/backup.sh, deploy/monitor.sh — staged and
+  # cron'd by `foxden init`/T9, but the values themselves stay operator-set)
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  - BACKUP_ALERT_CMD
+  - BACKUP_HEARTBEAT_CMD
+  - MONITOR_ALERT_CMD
+  - MONITOR_HEARTBEAT_CMD
+  - EXPECTED_BOT_INSTANCES
+  - MONITOR_FLEET_URL
+  # TLS/ACME escape hatch
+  - ARCTIC_ACME_CA
+  # off retires Caddy's Basic-Auth gate on an SSO-gated (managed) box
+  - ARCTIC_BASIC_AUTH_GATE
+  # update-check opt-out
+  - ARCTIC_UPDATE_CHECK
+  # Gravatar photos, off unless "on"
+  - ARCTIC_GRAVATAR
+  # Transcript corrections: the local LLM pass (lib/corrections-config.ts). The
+  # endpoint and model are facts about the operator's own box (an
+  # OpenAI-compatible server such as Ollama on the same host), so unmanaged;
+  # both keys must be set before the pass runs, either alone is a boot warning.
+  - TRANSCRIBE_LLM_URL
+  - TRANSCRIBE_LLM_MODEL
+  - TRANSCRIBE_LLM_TIMEOUT_MS
+  # The bot-service and stt containers' own settings, which docker-compose.yml
+  # passes from .env with a default for each blank: the bot fleet the app routes
+  # to and the address the bot reaches the app at, the bot's Google break-glass
+  # password and Zoom account (the outside accounts it joins meetings as), its
+  # picture, and the speech-to-text threads (STT_THREADS=1 on a 2 vCPU box).
+  - BOT_SERVICE_URLS
+  - BOT_APP_URL
+  - BOT_GOOGLE_PASSWORD
+  - BOT_ZOOM_EMAIL
+  - BOT_ZOOM_PASSWORD
+  - BOT_BRAND_IMAGE
+  - BOT_BRAND_TILE_DIR
+  - STT_THREADS
+  - STT_PARALLEL
+
+# R11 — bot-identity session-age gate. The bot's Google account session has a
+# 14-day wall; an admin re-signs it from the app's Connect page.
+# The bot service touches
+# `/opt/recall/data/bot-service/last-auth` on every successful Google sign-in —
+# a Zoom sign-in does not — and doctor reads its mtime.
+botIdentity:
+  sessionAgeCheckPath: /opt/recall/data/bot-service/last-auth
+  maxAgeDays: 14
+
+# The sovereignty matrix (R11/R13), as the manifest sees it. Doctor reads
+# `doctorChecks`; the wizard reads `wizardStep` and `dataLeavesBox`.
+services:
+  - id: sso
+    label: Sign-in
+    wizardStep: 5
+    doctorChecks: []
+    sovereignty:
+      # Arctic's own precedence (lib/deployment.ts `signInPolicy`): once
+      # CODEFOX_AUTH_ISSUER is set, Google, Microsoft and OIDC are neither drawn
+      # nor registered unless AUTH_LEGACY_PROVIDERS=keep, so the issuer wins
+      # here too. Google, Microsoft and OIDC are each a complete way in on their
+      # own (the client id, or Microsoft's pair, is the switch);
+      # ALLOWED_EMAIL_DOMAINS only narrows who.
+      codefoxOperated:
+        available: true
+        when: Codefox Auth, sign-in delegated to Codefox's Admin (Codefox-operated boxes only)
+        envKeys: [CODEFOX_AUTH_ISSUER]
+      operatorSupplied:
+        available: true
+        envKeys: [AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET]
+        alternatives:
+          - [AUTH_MICROSOFT_ID, AUTH_MICROSOFT_SECRET]
+          - [AUTH_OIDC_ID, AUTH_OIDC_SECRET, AUTH_OIDC_ISSUER]
+      none:
+        available: true
+        degrade: no identity provider; built-in email + password sign-in (ARCTIC_PASSWORD_SIGNIN, on by default) gives each person their own login and the first account becomes admin; once someone can sign in, ARCTIC_BASIC_AUTH_GATE can go off
+    dataLeavesBox:
+      codefoxOperated: sign-in email round-trips through Codefox Auth; the console's grant decides who gets in
+      operatorSupplied: sign-in email + Google, Microsoft (or OIDC provider) id round-trips through your own OAuth app
+      none: nothing; passwords are hashed and checked on the box (with ARCTIC_PASSWORD_SIGNIN=off, Basic-Auth is a shared credential and there is no per-user identity)
+  - id: ai
+    label: AI note write-up
+    wizardStep: 6
+    doctorChecks: []
+    sovereignty:
+      # Paired with Admin, every AI call goes through its gateway by tier: the
+      # model, the vendor key, the limits and the spend are the console's.
+      codefoxOperated:
+        available: true
+        when: Codefox Admin's LLM gateway; model choice, keys, limits and spend live in the console
+        envKeys: [CODEFOX_AUTH_ORIGIN, CODEFOX_AUTH_FEED_SECRET]
+      # Not paired, AI is off: no product holds its own AI key.
+      none:
+        available: true
+        degrade: no AI write-up; raw transcripts and rough notes only
+    dataLeavesBox:
+      codefoxOperated: meeting transcripts reach the model through your own Admin install, and from there the provider it is configured with
+      none: transcripts stay on the box; no LLM ever sees them
+  - id: email
+    label: Outbound email (Resend)
+    wizardStep: 7
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        envKeys: [RESEND_API_KEY, RESEND_FROM_EMAIL]
+      none:
+        available: true
+        degrade: unset; meeting write-ups are not emailed and invitations are not sent; share links by hand
+    dataLeavesBox:
+      operatorSupplied: recipient addresses, write-ups and invitation links go through Resend
+      none: nothing leaves the box
+  - id: bot-identity
+    label: Meeting-bot Google account
+    wizardStep: 7
+    doctorChecks: [bot-session-age]
+    sovereignty:
+      operatorSupplied:
+        available: true
+        # The account is signed in from the app's Connect page, which needs no
+        # env key; BOT_ACCOUNT_NAME is its display name as a Meet roster shows
+        # it — how the worker recognises itself — and the one key an operator
+        # sets once that account exists. A Zoom account signs in from the same
+        # page and names no key either.
+        envKeys: [BOT_ACCOUNT_NAME]
+      none:
+        available: true
+        degrade: the bot joins as a guest the host admits from the waiting room (Teams always does); a host that admits only signed-in accounts turns it away
+    dataLeavesBox:
+      operatorSupplied: the bot signs in as your account into your customers' meetings
+      none: nothing; the bot is a named guest in the call
+  - id: calendar
+    label: Calendar import (Microsoft 365)
+    wizardStep: 8
+    doctorChecks: []
+    sovereignty:
+      operatorSupplied:
+        available: true
+        # The pair `microsoftOAuthConfigured()` reads (lib/calendar-microsoft.ts):
+        # both set is exactly what makes the "Microsoft 365 Calendar" row appear
+        # on the app's Calendar settings page, so "all keys set" here means the
+        # same thing the product means. AUTH_MICROSOFT_TENANT is deliberately
+        # NOT in this list — blank is a supported value ("organizations", any
+        # work/school tenant), and naming an optional key would report a working
+        # install as half-configured. Same for CALENDAR_TOKEN_KEY, which falls
+        # back to AUTH_SECRET.
+        envKeys: [AUTH_MICROSOFT_ID, AUTH_MICROSOFT_SECRET]
+      none:
+        available: true
+        degrade: no Microsoft 365 calendar; Google calendars still connect wherever AUTH_GOOGLE_ID is set
+    dataLeavesBox:
+      # Delegated Calendars.Read against the operator's own Entra app: the read
+      # is Graph → this box, and the tokens live in this box's database.
+      operatorSupplied: event times, subjects, attendees and join links are read from Microsoft Graph under your own app registration
+      none: nothing is read from Microsoft Graph

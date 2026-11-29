@@ -1,0 +1,2055 @@
+{
+  "add_agent": {
+    "params": [
+      "idempotency_key",
+      "name"
+    ],
+    "required": [
+      "idempotency_key",
+      "name"
+    ]
+  },
+  "add_page_image": {
+    "params": [
+      "content_base64",
+      "idempotency_key",
+      "page_id"
+    ],
+    "required": [
+      "content_base64",
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "add_person": {
+    "params": [
+      "email",
+      "idempotency_key",
+      "level",
+      "name"
+    ],
+    "required": [
+      "email",
+      "idempotency_key",
+      "level",
+      "name"
+    ]
+  },
+  "add_room_items": {
+    "params": [
+      "idempotency_key",
+      "opens",
+      "pages",
+      "room",
+      "section",
+      "step_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "pages",
+      "room"
+    ]
+  },
+  "add_room_reference": {
+    "params": [
+      "app",
+      "document_id",
+      "gated",
+      "idempotency_key",
+      "room",
+      "summary",
+      "title"
+    ],
+    "required": [
+      "app",
+      "document_id",
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "add_starter_templates": {
+    "params": [
+      "idempotency_key"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "add_whole_to_room": {
+    "params": [
+      "folder",
+      "idempotency_key",
+      "room",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "allow_artifact_scripts": {
+    "params": [
+      "idempotency_key",
+      "page_id",
+      "version"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id",
+      "version"
+    ]
+  },
+  "answer_access_request": {
+    "params": [
+      "answer",
+      "idempotency_key",
+      "space",
+      "user_id"
+    ],
+    "required": [
+      "answer",
+      "idempotency_key",
+      "space",
+      "user_id"
+    ]
+  },
+  "answer_room_question": {
+    "params": [
+      "answered",
+      "idempotency_key",
+      "question_id",
+      "reply",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "question_id",
+      "room"
+    ]
+  },
+  "apply_configuration": {
+    "params": [
+      "configuration",
+      "dry_run",
+      "idempotency_key"
+    ],
+    "required": [
+      "configuration",
+      "idempotency_key"
+    ]
+  },
+  "apply_update": {
+    "params": [
+      "confirm",
+      "idempotency_key",
+      "tag"
+    ],
+    "required": [
+      "confirm",
+      "idempotency_key",
+      "tag"
+    ]
+  },
+  "archive_space": {
+    "params": [
+      "idempotency_key",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "brain_report": {
+    "params": [
+      "hours",
+      "since"
+    ],
+    "required": []
+  },
+  "brain_runs": {
+    "params": [
+      "capability",
+      "limit",
+      "run_id",
+      "space"
+    ],
+    "required": []
+  },
+  "changes": {
+    "params": [
+      "channel",
+      "cursor",
+      "limit",
+      "person",
+      "session",
+      "space",
+      "under"
+    ],
+    "required": []
+  },
+  "classify_page": {
+    "params": [
+      "audience",
+      "confidential",
+      "idempotency_key",
+      "page_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "clear_notifications": {
+    "params": [
+      "all",
+      "idempotency_key",
+      "ids"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "client_briefing": {
+    "params": [
+      "idempotency_key",
+      "space",
+      "write"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "comment": {
+    "params": [
+      "body",
+      "change",
+      "idempotency_key",
+      "page_id",
+      "pdf_page",
+      "proposal_id",
+      "quote",
+      "quote_after",
+      "quote_before",
+      "reply_to",
+      "resolve",
+      "session_id",
+      "version"
+    ],
+    "required": [
+      "body",
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "create_room": {
+    "params": [
+      "fennec_deal_id",
+      "idempotency_key",
+      "kind",
+      "name",
+      "pages",
+      "prepared_for",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "name"
+    ]
+  },
+  "create_space": {
+    "params": [
+      "fennec_company_id",
+      "idempotency_key",
+      "kind",
+      "linked_record_id",
+      "name",
+      "session_id",
+      "type",
+      "visibility"
+    ],
+    "required": [
+      "idempotency_key",
+      "name"
+    ]
+  },
+  "decide_room_approval": {
+    "params": [
+      "approval_id",
+      "decision",
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "approval_id",
+      "decision",
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "decline_proposal": {
+    "params": [
+      "all",
+      "changes",
+      "idempotency_key",
+      "proposal_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "proposal_id"
+    ]
+  },
+  "decline_proposed_page": {
+    "params": [
+      "idempotency_key",
+      "proposal_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "proposal_id"
+    ]
+  },
+  "define_space_type": {
+    "params": [
+      "agents",
+      "columns",
+      "default_visibility",
+      "emoji",
+      "for_one_party",
+      "go_letters",
+      "graph_slot",
+      "holds_rooms",
+      "icon",
+      "idempotency_key",
+      "instructions_template",
+      "key",
+      "link",
+      "link_mentions",
+      "look",
+      "outside_sharing",
+      "plural",
+      "position",
+      "rail_cap",
+      "singular",
+      "stale_after_days",
+      "starting_template"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "delete_comment": {
+    "params": [
+      "comment_id",
+      "confirm",
+      "idempotency_key"
+    ],
+    "required": [
+      "comment_id",
+      "confirm",
+      "idempotency_key"
+    ]
+  },
+  "delete_room": {
+    "params": [
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "delete_room_type": {
+    "params": [
+      "idempotency_key",
+      "kind"
+    ],
+    "required": [
+      "idempotency_key",
+      "kind"
+    ]
+  },
+  "delete_space": {
+    "params": [
+      "confirm_name",
+      "idempotency_key",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "delete_space_type": {
+    "params": [
+      "confirm",
+      "idempotency_key",
+      "key",
+      "move_to"
+    ],
+    "required": [
+      "confirm",
+      "idempotency_key",
+      "key"
+    ]
+  },
+  "describe_brain": {
+    "params": [
+      "space"
+    ],
+    "required": []
+  },
+  "describe_brand": {
+    "params": [
+      "include_logo"
+    ],
+    "required": []
+  },
+  "describe_connections": {
+    "params": [],
+    "required": []
+  },
+  "describe_library": {
+    "params": [],
+    "required": []
+  },
+  "describe_settings": {
+    "params": [],
+    "required": []
+  },
+  "describe_updates": {
+    "params": [],
+    "required": []
+  },
+  "diff_versions": {
+    "params": [
+      "from",
+      "page_id",
+      "to"
+    ],
+    "required": [
+      "from",
+      "page_id"
+    ]
+  },
+  "discard_followup": {
+    "params": [
+      "confirm",
+      "followup_id",
+      "idempotency_key"
+    ],
+    "required": [
+      "confirm",
+      "followup_id",
+      "idempotency_key"
+    ]
+  },
+  "draft_followup": {
+    "params": [
+      "idempotency_key",
+      "invitee_id",
+      "question_id",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "draft_page": {
+    "params": [
+      "brief",
+      "idempotency_key",
+      "page_id"
+    ],
+    "required": [
+      "brief",
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "duplicate_page": {
+    "params": [
+      "idempotency_key",
+      "page_id",
+      "title"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "edit_comment": {
+    "params": [
+      "body",
+      "comment_id",
+      "idempotency_key"
+    ],
+    "required": [
+      "body",
+      "comment_id",
+      "idempotency_key"
+    ]
+  },
+  "edit_page": {
+    "params": [
+      "base_version",
+      "edits",
+      "idempotency_key",
+      "link_mentions",
+      "note",
+      "page_id",
+      "session_id"
+    ],
+    "required": [
+      "edits",
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "export_archive": {
+    "params": [
+      "space"
+    ],
+    "required": []
+  },
+  "export_configuration": {
+    "params": [],
+    "required": []
+  },
+  "export_vault": {
+    "params": [
+      "limit",
+      "offset",
+      "space"
+    ],
+    "required": [
+      "space"
+    ]
+  },
+  "fill_spaces_of_type": {
+    "params": [
+      "idempotency_key",
+      "key"
+    ],
+    "required": [
+      "idempotency_key",
+      "key"
+    ]
+  },
+  "find_pages_for_room": {
+    "params": [
+      "interactive",
+      "query",
+      "room",
+      "space"
+    ],
+    "required": [
+      "room"
+    ]
+  },
+  "find_room_references": {
+    "params": [
+      "app",
+      "query",
+      "room"
+    ],
+    "required": [
+      "app",
+      "room"
+    ]
+  },
+  "find_suite_records": {
+    "params": [
+      "in",
+      "query"
+    ],
+    "required": [
+      "in"
+    ]
+  },
+  "grant_brain_report": {
+    "params": [
+      "agent_id",
+      "grant",
+      "idempotency_key"
+    ],
+    "required": [
+      "agent_id",
+      "idempotency_key"
+    ]
+  },
+  "graph": {
+    "params": [
+      "action",
+      "bucket",
+      "from_page_id",
+      "include",
+      "limit",
+      "max_steps",
+      "neighbours",
+      "offset",
+      "page_id",
+      "query",
+      "since",
+      "space",
+      "to_page_id",
+      "under"
+    ],
+    "required": [
+      "action"
+    ]
+  },
+  "invite_to_room": {
+    "params": [
+      "how",
+      "idempotency_key",
+      "message",
+      "people",
+      "room"
+    ],
+    "required": [
+      "how",
+      "idempotency_key",
+      "people",
+      "room"
+    ]
+  },
+  "link_pages": {
+    "params": [
+      "base_version",
+      "idempotency_key",
+      "note",
+      "page_id",
+      "sentence",
+      "session_id",
+      "to_page_id",
+      "type"
+    ],
+    "required": [
+      "base_version",
+      "idempotency_key",
+      "page_id",
+      "to_page_id"
+    ]
+  },
+  "link_space_to_record": {
+    "params": [
+      "idempotency_key",
+      "linked_record_id",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "linked_record_id",
+      "space"
+    ]
+  },
+  "lint": {
+    "params": [
+      "limit",
+      "space",
+      "stale_days"
+    ],
+    "required": [
+      "space"
+    ]
+  },
+  "list_ai_sessions": {
+    "params": [
+      "limit"
+    ],
+    "required": []
+  },
+  "list_closed_spaces": {
+    "params": [],
+    "required": []
+  },
+  "list_followups": {
+    "params": [
+      "limit",
+      "room",
+      "state"
+    ],
+    "required": []
+  },
+  "list_front_layouts": {
+    "params": [
+      "room"
+    ],
+    "required": [
+      "room"
+    ]
+  },
+  "list_notifications": {
+    "params": [],
+    "required": []
+  },
+  "list_page_shares": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "list_pages": {
+    "params": [
+      "before",
+      "depth",
+      "limit",
+      "parent_id",
+      "properties",
+      "space",
+      "view"
+    ],
+    "required": [
+      "space"
+    ]
+  },
+  "list_pdfs": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "list_people": {
+    "params": [
+      "page_id"
+    ],
+    "required": []
+  },
+  "list_room_people": {
+    "params": [
+      "room"
+    ],
+    "required": [
+      "room"
+    ]
+  },
+  "list_room_types": {
+    "params": [],
+    "required": []
+  },
+  "list_rooms": {
+    "params": [
+      "deleted"
+    ],
+    "required": []
+  },
+  "list_signing_templates": {
+    "params": [
+      "template_id"
+    ],
+    "required": []
+  },
+  "list_space_types": {
+    "params": [],
+    "required": []
+  },
+  "list_spaces": {
+    "params": [
+      "linked_record"
+    ],
+    "required": []
+  },
+  "list_trash": {
+    "params": [
+      "space"
+    ],
+    "required": [
+      "space"
+    ]
+  },
+  "list_waiting": {
+    "params": [
+      "kind",
+      "limit",
+      "space"
+    ],
+    "required": []
+  },
+  "load_past_calls": {
+    "params": [
+      "idempotency_key",
+      "load_id",
+      "since",
+      "start",
+      "stop"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "make_company_spaces": {
+    "params": [
+      "idempotency_key"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "make_room_front_page": {
+    "params": [
+      "brief",
+      "html",
+      "idempotency_key",
+      "layout_id",
+      "room",
+      "title"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "mark_followup_sent": {
+    "params": [
+      "followup_id",
+      "idempotency_key",
+      "text"
+    ],
+    "required": [
+      "followup_id",
+      "idempotency_key",
+      "text"
+    ]
+  },
+  "mark_notifications_read": {
+    "params": [
+      "idempotency_key",
+      "ids"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "mark_rendition": {
+    "params": [
+      "idempotency_key",
+      "page_id",
+      "rendition_of",
+      "session_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id",
+      "rendition_of"
+    ]
+  },
+  "merge_pages": {
+    "params": [
+      "base_version",
+      "heading",
+      "idempotency_key",
+      "into_base_version",
+      "into_page_id",
+      "note",
+      "page_id",
+      "session_id"
+    ],
+    "required": [
+      "base_version",
+      "idempotency_key",
+      "into_base_version",
+      "into_page_id",
+      "page_id"
+    ]
+  },
+  "move_page": {
+    "params": [
+      "after_id",
+      "idempotency_key",
+      "page_id",
+      "parent_id",
+      "session_id",
+      "space",
+      "title",
+      "trash",
+      "with_history"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "name_version": {
+    "params": [
+      "idempotency_key",
+      "name",
+      "page_id",
+      "version"
+    ],
+    "required": [
+      "idempotency_key",
+      "name",
+      "page_id"
+    ]
+  },
+  "new_invitee_link": {
+    "params": [
+      "idempotency_key",
+      "invitee_id",
+      "room",
+      "send"
+    ],
+    "required": [
+      "idempotency_key",
+      "invitee_id",
+      "room"
+    ]
+  },
+  "new_room_link": {
+    "params": [
+      "confirm",
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "confirm",
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "open_shared": {
+    "params": [
+      "idempotency_key",
+      "share_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "share_id"
+    ]
+  },
+  "order_room": {
+    "params": [
+      "idempotency_key",
+      "order",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "order",
+      "room"
+    ]
+  },
+  "order_space_types": {
+    "params": [
+      "idempotency_key",
+      "keys"
+    ],
+    "required": [
+      "idempotency_key",
+      "keys"
+    ]
+  },
+  "page_authors": {
+    "params": [
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "page_history": {
+    "params": [
+      "limit",
+      "offset",
+      "page_id"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "pin_space": {
+    "params": [
+      "idempotency_key",
+      "pinned",
+      "spaces"
+    ],
+    "required": [
+      "idempotency_key",
+      "pinned",
+      "spaces"
+    ]
+  },
+  "prepare_room": {
+    "params": [
+      "allowed_domains",
+      "idempotency_key",
+      "items",
+      "kind",
+      "name",
+      "people",
+      "prepared_for",
+      "room",
+      "session_id",
+      "space",
+      "who_can_open"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "propose_edit": {
+    "params": [
+      "base_version",
+      "idempotency_key",
+      "markdown",
+      "note",
+      "page_id",
+      "session_id"
+    ],
+    "required": [
+      "base_version",
+      "idempotency_key",
+      "markdown",
+      "page_id"
+    ]
+  },
+  "publish_room": {
+    "params": [
+      "allowed_domains",
+      "idempotency_key",
+      "room",
+      "send",
+      "who_can_open"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "publish_room_terms": {
+    "params": [
+      "idempotency_key",
+      "room",
+      "step_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "room",
+      "step_id"
+    ]
+  },
+  "read_ai_session": {
+    "params": [
+      "session_id"
+    ],
+    "required": [
+      "session_id"
+    ]
+  },
+  "read_home": {
+    "params": [],
+    "required": []
+  },
+  "read_page": {
+    "params": [
+      "as",
+      "include_comments",
+      "include_proposals",
+      "limit",
+      "mode",
+      "offset",
+      "page_id",
+      "section",
+      "version",
+      "version_name"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "read_page_image": {
+    "params": [
+      "hash",
+      "page_id"
+    ],
+    "required": [
+      "hash",
+      "page_id"
+    ]
+  },
+  "read_pages": {
+    "params": [
+      "limit",
+      "mode",
+      "page_ids"
+    ],
+    "required": [
+      "page_ids"
+    ]
+  },
+  "read_proposed_page": {
+    "params": [
+      "proposal_id",
+      "space"
+    ],
+    "required": [
+      "proposal_id",
+      "space"
+    ]
+  },
+  "read_room": {
+    "params": [
+      "room"
+    ],
+    "required": [
+      "room"
+    ]
+  },
+  "read_room_link": {
+    "params": [
+      "room"
+    ],
+    "required": [
+      "room"
+    ]
+  },
+  "read_room_settings": {
+    "params": [
+      "include_logo",
+      "room"
+    ],
+    "required": [
+      "room"
+    ]
+  },
+  "read_space_settings": {
+    "params": [
+      "space"
+    ],
+    "required": [
+      "space"
+    ]
+  },
+  "record_sent": {
+    "params": [
+      "idempotency_key",
+      "note",
+      "page_id",
+      "send_id",
+      "sent_on",
+      "version",
+      "withdraw"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "refresh_overview": {
+    "params": [
+      "idempotency_key",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "refresh_room_deal": {
+    "params": [
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "related": {
+    "params": [
+      "depth",
+      "limit",
+      "page_id",
+      "suite"
+    ],
+    "required": [
+      "page_id"
+    ]
+  },
+  "remove_room_gate_step": {
+    "params": [
+      "confirm",
+      "idempotency_key",
+      "room",
+      "step_id"
+    ],
+    "required": [
+      "confirm",
+      "idempotency_key",
+      "room",
+      "step_id"
+    ]
+  },
+  "remove_room_item": {
+    "params": [
+      "idempotency_key",
+      "item",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "item",
+      "room"
+    ]
+  },
+  "remove_unopened_joiners": {
+    "params": [
+      "confirm",
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "confirm",
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "remove_whole_from_room": {
+    "params": [
+      "entry",
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "entry",
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "rename_room": {
+    "params": [
+      "idempotency_key",
+      "name",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "name",
+      "room"
+    ]
+  },
+  "render_pdf": {
+    "params": [
+      "idempotency_key",
+      "page_id",
+      "version"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "report_bug": {
+    "params": [
+      "description",
+      "idempotency_key",
+      "kind",
+      "page_url",
+      "screenshots",
+      "severity"
+    ],
+    "required": [
+      "description",
+      "idempotency_key",
+      "kind",
+      "severity"
+    ]
+  },
+  "request_rooms_may_show": {
+    "params": [
+      "idempotency_key",
+      "room",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "room",
+      "space"
+    ]
+  },
+  "request_space_access": {
+    "params": [
+      "idempotency_key",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "restore_room": {
+    "params": [
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "restore_space": {
+    "params": [
+      "idempotency_key",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "restore_version": {
+    "params": [
+      "base_version",
+      "idempotency_key",
+      "page_id",
+      "version"
+    ],
+    "required": [
+      "base_version",
+      "idempotency_key",
+      "page_id",
+      "version"
+    ]
+  },
+  "revert_ai_session": {
+    "params": [
+      "dry_run",
+      "idempotency_key",
+      "session_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "session_id"
+    ]
+  },
+  "revoke_room_invitee": {
+    "params": [
+      "confirm",
+      "idempotency_key",
+      "invitee_id",
+      "room"
+    ],
+    "required": [
+      "confirm",
+      "idempotency_key",
+      "invitee_id",
+      "room"
+    ]
+  },
+  "revoke_share": {
+    "params": [
+      "confirm",
+      "idempotency_key",
+      "page_id",
+      "share_id"
+    ],
+    "required": [
+      "confirm",
+      "idempotency_key",
+      "page_id",
+      "share_id"
+    ]
+  },
+  "room_activity": {
+    "params": [
+      "kind",
+      "limit",
+      "offset",
+      "room",
+      "since"
+    ],
+    "required": []
+  },
+  "save_page": {
+    "params": [
+      "assets",
+      "audience",
+      "base_version",
+      "content_base64",
+      "cut",
+      "dry_run",
+      "file_name",
+      "from_template",
+      "html",
+      "idempotency_key",
+      "key",
+      "kind",
+      "link_mentions",
+      "made_from",
+      "markdown",
+      "note",
+      "other_cut_page_id",
+      "page_id",
+      "parent_id",
+      "session_id",
+      "source_commit",
+      "space",
+      "title",
+      "untrusted_source",
+      "upload_size",
+      "version_name"
+    ],
+    "required": [
+      "base_version",
+      "idempotency_key"
+    ]
+  },
+  "search": {
+    "params": [
+      "changed_after",
+      "changed_before",
+      "kind",
+      "limit",
+      "mode",
+      "properties",
+      "query",
+      "space",
+      "tag",
+      "template",
+      "under"
+    ],
+    "required": [
+      "query"
+    ]
+  },
+  "send_followup_answer": {
+    "params": [
+      "followup_id",
+      "idempotency_key",
+      "reply"
+    ],
+    "required": [
+      "followup_id",
+      "idempotency_key",
+      "reply"
+    ]
+  },
+  "send_room_document": {
+    "params": [
+      "idempotency_key",
+      "room",
+      "step_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "room",
+      "step_id"
+    ]
+  },
+  "send_room_invitations": {
+    "params": [
+      "idempotency_key",
+      "invitee_ids",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "invitee_ids",
+      "room"
+    ]
+  },
+  "send_test_email": {
+    "params": [
+      "idempotency_key"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "sent_versions": {
+    "params": [
+      "key",
+      "limit",
+      "space"
+    ],
+    "required": [
+      "key"
+    ]
+  },
+  "set_brain": {
+    "params": [
+      "capability",
+      "idempotency_key",
+      "identity_id",
+      "on",
+      "options",
+      "run_cap",
+      "space"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "set_brand": {
+    "params": [
+      "accent",
+      "idempotency_key",
+      "logo_base64",
+      "name",
+      "paper",
+      "remove_logo"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "set_company_name": {
+    "params": [
+      "idempotency_key",
+      "name"
+    ],
+    "required": [
+      "idempotency_key",
+      "name"
+    ]
+  },
+  "set_favourite": {
+    "params": [
+      "idempotency_key",
+      "on",
+      "page_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "on",
+      "page_id"
+    ]
+  },
+  "set_fennec_manager": {
+    "params": [
+      "idempotency_key",
+      "user_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "user_id"
+    ]
+  },
+  "set_hybrid_search": {
+    "params": [
+      "idempotency_key",
+      "on"
+    ],
+    "required": [
+      "idempotency_key",
+      "on"
+    ]
+  },
+  "set_my_name": {
+    "params": [
+      "idempotency_key",
+      "name"
+    ],
+    "required": [
+      "idempotency_key",
+      "name"
+    ]
+  },
+  "set_notification_choices": {
+    "params": [
+      "ai_mentions",
+      "digest",
+      "digest_hour",
+      "email",
+      "idempotency_key",
+      "inbox",
+      "time_zone",
+      "topic",
+      "waiting_summary",
+      "watch_on_edit"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "set_notification_defaults": {
+    "params": [
+      "digest_hour",
+      "idempotency_key",
+      "time_zone",
+      "topics",
+      "waiting_overdue_days",
+      "waiting_summary"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "set_page_key": {
+    "params": [
+      "idempotency_key",
+      "key",
+      "page_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "key",
+      "page_id"
+    ]
+  },
+  "set_person": {
+    "params": [
+      "active",
+      "idempotency_key",
+      "level",
+      "user_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "user_id"
+    ]
+  },
+  "set_room_access": {
+    "params": [
+      "allowed_domains",
+      "idempotency_key",
+      "new_people_per_hour",
+      "room",
+      "who_can_open"
+    ],
+    "required": [
+      "idempotency_key",
+      "room",
+      "who_can_open"
+    ]
+  },
+  "set_room_alerts": {
+    "params": [
+      "idempotency_key",
+      "kinds",
+      "room",
+      "slack_channel"
+    ],
+    "required": [
+      "idempotency_key",
+      "kinds",
+      "room"
+    ]
+  },
+  "set_room_front_page": {
+    "params": [
+      "front_page",
+      "idempotency_key",
+      "item",
+      "page",
+      "room"
+    ],
+    "required": [
+      "front_page",
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "set_room_gate_step": {
+    "params": [
+      "idempotency_key",
+      "kind",
+      "move",
+      "room",
+      "step_id",
+      "values"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "set_room_item": {
+    "params": [
+      "address",
+      "download_address",
+      "download_name",
+      "downloads",
+      "idempotency_key",
+      "item",
+      "latest",
+      "old_addresses",
+      "opens",
+      "print",
+      "room",
+      "shown_while_locked",
+      "stamp",
+      "step_id",
+      "summary",
+      "title",
+      "version"
+    ],
+    "required": [
+      "idempotency_key",
+      "item",
+      "room"
+    ]
+  },
+  "set_room_keeps_up": {
+    "params": [
+      "idempotency_key",
+      "on",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "on",
+      "room"
+    ]
+  },
+  "set_room_look": {
+    "params": [
+      "accent",
+      "idempotency_key",
+      "logo_base64",
+      "remove_logo",
+      "room",
+      "source"
+    ],
+    "required": [
+      "idempotency_key",
+      "room",
+      "source"
+    ]
+  },
+  "set_room_message": {
+    "params": [
+      "idempotency_key",
+      "message",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "message",
+      "room"
+    ]
+  },
+  "set_room_sections": {
+    "params": [
+      "idempotency_key",
+      "room",
+      "sections"
+    ],
+    "required": [
+      "idempotency_key",
+      "room",
+      "sections"
+    ]
+  },
+  "set_room_settings": {
+    "params": [
+      "blocked_domains",
+      "check_address_every_visit",
+      "closes_on",
+      "contact_email",
+      "idempotency_key",
+      "keep_visits_days",
+      "prepared_for",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "set_room_type": {
+    "params": [
+      "check_address_every_visit",
+      "closes_after_days",
+      "description",
+      "downloads",
+      "idempotency_key",
+      "keep_visits_days",
+      "kind",
+      "name",
+      "offered",
+      "print",
+      "stamp_pdfs",
+      "usual"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "set_space_collaboration": {
+    "params": [
+      "comments_from",
+      "idempotency_key",
+      "offer_organisation_templates",
+      "review_asks",
+      "space",
+      "suggestions_from"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "set_space_look": {
+    "params": [
+      "emoji",
+      "hue",
+      "icon",
+      "idempotency_key",
+      "logo_base64",
+      "remove_logo",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "set_space_member": {
+    "params": [
+      "email",
+      "idempotency_key",
+      "mirror_readers_chosen",
+      "right",
+      "space",
+      "user_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "right",
+      "space"
+    ]
+  },
+  "set_space_mirror": {
+    "params": [
+      "branch",
+      "idempotency_key",
+      "paths",
+      "readers_chosen",
+      "remove_credential",
+      "repository",
+      "rotate_webhook_secret",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "set_space_quota": {
+    "params": [
+      "idempotency_key",
+      "quota_mb",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "quota_mb",
+      "space"
+    ]
+  },
+  "set_space_settings": {
+    "params": [
+      "graph_colour",
+      "idempotency_key",
+      "mirror_readers_chosen",
+      "name",
+      "rooms_may_show",
+      "slug",
+      "space",
+      "visibility"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "set_space_sharing": {
+    "params": [
+      "allow_outside_sharing",
+      "idempotency_key",
+      "space"
+    ],
+    "required": [
+      "allow_outside_sharing",
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "set_space_type": {
+    "params": [
+      "idempotency_key",
+      "space",
+      "type"
+    ],
+    "required": [
+      "idempotency_key",
+      "space",
+      "type"
+    ]
+  },
+  "set_suite_links": {
+    "params": [
+      "app",
+      "idempotency_key",
+      "on"
+    ],
+    "required": [
+      "app",
+      "idempotency_key",
+      "on"
+    ]
+  },
+  "set_template_scope": {
+    "params": [
+      "idempotency_key",
+      "page_id",
+      "scope"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id",
+      "scope"
+    ]
+  },
+  "set_whole_opens": {
+    "params": [
+      "entry",
+      "idempotency_key",
+      "opens",
+      "room",
+      "step_id"
+    ],
+    "required": [
+      "entry",
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "share_page": {
+    "params": [
+      "check_address",
+      "email",
+      "expires_in_days",
+      "idempotency_key",
+      "kind",
+      "page_id",
+      "version"
+    ],
+    "required": [
+      "idempotency_key",
+      "page_id"
+    ]
+  },
+  "share_space": {
+    "params": [
+      "idempotency_key",
+      "keeps_up",
+      "name",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "shared_with_me": {
+    "params": [],
+    "required": []
+  },
+  "space_holdings": {
+    "params": [
+      "space"
+    ],
+    "required": [
+      "space"
+    ]
+  },
+  "start_ai_session": {
+    "params": [
+      "idempotency_key"
+    ],
+    "required": [
+      "idempotency_key"
+    ]
+  },
+  "suggest_renditions": {
+    "params": [
+      "limit",
+      "space"
+    ],
+    "required": [
+      "space"
+    ]
+  },
+  "tend_space": {
+    "params": [
+      "idempotency_key",
+      "space"
+    ],
+    "required": [
+      "idempotency_key",
+      "space"
+    ]
+  },
+  "unlink_pages": {
+    "params": [
+      "base_version",
+      "idempotency_key",
+      "note",
+      "page_id",
+      "session_id",
+      "to_page_id",
+      "type"
+    ],
+    "required": [
+      "base_version",
+      "idempotency_key",
+      "page_id",
+      "to_page_id"
+    ]
+  },
+  "unpublish_room": {
+    "params": [
+      "idempotency_key",
+      "room"
+    ],
+    "required": [
+      "idempotency_key",
+      "room"
+    ]
+  },
+  "use_front_draft": {
+    "params": [
+      "idempotency_key",
+      "room",
+      "use"
+    ],
+    "required": [
+      "idempotency_key",
+      "room",
+      "use"
+    ]
+  },
+  "watch": {
+    "params": [
+      "branch",
+      "idempotency_key",
+      "page_id",
+      "space",
+      "watching"
+    ],
+    "required": [
+      "idempotency_key",
+      "watching"
+    ]
+  },
+  "withdraw_proposal": {
+    "params": [
+      "idempotency_key",
+      "proposal_id"
+    ],
+    "required": [
+      "idempotency_key",
+      "proposal_id"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+-- 0010_user_deactivation: an account could be created and promoted, but never
+-- switched off. The only lever was deletion, and deletion is impossible here:
+-- `api_keys.created_by` and `user_invites.invited_by` are plain FKs with NO
+-- ACTION, so a user who has ever minted a key or sent an invite cannot be
+-- removed without destroying the audit trail that points at them. Soft-disable
+-- is the only shape this can take.
+--
+--   deactivated_at  timestamptz NULL  — NULL is an active account (every
+--                                       existing row), a value is the instant
+--                                       the account was switched off.
+--
+-- What it changes: `getSessionUser` stops resolving the cookie (existing
+-- sessions die with the flag, and the deactivation itself deletes their
+-- rows), and both sign-in paths refuse. What it deliberately does NOT change:
+-- the user's documents, their ownership, and every audit event naming them
+-- stay exactly as they were. Deactivation is not erasure — the evidence a
+-- signed document carries about who sent it must survive the sender leaving.
+ALTER TABLE users ADD COLUMN deactivated_at timestamptz;

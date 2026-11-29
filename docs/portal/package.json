@@ -1,0 +1,21 @@
+{
+  "name": "@foxden/docs",
+  "private": true,
+  "type": "module",
+  "description": "The Foxden docs portal: written from the code, published at docs.codefox.ai.",
+  "scripts": {
+    "dev": "node --experimental-strip-types --no-warnings scripts/generate.mjs && vitepress dev",
+    "generate": "node --experimental-strip-types --no-warnings scripts/generate.mjs",
+    "build": "node --experimental-strip-types --no-warnings scripts/generate.mjs && vitepress build",
+    "check": "node --experimental-strip-types --no-warnings scripts/generate.mjs --check && node scripts/lint.mjs && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@fontsource-variable/sora": "5.2.8",
+    "@fontsource-variable/source-sans-3": "5.2.9",
+    "@fontsource/fragment-mono": "5.3.0",
+    "vitepress": "1.6.4",
+    "vitepress-plugin-llms": "1.14.0",
+    "yaml": "2.9.1"
+  }
+}

@@ -1,0 +1,457 @@
+{
+  "action:app/(dashboard)/documents/actions.ts#addFieldAction": "place_field",
+  "action:app/(dashboard)/documents/actions.ts#addRecipientAction": "add_recipient",
+  "action:app/(dashboard)/documents/actions.ts#archiveDocumentAction": "archive_document",
+  "action:app/(dashboard)/documents/actions.ts#createDocumentAction": "create_document",
+  "action:app/(dashboard)/documents/actions.ts#createDocumentLinkAction": "create_document_link",
+  "action:app/(dashboard)/documents/actions.ts#deleteDocumentAction": [
+    "delete_document",
+    "delete_template"
+  ],
+  "action:app/(dashboard)/documents/actions.ts#detectFieldsAction": "detect_fields",
+  "action:app/(dashboard)/documents/actions.ts#editRecipientAction": "update_recipient",
+  "action:app/(dashboard)/documents/actions.ts#forgetContactAction": "forget_contact",
+  "action:app/(dashboard)/documents/actions.ts#instantiateAction": "create_document_from_template",
+  "action:app/(dashboard)/documents/actions.ts#redetectFieldsAction": "redetect_fields",
+  "action:app/(dashboard)/documents/actions.ts#removeFieldAction": "remove_field",
+  "action:app/(dashboard)/documents/actions.ts#removeRecipientAction": "remove_recipient",
+  "action:app/(dashboard)/documents/actions.ts#resendInviteAction": "remind_recipient",
+  "action:app/(dashboard)/documents/actions.ts#restoreDocumentAction": "restore_document",
+  "action:app/(dashboard)/documents/actions.ts#revokeDocumentLinkAction": "revoke_document_link",
+  "action:app/(dashboard)/documents/actions.ts#searchDocumentsAction": [
+    "search_documents",
+    "list_templates"
+  ],
+  "action:app/(dashboard)/documents/actions.ts#sendDocumentAction": "send_document",
+  "action:app/(dashboard)/documents/actions.ts#setAccessCodeAction": "update_recipient",
+  "action:app/(dashboard)/documents/actions.ts#setDocumentLinkExpiryAction": "create_document_link",
+  "action:app/(dashboard)/documents/actions.ts#setDocumentVisibilityAction": "set_document_visibility",
+  "action:app/(dashboard)/documents/actions.ts#shareDocumentAction": "share_document",
+  "action:app/(dashboard)/documents/actions.ts#suggestInviteAction": "suggest_invite",
+  "action:app/(dashboard)/documents/actions.ts#templatizeAction": "save_as_template",
+  "action:app/(dashboard)/documents/actions.ts#unshareDocumentAction": "unshare_document",
+  "action:app/(dashboard)/documents/actions.ts#updateFieldAction": "update_field",
+  "action:app/(dashboard)/documents/actions.ts#updateSendSettingsAction": "update_send_settings",
+  "action:app/(dashboard)/documents/actions.ts#voidDocumentAction": "void_document",
+  "action:app/(dashboard)/documents/bulk-actions.ts#confirmBulkAction": [
+    "preview_bulk_send",
+    "bulk_send_template"
+  ],
+  "action:app/(dashboard)/documents/bulk-actions.ts#previewBulkAction": "preview_bulk_send",
+  "action:app/(dashboard)/settings/actions.ts#createAgentKeyAction": {
+    "exempt": "human",
+    "why": "Corsac's leak rule (spec 12.7, the top of lib/mcp/tools.ts), made suite-wide in packages/shared/src/mcp/AGENTS.md: no MCP tool accepts or returns a credential. Minting an agent's csk_ key returns it, so a person mints it on Settings, People; list_api_keys and revoke_api_key cover the rest."
+  },
+  "action:app/(dashboard)/settings/actions.ts#createApiKeyAction": {
+    "exempt": "human",
+    "why": "Corsac's leak rule (spec 12.7, the top of lib/mcp/tools.ts), made suite-wide in packages/shared/src/mcp/AGENTS.md: no MCP tool accepts or returns a credential. Minting a csk_ key returns it, so a person mints keys on Settings, API keys; list_api_keys and revoke_api_key cover the rest."
+  },
+  "action:app/(dashboard)/settings/actions.ts#createWebhookAction": "create_webhook",
+  "action:app/(dashboard)/settings/actions.ts#deleteWebhookAction": "delete_webhook",
+  "action:app/(dashboard)/settings/actions.ts#importSealCertificateAction": {
+    "exempt": "human",
+    "why": "Corsac's leak rule (spec 12.7, the top of lib/mcp/tools.ts), made suite-wide in packages/shared/src/mcp/AGENTS.md: no MCP tool accepts or returns a credential. Installing a seal certificate takes a private key and its passphrase, so a person imports the P12 on Settings; get_settings lists the certificates' fingerprints."
+  },
+  "action:app/(dashboard)/settings/actions.ts#inviteUserAction": "invite_user",
+  "action:app/(dashboard)/settings/actions.ts#retryJobAction": "retry_job",
+  "action:app/(dashboard)/settings/actions.ts#revokeApiKeyAction": "revoke_api_key",
+  "action:app/(dashboard)/settings/actions.ts#revokeInviteAction": "revoke_invite",
+  "action:app/(dashboard)/settings/actions.ts#rotateWebhookSecretAction": {
+    "exempt": "human",
+    "why": "Corsac's leak rule (spec 12.7, the top of lib/mcp/tools.ts), made suite-wide in packages/shared/src/mcp/AGENTS.md: no MCP tool accepts or returns a credential. Rotating returns the new signing secret, so a person rotates it on Settings, Webhooks; create_webhook, get_webhook and set_webhook_enabled cover the rest."
+  },
+  "action:app/(dashboard)/settings/actions.ts#saveBrandingAction": "update_branding",
+  "action:app/(dashboard)/settings/actions.ts#setDefaultSharingAction": "update_settings",
+  "action:app/(dashboard)/settings/actions.ts#setEmbedOriginsAction": "update_settings",
+  "action:app/(dashboard)/settings/actions.ts#setUserActiveAction": "set_user_active",
+  "action:app/(dashboard)/settings/actions.ts#setUserRoleAction": "set_user_role",
+  "action:app/(dashboard)/settings/actions.ts#setWebhookEnabledAction": "set_webhook_enabled",
+  "action:app/(dashboard)/settings/actions.ts#updateInstanceSettingsAction": [
+    "update_settings",
+    "set_library_room_delivery",
+    "set_library_filing"
+  ],
+  "action:app/invite/[token]/actions.ts#acceptInviteAction": {
+    "exempt": "visitor",
+    "why": "The invited person's own acceptance, reached by their invitation link before they have an account; inviting and revoking are invite_user and revoke_invite."
+  },
+  "action:app/reset-password/[token]/actions.ts#resetPasswordAction": {
+    "exempt": "browser",
+    "why": "Setting a new password from an emailed reset link is part of signing in, a browser's act; MCP callers sign in through Foxden Admin."
+  },
+  "page:/": {
+    "exempt": "browser",
+    "why": "Redirect-only: the root sends a browser to /documents, which search_documents and list_templates read."
+  },
+  "page:/bulk/[id]": "get_bulk_batch",
+  "page:/documents": [
+    "search_documents",
+    "list_templates",
+    "get_audit_log"
+  ],
+  "page:/documents/[id]": [
+    "get_document",
+    "get_template",
+    "get_audit_log",
+    "get_document_links"
+  ],
+  "page:/documents/[id]/builder": [
+    "get_document",
+    "list_contacts"
+  ],
+  "page:/documents/[id]/bulk": [
+    "get_template",
+    "preview_bulk_send"
+  ],
+  "page:/documents/archive": "list_archived",
+  "page:/documents/new": "create_document",
+  "page:/forgot-password": {
+    "exempt": "browser",
+    "why": "The sign-in page's forgotten-password form, a browser's act before anyone is signed in."
+  },
+  "page:/h/[code]": {
+    "exempt": "visitor",
+    "why": "The phone leg of a signer's handoff, reached by the QR code their signing page shows; it shows nothing of the workspace."
+  },
+  "page:/invite/[token]": {
+    "exempt": "visitor",
+    "why": "The invited person's own page, reached by their invitation link before they have an account."
+  },
+  "page:/l/[token]": {
+    "exempt": "visitor",
+    "why": "The public view-only page an outside person opens from a document's share link; the workspace reads the document with get_document and makes the link with create_document_link."
+  },
+  "page:/limitations": {
+    "exempt": "visitor",
+    "why": "A public, static page of prose about what Corsac Sign does not do, written for counterparties and prospects; it reads no workspace data."
+  },
+  "page:/login": {
+    "exempt": "browser",
+    "why": "The sign-in page; MCP callers are signed in by Foxden Admin's gateway."
+  },
+  "page:/reset-password/[token]": {
+    "exempt": "browser",
+    "why": "The password-reset page opened from an emailed link, part of signing in."
+  },
+  "page:/s/[slug]": {
+    "exempt": "visitor",
+    "why": "A template's public direct link, where an outside person proves their mailbox and signs their own copy; the workspace manages it with create_template_direct_link and revoke_template_direct_link."
+  },
+  "page:/settings": "get_settings",
+  "page:/settings/api-keys": "list_api_keys",
+  "page:/settings/jobs": "list_jobs",
+  "page:/settings/organization": "get_company_settings",
+  "page:/settings/people": [
+    "list_users",
+    "list_invites"
+  ],
+  "page:/settings/sharing": "get_sharing_settings",
+  "page:/settings/updates": "get_update_status",
+  "page:/settings/webhooks": "list_webhooks",
+  "page:/settings/webhooks/[id]": "get_webhook",
+  "page:/setup": {
+    "exempt": "browser",
+    "why": "First boot: creating the instance's first account before anyone can sign in, a browser's act on a fresh install."
+  },
+  "page:/sign/[token]": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "page:/trust": {
+    "exempt": "visitor",
+    "why": "The public trust and subprocessors page every sign-in page links to, written for counterparties and prospects; the settings it reflects are read with get_settings and get_company_settings."
+  },
+  "page:/verify/[vtoken]": {
+    "exempt": "visitor",
+    "why": "The public verification page a counterparty opens from a sealed document's verify link; the workspace reads the same record with get_document, get_audit_log and get_document_links."
+  },
+  "route:DELETE /api/dev/mailbox": {
+    "exempt": "machine",
+    "why": "Dev-only e2e backstage (E2E_BACKSTAGE=1 with mail off), a 404 on any real install; the test suite clears its suppressed mailbox here."
+  },
+  "route:DELETE /api/notifications": "clear_notifications",
+  "route:DELETE /api/sign/[token]/fields/[fieldId]": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:DELETE /api/sign/[token]/saved/[kind]": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:DELETE /api/v1/documents/[id]": "delete_document",
+  "route:DELETE /api/v1/templates/[id]": "delete_template",
+  "route:DELETE /api/v1/templates/[id]/direct-link": "revoke_template_direct_link",
+  "route:DELETE /api/v1/webhooks/[id]": "delete_webhook",
+  "route:GET /.well-known/corsac-seal": {
+    "exempt": "machine",
+    "why": "The published seal certificate chain that outside verifiers and PDF readers fetch; get_settings lists the certificates' fingerprints for the workspace."
+  },
+  "route:GET /api/admin/activity": {
+    "exempt": "machine",
+    "why": "Foxden Admin's activity-log feed, called by Admin with the feed secret."
+  },
+  "route:GET /api/admin/mirror": {
+    "exempt": "machine",
+    "why": "Foxden Admin's access mirror, called by Admin with the feed secret."
+  },
+  "route:GET /api/admin/update": {
+    "exempt": "machine",
+    "why": "Foxden Admin's signed update and restart check for this product, called by Admin."
+  },
+  "route:GET /api/auth/codefox/callback": {
+    "exempt": "browser",
+    "why": "The Foxden Admin sign-in callback, a browser redirect."
+  },
+  "route:GET /api/auth/codefox/start": {
+    "exempt": "browser",
+    "why": "Starts the Foxden Admin sign-in, a browser redirect."
+  },
+  "route:GET /api/auth/google/callback": {
+    "exempt": "browser",
+    "why": "Google's sign-in callback, a browser redirect."
+  },
+  "route:GET /api/auth/google/start": {
+    "exempt": "browser",
+    "why": "Starts a Google sign-in, a browser redirect."
+  },
+  "route:GET /api/auth/microsoft/callback": {
+    "exempt": "browser",
+    "why": "Microsoft's sign-in callback, a browser redirect."
+  },
+  "route:GET /api/auth/microsoft/start": {
+    "exempt": "browser",
+    "why": "Starts a Microsoft sign-in, a browser redirect."
+  },
+  "route:GET /api/auth/session": {
+    "exempt": "machine",
+    "why": "The open tab's own session check (SessionWatch): signed in or not, nothing an agent asks."
+  },
+  "route:GET /api/brand/logo": "get_company_settings",
+  "route:GET /api/dev/mailbox": {
+    "exempt": "machine",
+    "why": "Dev-only e2e backstage (E2E_BACKSTAGE=1 with mail off), a 404 on any real install; the test suite reads invite links here."
+  },
+  "route:GET /api/documents/[id]/artifact": "download_document",
+  "route:GET /api/documents/[id]/certificate": "download_document",
+  "route:GET /api/documents/[id]/pdf": "download_document",
+  "route:GET /api/files/[objectId]": {
+    "exempt": "machine",
+    "why": "The signed file transfer between suite products: Fennec and Vulpes Library fetch a sealed PDF here with a peer signature; download_document is the workspace's download."
+  },
+  "route:GET /api/healthz": {
+    "exempt": "machine",
+    "why": "Health check for the deploy tooling and the updater sidecar."
+  },
+  "route:GET /api/l/[token]/pdf": {
+    "exempt": "visitor",
+    "why": "The PDF behind a public view-only share link, for the outside person holding it; download_document is the workspace's download."
+  },
+  "route:GET /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend (Foxden Admin forwards tool calls here)."
+  },
+  "route:GET /api/notifications": "list_notifications",
+  "route:GET /api/notifications/preferences": "get_notification_preferences",
+  "route:GET /api/settings/updates": "get_update_status",
+  "route:GET /api/sign/[token]": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:GET /api/sign/[token]/handoff/[id]": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:GET /api/sign/[token]/pdf": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:GET /api/suite-links": {
+    "exempt": "browser",
+    "why": "The rail's app switcher reads the suite's links to draw its menu: navigation chrome, no workspace data."
+  },
+  "route:GET /api/suite/library/files/[documentId]": {
+    "exempt": "machine",
+    "why": "Vulpes Library's signed fetch of a filed document's PDF, a transfer between products."
+  },
+  "route:GET /api/v1/bulk-batches/[id]": "get_bulk_batch",
+  "route:GET /api/v1/documents": "search_documents",
+  "route:GET /api/v1/documents/[id]": "get_document",
+  "route:GET /api/v1/documents/[id]/audit-log": "get_audit_log",
+  "route:GET /api/v1/documents/[id]/certificate": "download_document",
+  "route:GET /api/v1/documents/[id]/download": "download_document",
+  "route:GET /api/v1/me": "get_me",
+  "route:GET /api/v1/openapi.json": {
+    "exempt": "machine",
+    "why": "The REST API's machine-readable OpenAPI description, fetched by an integrator's tooling and code generators; it describes /api/v1, it holds no workspace data."
+  },
+  "route:GET /api/v1/recipients/[id]/signing-url": {
+    "exempt": "human",
+    "why": "The MCP leak rule (spec 12.7, stated at the top of lib/mcp/tools.ts and kept by every tool there) refuses an agent a signing link on purpose: signing tokens leave only through this REST route, to an integrator's server, so no tool ever hands an agent the means to sign as someone. remind_recipient re-sends a signer their link by email."
+  },
+  "route:GET /api/v1/templates": "list_templates",
+  "route:GET /api/v1/templates/[id]": "get_template",
+  "route:GET /api/v1/webhooks": "list_webhooks",
+  "route:GET /api/v1/webhooks/[id]": "get_webhook",
+  "route:GET /api/v1/webhooks/[id]/deliveries": "get_webhook",
+  "route:GET /verify/[vtoken]/artifact": {
+    "exempt": "visitor",
+    "why": "The sealed PDF behind a public verify link, for the counterparty holding it; download_document is the workspace's download."
+  },
+  "route:GET /verify/[vtoken]/certificate": {
+    "exempt": "visitor",
+    "why": "The certificate of completion behind a public verify link, for the counterparty holding it; download_document with file certificate is the workspace's."
+  },
+  "route:GET /verify/[vtoken]/chain": {
+    "exempt": "visitor",
+    "why": "The audit chain export behind a public verify link, for the counterparty holding it; get_audit_log is the workspace's."
+  },
+  "route:PATCH /api/notifications/preferences": "update_notification_preferences",
+  "route:PATCH /api/v1/recipients/[id]": "update_recipient",
+  "route:PATCH /api/v1/templates/[id]": [
+    "update_template",
+    "update_send_settings"
+  ],
+  "route:POST /api/admin/members": {
+    "exempt": "machine",
+    "why": "Foxden Admin's signed member invitation and provisioning, called by Admin."
+  },
+  "route:POST /api/admin/update": {
+    "exempt": "machine",
+    "why": "Foxden Admin's signed update and restart request for this product, called by Admin."
+  },
+  "route:POST /api/auth/codefox/backchannel-logout": {
+    "exempt": "machine",
+    "why": "Foxden Admin's signed back-channel sign-out, called by Admin."
+  },
+  "route:POST /api/auth/forgot-password": {
+    "exempt": "browser",
+    "why": "The forgotten-password form's post, part of signing in."
+  },
+  "route:POST /api/auth/login": {
+    "exempt": "browser",
+    "why": "The password sign-in post."
+  },
+  "route:POST /api/auth/logout": {
+    "exempt": "browser",
+    "why": "Sign-out of a browser session."
+  },
+  "route:POST /api/auth/setup": {
+    "exempt": "browser",
+    "why": "First boot's post creating the instance's first account, before anyone can sign in."
+  },
+  "route:POST /api/bug-report": "report_bug",
+  "route:POST /api/dev/api-key": {
+    "exempt": "machine",
+    "why": "Dev-only e2e backstage key mint (E2E_BACKSTAGE=1 with mail off), a 404 on any real install; create_api_key is the workspace's."
+  },
+  "route:POST /api/h/deliver": {
+    "exempt": "visitor",
+    "why": "The phone leg of a signer's handoff uploading their ink, reached by the QR code their signing page shows."
+  },
+  "route:POST /api/h/resolve": {
+    "exempt": "visitor",
+    "why": "The phone leg of a signer's handoff exchanging the scanned code, reached by the QR code their signing page shows."
+  },
+  "route:POST /api/healthz/enqueue-smoke-job": {
+    "exempt": "machine",
+    "why": "The deploy smoke check's job-queue probe, called by the deploy tooling."
+  },
+  "route:POST /api/hooks/email": {
+    "exempt": "machine",
+    "why": "The mail provider's inbound webhook (bounces and delivery events)."
+  },
+  "route:POST /api/mcp": {
+    "exempt": "machine",
+    "why": "The gateway's own MCP backend (Foxden Admin forwards tool calls here)."
+  },
+  "route:POST /api/notifications/read": "mark_notifications_read",
+  "route:POST /api/s/[slug]/request-code": {
+    "exempt": "visitor",
+    "why": "A template direct link's visitor asking for their email code, reached by the public link."
+  },
+  "route:POST /api/s/[slug]/verify": {
+    "exempt": "visitor",
+    "why": "A template direct link's visitor proving their mailbox, reached by the public link."
+  },
+  "route:POST /api/settings/updates": "apply_update",
+  "route:POST /api/sign/[token]/access-code": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/acknowledge": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/adopt": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/approve": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/complete": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/consent": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/decline": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/delegate": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/fields/[fieldId]": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/handoff": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/handoff/[id]": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/otp/request": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/otp/verify": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/sign/[token]/viewed": {
+    "exempt": "visitor",
+    "why": "The signer's own signing ceremony, reached by their signing link (token in the path), never the workspace's; an agent never signs on someone's behalf and no tool returns a signing link."
+  },
+  "route:POST /api/suite/library": {
+    "exempt": "machine",
+    "why": "Vulpes Library's signed door for room delivery, a call between products."
+  },
+  "route:POST /api/suite/read": {
+    "exempt": "machine",
+    "why": "The suite graph's find and may-see, asked by Vulpes Library with a reader-bound token, a call between products."
+  },
+  "route:POST /api/v1/documents": "create_document",
+  "route:POST /api/v1/documents/[id]/fields": "place_field",
+  "route:POST /api/v1/documents/[id]/recipients": "add_recipient",
+  "route:POST /api/v1/documents/[id]/send": "send_document",
+  "route:POST /api/v1/documents/[id]/templatize": "save_as_template",
+  "route:POST /api/v1/documents/[id]/void": "void_document",
+  "route:POST /api/v1/templates": "create_template",
+  "route:POST /api/v1/templates/[id]/bulk-send": "bulk_send_template",
+  "route:POST /api/v1/templates/[id]/direct-link": "create_template_direct_link",
+  "route:POST /api/v1/templates/[id]/documents": "create_document_from_template",
+  "route:POST /api/v1/webhooks": "create_webhook",
+  "route:POST /api/v1/webhooks/[id]/rotate-secret": {
+    "exempt": "human",
+    "why": "Corsac's leak rule (spec 12.7, the top of lib/mcp/tools.ts), made suite-wide in packages/shared/src/mcp/AGENTS.md: no MCP tool accepts or returns a credential. Rotating returns the new signing secret, which only the REST API (to an integrator's server) and Settings, Webhooks hand out."
+  },
+  "route:POST /api/verify": "verify_pdf"
+}

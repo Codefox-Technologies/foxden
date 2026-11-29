@@ -1,0 +1,507 @@
+@layer pampas {
+  /* --pf-* are read off .pf-form itself, not :root — a host overrides theme by setting
+     these custom properties on .pf-form (or on a wrapper element around it), not globally. */
+  .pf-form { --pf-accent:#A4604E; --pf-bg:transparent; --pf-text:inherit; --pf-border:#D8D2C6; --pf-radius:8px; --pf-font:inherit; --pf-space:12px; --pf-error:#B3261E; --pf-on-accent:#fff; --pf-bg-image:none;
+    /* derived, never operator-set: the accent alpha ladder (faint surface, soft hover,
+       line for underlines/edges), a text-relative panel tint (contrasts correctly on
+       light AND dark themes), and the two paper shadows. One accent token does all the
+       surface work — hierarchy is alpha, not gray. */
+    --pf-accent-faint:color-mix(in srgb, var(--pf-accent) 6%, transparent);
+    --pf-accent-soft:color-mix(in srgb, var(--pf-accent) 12%, transparent);
+    --pf-accent-line:color-mix(in srgb, var(--pf-accent) 30%, transparent);
+    --pf-ground:color-mix(in srgb, var(--pf-text) 3%, transparent);
+    --pf-shadow-sm:0 1px 2px rgba(24,12,6,.06); --pf-shadow-md:0 4px 14px rgba(24,12,6,.10);
+    box-sizing:border-box; font-family:var(--pf-font); color:var(--pf-text); background:var(--pf-bg); max-width:640px; line-height:1.5 }
+  /* margin:auto (not just inline): short forms — a welcome screen, a one-question focus
+     form — sit at the viewport's centre instead of hugging the top of an empty page */
+  .pf-host{box-sizing:border-box;min-height:100vh;min-height:100dvh;overflow-x:clip;padding:32px 16px;display:flex;flex-direction:column;background-image:var(--pf-bg-image,none);background-position:center;background-size:cover;background-repeat:no-repeat}
+  .pf-host>.pf-form{margin:auto;width:100%}
+  .pf-form--density-compact{--pf-space:8px}
+  .pf-form--density-regular{--pf-space:12px}
+  .pf-form--density-relaxed{--pf-space:18px}
+  .pf-field{margin:0 0 calc(var(--pf-space) + 12px)}
+  .pf-label{display:block;font-weight:600;margin-bottom:8px}
+  .pf-hint{margin:-4px 0 10px;opacity:.72;font-size:.9em}
+  .pf-required{color:var(--pf-accent);font-size:.8em;vertical-align:.15em}
+  .pf-optional{font-weight:400;font-size:.85em;opacity:.6}
+  .pf-input{width:100%;box-sizing:border-box;padding:calc(var(--pf-space) * .8333) var(--pf-space);border:1px solid var(--pf-border);border-radius:var(--pf-radius);font:inherit;background:transparent;color:inherit}
+  .pf-input:hover{border-color:color-mix(in srgb, var(--pf-accent) 45%, var(--pf-border))}
+  /* pointer focus: accent border + a soft halo; keyboard focus keeps the hard outline below */
+  .pf-input:focus{outline:none;border-color:var(--pf-accent);box-shadow:0 0 0 3px var(--pf-accent-soft)}
+  .pf-input:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px;box-shadow:none}
+  .pf-field--error .pf-input{border-color:var(--pf-error)}
+  /* an address is several inputs: only the parts flagged aria-invalid go red, never the
+     optional second line or a part already filled */
+  .pf-field--error .pf-address .pf-input:not([aria-invalid=true]){border-color:var(--pf-border)}
+  .pf-error{color:var(--pf-error);margin:6px 0 0;font-size:.9em}
+  .pf-error--form{margin:var(--pf-space) 0;text-align:center}
+  .pf-button{padding:12px calc(var(--pf-space) * 2.2);min-height:48px;border-radius:var(--pf-radius);border:1px solid var(--pf-accent);background:var(--pf-accent);color:var(--pf-on-accent);font:inherit;font-size:1.05em;font-weight:600;cursor:pointer;box-shadow:var(--pf-shadow-sm)}
+  /* the lift is a hover affordance, so only where hover is real — on touch a :hover
+     sticks after the tap and leaves the button floating. The press is a scale (0.98,
+     the suite's --fx-press-scale), which lands on pointer-down on every device. */
+  @media (hover:hover) and (pointer:fine){ .pf-button:hover{box-shadow:var(--pf-shadow-md);transform:translateY(-1px)} }
+  .pf-button:active{transform:scale(.98);box-shadow:var(--pf-shadow-sm)}
+  .pf-button:disabled{opacity:.6;cursor:default;transform:none;box-shadow:var(--pf-shadow-sm)}
+  .pf-button--secondary{background:transparent;color:var(--pf-accent);box-shadow:none}
+  .pf-button--secondary:hover{box-shadow:none;transform:none;background:var(--pf-accent-soft)}
+  .pf-button--outline{background:transparent;color:var(--pf-accent);box-shadow:none}
+  .pf-button--outline:hover{box-shadow:none;transform:none;background:var(--pf-accent-soft)}
+  /* the control zone is anchored, not floating: a hairline closes the questions */
+  .pf-nav{display:flex;flex-direction:column;gap:var(--pf-space);margin-top:calc(var(--pf-space) * 2);padding-top:calc(var(--pf-space) * 1.5);border-top:1px solid var(--pf-border)}
+  /* a progress bar is already the rule: never draw the hairline above it as a second one */
+  .pf-nav:has(>.pf-progress:not(.pf-progress--text)){border-top:0;padding-top:0}
+  /* resume link and save state share one quiet row under the nav */
+  .pf-form-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:16px}
+  .pf-form-foot>.pf-savestate,.pf-form-foot>.pf-resume{margin:0}
+  .pf-form-foot>.pf-savestate{order:2;margin-left:auto}
+  .pf-form-foot>.pf-resume:has(.pf-resume-row,.pf-resume-sent){flex-basis:100%;order:3}
+  /* the primary action holds the right edge; Back keeps the left */
+  .pf-nav-buttons{display:flex;justify-content:flex-end;gap:12px}
+  .pf-nav-buttons .pf-button--secondary{margin-right:auto}
+  /* on a phone the primary action takes the rest of the row, so it sits under the
+     thumb wherever the thumb is; Back keeps its own width at the left */
+  @media (max-width:480px){ .pf-nav-buttons .pf-button:not(.pf-button--secondary){flex:1} }
+  .pf-progress{height:4px;background:var(--pf-border);border-radius:999px;overflow:hidden}
+  .pf-progress-bar{display:block;height:100%;border-radius:999px;background:var(--pf-accent);transition:width .15s ease-out}
+  .pf-progress--text{height:auto;background:transparent;overflow:visible}
+  .pf-progress-text{display:block;font-size:.85em;opacity:.75}
+  .pf-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  /* honeypot: offscreen-absolute, deliberately NOT display:none (cruder bots skip hidden inputs) */
+  .pf-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+  /* choice rows are option cards on the accent ladder: the native radio/checkbox stays
+     real (a11y, tests, accent-color state) inside a tinted row. Selection COMMITS —
+     the edge goes to two full-strength strokes, not a slightly darker gray. */
+  .pf-choice{display:flex;gap:12px;align-items:center;padding:12px 16px;border:1px solid var(--pf-accent-line);border-radius:var(--pf-radius);cursor:pointer;background:var(--pf-accent-faint)}
+  .pf-choice input[type=radio],.pf-choice input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:var(--pf-accent)}
+  @media (hover:hover){ .pf-choice:hover{border-color:color-mix(in srgb, var(--pf-accent) 60%, transparent);background:var(--pf-accent-soft)} }
+  .pf-choice:active{transform:scale(.99)}
+  .pf-choice:has(input:checked){border-color:var(--pf-accent);box-shadow:inset 0 0 0 1px var(--pf-accent);background:var(--pf-accent-faint)}
+  .pf-choice:has(input:focus-visible){outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-choice-text{flex:1;min-width:0}
+  /* the focus layout's letter hotkeys, made visible: a quiet keycap at the row's end.
+     Only where they work (focus layout) and only where a keyboard is likely. */
+  .pf-choice-key{display:none;flex:none;min-width:1.6em;padding:1px 5px;border:1px solid var(--pf-accent-line);border-radius:calc(var(--pf-radius) - 4px);font-size:.75em;line-height:1.5;text-align:center;opacity:.75}
+  @media (pointer:fine){ .pf-form--focus .pf-choice-key{display:block} }
+  .pf-scale{display:flex;gap:6px;flex-wrap:wrap}
+  @media (prefers-reduced-motion: reduce){ .pf-progress-bar{transition:none} }
+
+  /* supplementary rules for group-based field types (Choice/Scale) and static/meta screens */
+  .pf-choice-group, .pf-scale-group { border:0; padding:0; margin:0 }
+  .pf-choice-group{display:flex;flex-direction:column;gap:8px}
+  /* the scale owns its full row: caps stretch shoulder to shoulder, and the anchors
+     land under the first and last cap */
+  .pf-scale-group{width:100%}
+  /* the keycap scale: each step of a rating / opinion scale is a tactile cap — the radio
+     fills the cap invisibly (still focusable, still a radio to assistive tech) */
+  .pf-choice--scale{position:relative;flex:1 1 0;justify-content:center;gap:0;min-width:44px;min-height:56px;padding:0 8px;font-size:1.125em;font-variant-numeric:tabular-nums}
+  .pf-choice--scale input[type=radio]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .pf-choice--scale:has(input:checked){background:var(--pf-accent);border-color:var(--pf-accent);box-shadow:inset 0 0 0 1px var(--pf-accent);color:var(--pf-on-accent);font-weight:600}
+  /* rating: bare outline stars on one row that shrink rather than wrap; they fill with the
+     accent up to the chosen one, and up to the hovered one while a pointer is over them */
+  .pf-scale.pf-scale--rating{flex-wrap:nowrap;gap:2px}
+  .pf-scale.pf-scale--rating .pf-choice--scale{flex:0 1 52px;min-width:0;min-height:52px;padding:0;border-color:transparent;background:transparent;box-shadow:none;color:inherit}
+  .pf-star{width:min(36px,100%);height:auto;fill:transparent;stroke:currentColor;stroke-width:1.5;stroke-opacity:.5;transition:fill .12s,stroke .12s}
+  .pf-scale--rating .pf-choice--scale:has(input:checked) .pf-star,
+  .pf-scale--rating .pf-choice--scale:has(~ .pf-choice--scale input:checked) .pf-star{fill:var(--pf-accent);stroke:var(--pf-accent);stroke-opacity:1}
+  @media (hover:hover){
+    .pf-scale--rating:hover .pf-choice--scale .pf-star{fill:transparent;stroke:currentColor;stroke-opacity:.5}
+    .pf-scale--rating .pf-choice--scale:hover .pf-star,
+    .pf-scale--rating .pf-choice--scale:has(~ .pf-choice--scale:hover) .pf-star{fill:var(--pf-accent);stroke:var(--pf-accent);stroke-opacity:1}
+  }
+  /* opinion scale / NPS: equal columns, never an uneven wrap; a narrow container (a phone,
+     the builder canvas) folds 0-10 into two rows of six equal cells */
+  .pf-scale-group:has(>.pf-scale--opinion_scale){container-type:inline-size}
+  /* a rating's group is as wide as its stars, so the end labels sit under the first and last star */
+  .pf-scale-group:has(>.pf-scale--rating){width:fit-content;max-width:100%}
+  .pf-scale.pf-scale--opinion_scale{display:grid;grid-template-columns:repeat(var(--pf-scale-count),minmax(0,1fr))}
+  .pf-scale--opinion_scale .pf-choice--scale{min-width:0;padding:0}
+  @container (max-width:480px){ .pf-scale.pf-scale--opinion_scale[data-many]{grid-template-columns:repeat(6,minmax(0,1fr))} }
+  .pf-scale-label{font-size:.85em;opacity:.75;display:block;margin-bottom:4px}
+  .pf-scale-label--min{text-align:left}
+  .pf-scale-label--max{text-align:right;margin-top:4px;margin-bottom:0}
+  /* both anchors on one line, tied to the row's ends */
+  .pf-scale-anchors{display:flex;justify-content:space-between;gap:16px;margin-top:8px}
+  .pf-scale-anchors .pf-scale-label{margin:0}
+  .pf-input--other{margin-top:8px}
+  .pf-section{margin:32px 0 16px;font-size:1.15em;font-weight:600}
+  .pf-statement{margin:0 0 20px}
+  .pf-statement-title{margin:0 0 8px}
+  .pf-statement-text{margin:0;opacity:.85}
+  /* the page margin belongs to the form, not the host: .pf-form paints --pf-bg, so
+     without it the theme colour runs straight into the first label (and a host that
+     frames the form — the builder canvas — renders a bare edge-to-edge column) */
+  .pf-form--classic{max-width:720px;padding:clamp(20px,4vw,48px);border-radius:calc(var(--pf-radius) + 6px)}
+  /* a classic page opens with identity and place: a compact persistent brand mark,
+     a quiet placing eyebrow, then the title under its accent rule (the section-start
+     mark) at focus-grade scale */
+  .pf-form--classic>.pf-logo{max-height:56px;margin-bottom:calc(var(--pf-space) * 1.5)}
+  .pf-page-eyebrow{margin:0 0 6px;font-size:.78em;font-weight:600;letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+  .pf-page-title{margin:0 0 28px;font-size:1.6em;line-height:1.25;letter-spacing:-.01em;text-wrap:balance}
+  .pf-page-title::before{content:"";display:block;width:28px;height:3px;margin-bottom:12px;border-radius:2px;background:var(--pf-accent)}
+  /* classic questions carry more voice, and the page breathes between them; the answer
+     never sets smaller than its label (the ledger look comes from starved inputs) */
+  .pf-form--classic .pf-label{font-size:1.125em}
+  .pf-form--classic .pf-field{margin-bottom:calc(var(--pf-space) + 16px)}
+  .pf-form--classic .pf-input{font-size:1.0625em;padding:12px 14px}
+  .pf-page{min-width:0}
+  /* the page is focused programmatically on advance (tabIndex -1, never tabbed to) so AT
+     lands at its top — it draws no ring around the whole page */
+  .pf-page:focus,.pf-page:focus-visible{outline:none}
+  .pf-logo{display:block;max-width:min(220px,60%);max-height:96px;object-fit:contain;margin:0 0 calc(var(--pf-space) * 2)}
+  .pf-cover{display:block;width:100%;max-height:320px;object-fit:cover;border-radius:var(--pf-radius);margin:0 0 calc(var(--pf-space) * 2)}
+  /* full bleed: the cover leaves the measure and spans the window — the one place a
+     form gets to behave like a landing page. .pf-host clips the x overflow. */
+  .pf-form--cover-full .pf-cover{width:100vw;max-width:100vw;margin-left:calc(50% - 50vw);max-height:min(46vh,420px);border-radius:0}
+  /* the welcome is the form's cover: display-scale title, a comfortable measure, one
+     confident start button — it earns the centred stage the host gives it */
+  .pf-welcome{text-align:center;padding:48px 0}
+  .pf-welcome h1{margin:0 0 var(--pf-space);font-size:clamp(2rem,5vw,3rem);line-height:1.12;letter-spacing:-.015em;text-wrap:balance}
+  .pf-welcome p{margin:0 auto calc(var(--pf-space) * 2.5);opacity:.85;max-width:46ch;font-size:1.125em;text-wrap:balance}
+  .pf-welcome .pf-logo{margin-left:auto;margin-right:auto}
+  .pf-welcome .pf-button{min-width:180px;padding:14px 40px;font-size:1.15em}
+  .pf-thankyou{text-align:center;padding:48px 0}
+  .pf-thankyou h2{margin:0 0 var(--pf-space);font-size:clamp(1.6rem,4vw,2.25rem);line-height:1.15;letter-spacing:-.01em;text-wrap:balance}
+  /* the made mark: a drawn check, stroked in the theme's accent */
+  .pf-thankyou-mark{display:block;width:56px;height:56px;margin:0 auto calc(var(--pf-space) * 1.5);color:var(--pf-accent)}
+  .pf-thankyou-mark circle{opacity:.35}
+  .pf-savestate{font-size:.85em;opacity:.7;margin-top:12px}
+
+  /* status screens (closed / load-error / loading): a quiet centered card in the statement register */
+  .pf-form--closed,.pf-form--error,.pf-form--loading{border:1px solid var(--pf-border);border-radius:var(--pf-radius);margin:32px auto;padding:48px 24px;text-align:center}
+  .pf-form--closed h1{margin:0 0 8px;font-size:1.25em}
+  .pf-form--closed p,.pf-form--error p{margin:0;font-size:1.05em;opacity:.85}
+  .pf-form--loading{min-height:96px}
+
+  /* password gate: the same quiet card, with a single labelled field and a submit */
+  .pf-form--password{border:1px solid var(--pf-border);border-radius:var(--pf-radius);margin:32px auto;padding:48px 24px;max-width:400px}
+  .pf-form--password h1{margin:0 0 16px;font-size:1.25em;text-align:center}
+  .pf-form--password .pf-button{width:100%;margin-top:4px}
+
+  /* the doors (password, emailed code, a dead link): the card stands on its own surface, lifted by a
+     glow in the form's accent, over a fine dot grid drawn in the page's own ink. Nothing of the form's
+     theme is known before the door opens, so nothing here reads one: currentColor and Canvas only. */
+  .pf-form--password,.pf-form--otp,.pf-host .pf-form--error{background:color-mix(in srgb, Canvas 90%, transparent);box-shadow:var(--pf-shadow-sm),0 28px 70px -28px var(--pf-accent-line)}
+  .pf-host:has(.pf-form--password,.pf-form--otp,.pf-form--error){background-image:radial-gradient(circle at 1px 1px, color-mix(in srgb, currentColor 13%, transparent) 1px, transparent 1.5px),radial-gradient(ellipse 80% 60% at 50% 45%, color-mix(in srgb, currentColor 4%, transparent), transparent 70%);background-size:22px 22px,auto;background-position:center;background-repeat:repeat,no-repeat}
+  .pf-host .pf-form--error{max-width:440px}
+  .pf-gate-mark{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin:0 auto 14px;border-radius:50%;background:var(--pf-accent-soft);color:var(--pf-accent)}
+
+  /* file upload: the real input is visually hidden but focusable — the Add-file label wears
+     the button clothes and echoes the input's focus/disabled states */
+  .pf-upload-input{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .pf-upload-add{display:inline-block;cursor:pointer}
+  .pf-upload-input:focus-visible + .pf-upload-add{outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-upload-input:disabled + .pf-upload-add{opacity:.5;cursor:not-allowed}
+  .pf-upload-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .pf-upload-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;border:1px solid var(--pf-border);border-radius:var(--pf-radius)}
+  .pf-upload-item--pending{opacity:.8}
+  .pf-upload-name{flex:1;min-width:0;overflow-wrap:anywhere}
+  .pf-upload-size{opacity:.7;font-size:.85em}
+  .pf-upload-progress{width:100%;height:6px;accent-color:var(--pf-accent)}
+  .pf-upload-item .pf-error{width:100%;margin:0}
+  .pf-upload-item .pf-button{padding:6px 12px;font-size:.9em}
+  .pf-button:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+
+  /* thank-you rights link + keep-private note (§10) */
+  .pf-rights{margin:16px 0 4px}
+  .pf-rights a{color:var(--pf-accent)}
+  .pf-rights-note{margin:0;font-size:.85em;opacity:.75}
+
+  /* generated privacy disclosure: always outside renderer component overrides —
+     present on every screen, whispered (no rule, small, low) so it informs without
+     sharing the stage */
+  .pf-disclosure{margin-top:calc(var(--pf-space) * 3);font-size:.72em;line-height:1.5;opacity:.55}
+  .pf-disclosure a{color:var(--pf-accent);text-underline-offset:2px}
+  .pf-disclosure a:focus-visible{outline:2px solid var(--pf-accent);outline-offset:2px}
+
+  /* captcha slot: the host-rendered widget sits between the fields and the nav */
+  .pf-captcha{margin:16px 0;display:flex;justify-content:center}
+
+  /* the colorScheme prop flips CSS system colors (Canvas/CanvasText below) and native
+     controls — "system" leaves the UA default in charge */
+  .pf-form[data-color-scheme="light"]{color-scheme:light}
+  .pf-form[data-color-scheme="dark"]{--pf-border:#4A443B;--pf-error:#FFB4AB;color-scheme:dark}
+  /* "system" (no theme background chose a side) follows the OS: in dark mode the form paints
+     the dark system canvas, and so does the respondent host under it — !important because
+     the host's light ground is an inline style */
+  .pf-form[data-color-scheme="system"]{color-scheme:light dark}
+  @media (prefers-color-scheme:dark){
+    .pf-form[data-color-scheme="system"]{--pf-bg:Canvas;--pf-text:CanvasText;--pf-border:#4A443B;--pf-error:#FFB4AB}
+    .pf-host:has(>.pf-form[data-color-scheme="system"]){color-scheme:dark;background-color:Canvas !important;color:CanvasText !important}
+  }
+
+  /* otp gate (§9): the password gate's quiet card, addressed edition */
+  .pf-form--otp{border:1px solid var(--pf-border);border-radius:var(--pf-radius);margin:32px auto;padding:48px 24px;max-width:400px}
+  .pf-otp h1{margin:0 0 12px;font-size:1.25em;text-align:center}
+  .pf-otp-hint{margin:0 0 16px;text-align:center;opacity:.85}
+  .pf-otp-sent{margin:0 0 12px;text-align:center;font-size:.9em;opacity:.75}
+  .pf-otp-code{text-align:center;letter-spacing:.4em;font-size:1.25em}
+  .pf-otp .pf-button{width:100%;margin-top:4px}
+  .pf-otp .pf-button--secondary{margin-top:8px}
+
+  /* resume-by-email (§13): a quiet footer control under the nav — link-styled toggle,
+     inline email field + send; inherits both color schemes like the rest of the form */
+  .pf-resume{margin-top:16px}
+  .pf-resume-toggle{background:none;border:0;padding:0;color:var(--pf-accent);font:inherit;font-size:.9em;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+  .pf-resume-toggle:focus-visible{outline:2px solid var(--pf-accent);outline-offset:2px}
+  .pf-resume-row{margin:8px 0 0}
+  .pf-resume-row .pf-resume-send{margin-top:8px}
+  .pf-resume-sent{margin:8px 0 0;font-size:.9em;opacity:.8}
+  .pf-resume-link{overflow-wrap:anywhere}
+
+  /* session-expiry overlay (§9): the form stays mounted (answers intact) under a fixed
+     scrim; Canvas/CanvasText keep the card legible in both color schemes */
+  .pf-otp--overlay{position:fixed;inset:0;z-index:1000;max-width:none;margin:0;padding:24px;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}
+  .pf-otp--overlay .pf-otp{background:Canvas;color:CanvasText;border:1px solid var(--pf-border);border-radius:var(--pf-radius);padding:32px 24px;width:100%;max-width:400px}
+
+  /* focus layout: visited questions form a compact vertical history while the active
+     question gets the full canvas and a persistent advance bar */
+  /* the focus form is a full-height stage: screens and the question stack centre in it
+     instead of hugging the top of the reserved box */
+  .pf-form--focus{max-width:880px;min-height:min(760px,calc(100vh - 64px));min-height:min(760px,calc(100dvh - 64px));padding:clamp(20px,3vw,32px) clamp(20px,3vw,32px) 96px;position:relative;display:flex;flex-direction:column}
+  .pf-form--focus>.pf-welcome,.pf-form--focus>.pf-thankyou{margin-top:auto;margin-bottom:auto}
+  .pf-focus{--pf-vv-offset:0px;min-width:0;flex:1;display:flex;flex-direction:column}
+  .pf-focus>.pf-focus-stack{margin-top:auto}
+  .pf-focus>.pf-focus-nav{margin-bottom:auto}
+  .pf-focus-logo{margin-bottom:calc(var(--pf-space) * 2)}
+  .pf-focus-stack{display:flex;flex-direction:column;gap:var(--pf-space)}
+  .pf-focus-entry{box-sizing:border-box;width:100%;color:inherit;font:inherit}
+  /* answered questions recede to quiet receipts: hairline ledger rows, no boxes */
+  .pf-focus-entry--previous{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 2px;border:0;border-bottom:1px solid color-mix(in srgb, var(--pf-text) 14%, transparent);border-radius:0;background:transparent;text-align:left;cursor:pointer;font-size:.95em;opacity:.65;transition:border-color .15s,opacity .15s}
+  .pf-focus-entry--previous:hover{border-bottom-color:var(--pf-accent);opacity:1}
+  .pf-focus-entry--previous:focus-visible{outline:2px solid var(--pf-accent);outline-offset:2px}
+  /* the active entry is focused programmatically on advance (tabIndex -1, never in the
+     tab order) — the boxless stage draws no frame for it; the live region announces */
+  .pf-focus-entry--active:focus-visible{outline:none}
+  .pf-focus-summary-label{font-weight:600;min-width:0;overflow-wrap:anywhere}
+  .pf-focus-summary-answer{flex-shrink:0;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.7;font-size:.9em}
+  /* on a phone the receipt stacks, so the answer gets the full width instead of a clipped half */
+  @media (max-width:480px){
+    .pf-focus-entry--previous{flex-direction:column;align-items:flex-start;gap:2px}
+    .pf-focus-summary-answer{max-width:100%}
+  }
+  /* the active question owns the stage — no panel, no frame: the page itself is the
+     surface, and hierarchy is scale. The question rises in on arrival (see motion). */
+  .pf-focus-entry--active{min-height:320px;padding:clamp(8px,3vw,24px) 0;border:0;border-radius:0;background:transparent;box-shadow:none;display:flex;align-items:center;animation:pf-focus-enter .4s cubic-bezier(.22,1,.36,1);scroll-margin-top:24px}
+  .pf-focus-entry--active.pf-focus-entry--section{min-height:180px}
+  .pf-focus-question{width:100%;min-width:0}
+  .pf-focus-question>.pf-field{margin-bottom:0}
+  .pf-focus-entry--active .pf-label{font-size:clamp(1.5rem,3.4vw,2rem);line-height:1.25;letter-spacing:-.015em;margin-bottom:16px;text-wrap:balance}
+  /* the meta tags never scale with the display question */
+  .pf-focus-entry--active .pf-label .pf-optional{font-size:1rem}
+  .pf-focus-entry--active .pf-label .pf-required{font-size:1.05rem}
+  .pf-focus-entry--active .pf-hint{margin-bottom:22px;font-size:1.05em}
+  /* the answer is the stage's biggest gesture: display-scale entry on a bare accent
+     underline that thickens (box-shadow, never border — nothing reflows) on focus.
+     Direct children of the field only — compound widgets (address, matrix, other)
+     keep their boxed parts. */
+  .pf-focus-entry--active .pf-focus-question>.pf-field>.pf-input{font-size:1.5rem;line-height:1.35;border:0;border-radius:0;padding:2px 0 10px;background:transparent;box-shadow:0 1px 0 var(--pf-accent-line);caret-color:var(--pf-accent)}
+  /* long text is an AREA, not a line: a quiet filled panel (the underline alone leaves
+     five invisible rows — the respondent can't see where the writing surface is) */
+  .pf-focus-entry--active .pf-focus-question>.pf-field>textarea.pf-input{font-size:1.25rem;background:var(--pf-ground);border-radius:var(--pf-radius) var(--pf-radius) 0 0;padding:14px 16px}
+  .pf-focus-entry--active .pf-focus-question>.pf-field>textarea.pf-input:hover{box-shadow:0 1px 0 color-mix(in srgb, var(--pf-accent) 60%, transparent)}
+  .pf-focus-entry--active .pf-focus-question>.pf-field>.pf-input:hover{box-shadow:0 1px 0 color-mix(in srgb, var(--pf-accent) 60%, transparent)}
+  .pf-focus-entry--active .pf-focus-question>.pf-field>.pf-input:focus,
+  .pf-focus-entry--active .pf-focus-question>.pf-field>.pf-input:focus-visible{outline:none;border:0;box-shadow:0 2px 0 var(--pf-accent)}
+  .pf-focus-entry--active .pf-input::placeholder{opacity:.4;color:inherit}
+  /* choice text keeps pace with the bigger question; on the focus stage a card hugs
+     its option (a full-column "Yes" strands the hotkey a metre from its label) */
+  .pf-focus-entry--active .pf-choice-text{font-size:1.125em}
+  .pf-focus-entry--active .pf-choice-group .pf-choice{width:fit-content;min-width:min(340px,100%);max-width:100%}
+  /* the visible keyboard contract: advance is always one Enter away */
+  .pf-enter-hint{align-self:center;font-size:.8em;opacity:.65;white-space:nowrap}
+  .pf-enter-hint kbd{font:inherit;padding:2px 7px;border:1px solid var(--pf-border);border-bottom-width:2px;border-radius:calc(var(--pf-radius) - 4px)}
+  @media (pointer:coarse){ .pf-enter-hint{display:none} }
+  .pf-focus-entry--active .pf-section,.pf-focus-entry--active .pf-statement{margin:0}
+  .pf-focus-split-image{display:none;width:100%;height:100%;min-height:320px;object-fit:cover;border-radius:calc(var(--pf-radius) + 6px)}
+  .pf-focus-nav{position:sticky;z-index:2;bottom:var(--pf-vv-offset);display:flex;flex-direction:column;gap:var(--pf-space);margin-top:calc(var(--pf-space) * 2);padding:16px 0 calc(16px + env(safe-area-inset-bottom));background:var(--pf-bg);backdrop-filter:blur(8px)}
+  /* back holds the left edge; the Enter hint clusters with the primary on the right */
+  .pf-focus-nav-buttons{display:flex;justify-content:flex-end;align-items:center;gap:12px}
+  .pf-focus-nav-buttons .pf-button--secondary{margin-right:auto}
+  .pf-focus-progress{height:4px;background:var(--pf-border);border-radius:999px;overflow:hidden}
+  .pf-focus-progress-bar{display:block;height:100%;border-radius:999px;background:var(--pf-accent);transition:width .15s ease-out}
+  .pf-focus-progress-track{display:block;height:100%}
+  .pf-focus-progress--text .pf-focus-progress-track{height:3px;margin-top:6px;border-radius:999px;overflow:hidden;background:color-mix(in srgb, var(--pf-accent) 18%, transparent)}
+  .pf-focus-progress--text{height:auto;background:transparent;overflow:visible}
+  .pf-focus-progress-text{display:block;font-size:.85em;opacity:.75}
+  /* stage travel: the question arrives from below with real distance, and its answer
+     follows a beat behind — the stagger is what reads as choreography */
+  @keyframes pf-focus-enter{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes pf-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+  @media (min-width:720px){
+    .pf-focus-entry--active.pf-focus-entry--split{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,42%);padding:0;column-gap:32px}
+    .pf-focus-entry--split .pf-focus-question{padding:clamp(8px,3vw,24px) 0}
+    .pf-focus-entry--split .pf-focus-split-image{display:block}
+  }
+
+  /* the motion spec (brand: 80ms feedback, 150ms state, 240ms surfaces — ease-out,
+     opacity/transform/color only): every added transition opts IN here, so reduced
+     motion needs no chasing */
+  @media (prefers-reduced-motion:no-preference){
+    /* classic pages travel too: the title leads, the question block lands behind it,
+       so a multi-page form reads as movement rather than a hard swap */
+    .pf-form--classic .pf-page-title{animation:pf-rise .3s cubic-bezier(.22,1,.36,1) both}
+    .pf-form--classic .pf-page{animation:pf-rise .35s cubic-bezier(.22,1,.36,1) .06s both}
+    .pf-welcome,.pf-thankyou{animation:pf-rise .4s cubic-bezier(.22,1,.36,1) both}
+    .pf-button{transition:box-shadow .08s ease-out,transform .08s ease-out,background-color .08s ease-out}
+    .pf-input{transition:border-color .08s ease-out,box-shadow .08s ease-out}
+    .pf-choice{transition:border-color .08s ease-out,background-color .15s ease-out,color .15s ease-out,box-shadow .08s ease-out,transform .08s ease-out}
+    .pf-thankyou-mark path{stroke-dasharray:32;stroke-dashoffset:32;animation:pf-mark-draw .24s ease-out .1s forwards}
+    /* the stagger: question text leads, the answer control lands 90ms behind it */
+    .pf-focus-entry--active .pf-label,.pf-focus-entry--active .pf-hint{animation:pf-rise .35s cubic-bezier(.22,1,.36,1) both}
+    .pf-focus-entry--active .pf-focus-question>.pf-field>*:not(.pf-label):not(.pf-hint){animation:pf-rise .35s cubic-bezier(.22,1,.36,1) .09s both}
+  }
+  @keyframes pf-mark-draw{to{stroke-dashoffset:0}}
+  @media (prefers-reduced-motion:reduce){
+    .pf-focus-entry--previous,.pf-focus-progress-bar{transition:none}
+    .pf-focus-entry--previous:hover{transform:none}
+    .pf-focus-entry--active{animation:none;scroll-behavior:auto}
+    .pf-form--classic .pf-page,.pf-form--classic .pf-page-title,.pf-welcome,.pf-thankyou{animation:none}
+    .pf-button:hover,.pf-button:active,.pf-choice:active{transform:none}
+  }
+  /* the ambient chrome quietens: progress rides the accent family, and the disclosure
+     is present but whispered — the stage never competes with legalese */
+  .pf-progress:not(.pf-progress--text),.pf-focus-progress:not(.pf-focus-progress--text){height:3px;background:color-mix(in srgb, var(--pf-accent) 18%, transparent)}
+
+  /* lazy widget fallback: holds a field-sized quiet space while a chunk loads */
+  .pf-field-loading{min-height:44px}
+
+  /* address (task 14): six labelled parts on a two-column grid — street lines span both */
+  .pf-address{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .pf-address-part{display:flex;flex-direction:column;gap:4px}
+  .pf-address-part--wide{grid-column:1 / -1}
+  .pf-address-label{font-size:.9em;font-weight:600}
+  .pf-address .pf-input:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+
+  /* picture choice (task 14): a radiogroup of image cards */
+  .pf-picture-grid{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+  .pf-picture-card{display:flex;flex-direction:column;gap:8px;margin:0;padding:10px;border:1px solid var(--pf-border);border-radius:var(--pf-radius);cursor:pointer}
+  .pf-picture-card--selected{border-color:var(--pf-accent);box-shadow:inset 0 0 0 1px var(--pf-accent)}
+  .pf-picture-card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:calc(var(--pf-radius) - 2px)}
+  .pf-picture-placeholder{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:4/3;border-radius:calc(var(--pf-radius) - 2px);background:var(--pf-ground);opacity:.6}
+  .pf-picture-placeholder svg{width:32px;height:32px}
+  .pf-picture-option{display:flex;gap:8px;align-items:center}
+  .pf-picture-card input:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-picture-grid .pf-input--other{grid-column:1 / -1}
+
+  /* matrix (task 15): a real table — one radio/checkbox group per row; the wrapper scrolls
+     sideways on narrow screens so the columns never squash */
+  .pf-matrix{overflow-x:auto;container-type:inline-size}
+  .pf-matrix-cell{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .pf-matrix-cell-text{display:none}
+  .pf-matrix table{border-collapse:collapse;width:100%}
+  .pf-matrix th,.pf-matrix td{padding:8px 10px;text-align:center;border-bottom:1px solid var(--pf-border)}
+  .pf-matrix thead th{font-weight:600;font-size:.9em}
+  .pf-matrix th[scope=row]{text-align:left;font-weight:600}
+  .pf-matrix input:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+  /* narrow: each row stacks into its own labelled group of choice pills — no tiny radios,
+     no headers wrapping to three lines */
+  @container (max-width:480px){
+    .pf-matrix table,.pf-matrix tbody,.pf-matrix tr,.pf-matrix th[scope=row]{display:block}
+    .pf-matrix thead{display:none}
+    .pf-matrix tbody tr{padding:12px 0;border-bottom:1px solid var(--pf-border)}
+    .pf-matrix th[scope=row]{border:0;padding:0 0 8px}
+    .pf-matrix tbody td{display:inline-block;border:0;padding:0 6px 6px 0}
+    .pf-matrix-cell{position:relative;gap:6px;min-height:44px;padding:0 14px;border:1px solid var(--pf-accent-line);border-radius:999px;background:var(--pf-accent-faint)}
+    .pf-matrix-cell input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+    .pf-matrix-cell:has(input:checked){border-color:var(--pf-accent);box-shadow:inset 0 0 0 1px var(--pf-accent);background:var(--pf-accent-soft)}
+    .pf-matrix-cell:has(input:focus-visible){outline:2px solid var(--pf-accent);outline-offset:1px}
+    .pf-matrix-cell-text{display:inline}
+  }
+
+  /* ranking (task 15): an ordered list, button-driven reorder — no drag dependency */
+  .pf-ranking-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+  .pf-ranking-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--pf-border);border-radius:var(--pf-radius)}
+  .pf-ranking-position{opacity:.6;font-size:.85em;min-width:1.5em}
+  .pf-ranking-option{flex:1;min-width:0;overflow-wrap:anywhere}
+  .pf-ranking-controls{display:flex;gap:6px}
+  .pf-ranking-move{padding:4px 10px;border:1px solid var(--pf-border);border-radius:var(--pf-radius);background:transparent;color:inherit;font:inherit;cursor:pointer}
+  .pf-ranking-move:disabled{opacity:.4;cursor:not-allowed}
+  .pf-ranking-move:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+
+  /* signature (task 16): a pointer-drawn pad — touch-action none so a finger stroke
+     draws instead of scrolling the page */
+  .pf-signature-canvas{display:block;width:100%;height:160px;box-sizing:border-box;border:1px solid var(--pf-border);border-radius:var(--pf-radius);touch-action:none;cursor:crosshair}
+  .pf-signature-canvas:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-field--error .pf-signature-canvas{border-color:var(--pf-error)}
+  .pf-signature .pf-hint{margin:8px 0 0}
+  .pf-signature-controls{display:flex;gap:12px;margin-top:8px}
+  /* three ways to adopt a mark (Corsac Sign's, via @codefox/shared/signature):
+     draw it, type it in a script face, or photograph one on paper */
+  .pf-signature-tabs{display:flex;gap:4px;margin-bottom:8px}
+  .pf-signature-tab{padding:6px 12px;border:1px solid var(--pf-border);border-radius:var(--pf-radius);background:transparent;color:inherit;font:inherit;cursor:pointer}
+  .pf-signature-tab--active{border-color:var(--pf-accent);color:var(--pf-accent)}
+  .pf-signature-tab:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-signature-type{display:flex;flex-direction:column;gap:8px}
+  .pf-signature-fonts{display:flex;flex-direction:column;gap:6px}
+  .pf-signature-font{display:flex;align-items:center;gap:10px;padding:6px 12px;border:1px solid var(--pf-border);border-radius:var(--pf-radius);cursor:pointer}
+  .pf-signature-font--active{border-color:var(--pf-accent)}
+  /* the preview is what the rasterizer measures, so its family must be the
+     one the signer is looking at — set inline from the shared font table */
+  .pf-signature-font-preview{font-size:1.75em;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pf-signature-file{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .pf-signature-well{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:160px;padding:16px;border:1px dashed var(--pf-border);border-radius:var(--pf-radius);text-align:center;cursor:pointer}
+  .pf-signature-file:focus-visible + .pf-signature-well{outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-signature-well-preview{max-height:140px;max-width:100%;object-fit:contain}
+  /* what was committed, as this session saw it — on the field's own ground, no white card */
+  .pf-signature-signed{margin:10px 0 0;padding:10px 12px;border:1px solid var(--pf-accent);border-radius:var(--pf-radius)}
+  .pf-signature-signed img{display:block;max-height:96px;max-width:100%;object-fit:contain}
+  .pf-signature-signed .pf-hint{margin:6px 0 0}
+  /* "sign on my phone": a quiet way out under the tabs, then a dialog of its own over a scrim */
+  .pf-signature-phone-link{display:block;margin-top:10px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:.9em;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  .pf-signature-phone-link:disabled{opacity:.5;cursor:default}
+  .pf-signature-phone-link:focus-visible{outline:2px solid var(--pf-accent);outline-offset:2px}
+  .pf-signature-scrim{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)}
+  .pf-signature-dialog{display:flex;flex-direction:column;align-items:center;gap:12px;width:min(420px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;padding:24px;border:1px solid var(--pf-border);border-radius:var(--pf-radius);background:Canvas;color:CanvasText;text-align:center}
+  .pf-signature-dialog-title{margin:0;font-size:1.05em;font-weight:600}
+  .pf-signature-dialog .pf-hint{margin:0;max-width:42ch}
+  /* module-unit viewBox, so the symbol scales without resampling its own grid */
+  .pf-signature-qr{width:220px;max-width:100%;min-height:220px}
+  .pf-signature-qr svg{display:block;width:100%;height:auto}
+
+  /* AI text help + smart-input hints. The grammar button sits under its field on
+     a quiet row; the email "did you mean" chip and the detected phone region are
+     small affordances, never blocking the control. */
+  .pf-assist{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:6px}
+  .pf-assist-btn{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px solid var(--pf-accent-line);border-radius:999px;background:var(--pf-accent-faint);color:inherit;font:inherit;font-size:.88em;cursor:pointer}
+  .pf-assist-btn:hover:not(:disabled){border-color:var(--pf-accent);background:var(--pf-accent-soft)}
+  .pf-assist-btn:disabled{opacity:.5;cursor:default}
+  .pf-assist-btn:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-assist-spark{font-size:.95em;line-height:1}
+  .pf-assist-undo{padding:5px 10px;border:none;background:transparent;color:inherit;font:inherit;font-size:.85em;text-decoration:underline;cursor:pointer;opacity:.8}
+  .pf-assist-undo:hover{opacity:1}
+  .pf-assist-undo:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+  .pf-assist-error{color:var(--pf-error);font-size:.85em}
+  .pf-suggest{margin-top:6px;padding:5px 10px;border:1px dashed var(--pf-accent-line);border-radius:var(--pf-radius);background:transparent;color:inherit;font:inherit;font-size:.88em;cursor:pointer}
+  .pf-suggest:hover{border-style:solid;border-color:var(--pf-accent);background:var(--pf-accent-faint)}
+  .pf-suggest:focus-visible{outline:2px solid var(--pf-accent);outline-offset:1px}
+  /* Flag + dial code sit INSIDE the input's frame; the <select> is stretched invisibly
+     over them, so the native picker is what the respondent actually operates. */
+  .pf-phone{display:flex;align-items:stretch;border:1px solid var(--pf-border);border-radius:var(--pf-radius);background:transparent}
+  .pf-phone:hover{border-color:color-mix(in srgb, var(--pf-accent) 45%, var(--pf-border))}
+  .pf-phone:focus-within{border-color:var(--pf-accent);box-shadow:0 0 0 3px var(--pf-accent-soft)}
+  .pf-field--error .pf-phone{border-color:var(--pf-error)}
+  .pf-phone-picker{position:relative;display:flex;align-items:center;gap:4px;padding:0 8px 0 10px;border-right:1px solid var(--pf-border)}
+  .pf-phone-flag{font-size:1.15em;line-height:1}
+  .pf-phone-dial{opacity:.75;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pf-phone-select{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;font:inherit;cursor:pointer}
+  .pf-phone .pf-input{flex:1;min-width:0;border:0;border-radius:0 var(--pf-radius) var(--pf-radius) 0;background:transparent}
+  /* the wrapper IS the field frame, so the ring lives there — including for the
+     transparent country <select>, whose own focus ring would be invisible */
+  .pf-phone .pf-input:focus{outline:none;box-shadow:none}
+  .pf-phone:has(:focus-visible){outline:2px solid var(--pf-accent);outline-offset:1px}
+
+  /* coarse pointers get real targets: the inline controls that read fine under a mouse
+     (reorder arrows, per-file remove, the resume link) are thumb-sized on touch */
+  .pf-button,.pf-choice,.pf-focus-entry--previous,.pf-ranking-move,.pf-signature-tab,.pf-signature-font,.pf-signature-well,.pf-signature-phone-link,.pf-resume-toggle,.pf-assist-btn,.pf-assist-undo,.pf-suggest,.pf-picture-card,.pf-upload-add{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  .pf-button{user-select:none}
+  @media (pointer:coarse){
+    /* iOS zooms the page into any focused control under 16px */
+    .pf-input:not(.pf-otp-code),.pf-phone-select{font-size:max(16px,1em)}
+    .pf-form--classic .pf-input{font-size:max(16px,1.0625em)}
+    .pf-ranking-move{min-height:44px;min-width:44px}
+    .pf-upload-item .pf-button{min-height:44px}
+    .pf-resume-toggle{min-height:44px;display:inline-flex;align-items:center}
+    .pf-assist-btn,.pf-suggest{min-height:44px}
+  }
+}

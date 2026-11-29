@@ -1,0 +1,30 @@
+/* The den library's kit. A product opts in by
+ * importing this file after den.css and ui.css (and, for the v9 look,
+ * dist/v9/core.css, dist/v9/product-<id>.css and den-v9.css). Every family
+ * reads --fx-* roles only, so it wears whichever chassis the product has.
+ * Family order is intentional: later families may compose earlier ones. */
+@import "./kit/instruments.css";
+@import "./kit/forms.css";
+@import "./kit/frame.css";
+@import "./kit/marks.css";
+@import "./kit/feedback.css";
+@import "./kit/navigation.css";
+@import "./kit/table.css";
+@import "./kit/lists.css";
+@import "./kit/choosing.css";
+@import "./kit/charts.css";
+@import "./kit/fluid-charts.css";
+@import "./kit/layout.css";
+@import "./kit/timeline.css";
+@import "./kit/files.css";
+@import "./kit/dates.css";
+@import "./kit/controls-plus.css";
+@import "./kit/conversation.css";
+@import "./kit/board.css";
+@import "./kit/calendar-views.css";
+@import "./kit/pages.css";
+@import "./kit/avatar.css";
+@import "./kit/editor.css";
+@import "./kit/diff.css";
+/* Last: it restates every family's state marks in system colours for forced colours. */
+@import "./kit/forced-colors.css";

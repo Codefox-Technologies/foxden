@@ -1,0 +1,120 @@
+/* Plan 03 P3: Settings → Calling, in the admin screens' grammar — cards with a heading and one line, the SA sales hours
+   on the Hours tape, the D9 switch behind a warning and a confirm, and the evidence ledger as Do not call's rows. */
+.countries { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 22px; }
+.code { margin-left: 2px; font: 11px/1 var(--brand-font-mono), monospace; letter-spacing: var(--fx-track-caps); color: var(--fx-muted); font-weight: 400; }
+/* An allowed country the phone provider refuses — ink on the danger tint, the danger edge carrying the colour. */
+.blocked { padding: 2px 8px; border-radius: var(--fx-radius); background: var(--fx-danger-soft); box-shadow: inset 2px 0 0 var(--fx-danger); color: var(--fx-ink); font-size: 12px; font-weight: 600; line-height: 1.4; }
+.notice a { color: var(--fx-ink); font-weight: 600; text-underline-offset: 3px; overflow-wrap: anywhere; }
+
+/* Who may make which calls: teams × kinds. */
+.matrix { width: 100%; max-width: 560px; border-collapse: collapse; font-size: 14px; }
+.matrix th, .matrix td { overflow-wrap: normal; padding: 10px 12px; border-bottom: 1px solid var(--fx-line-soft); text-align: center; vertical-align: middle; }
+.matrix thead th { font: 600 12px/1.3 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-muted); font-weight: 400; border-bottom-color: var(--fx-line); }
+.matrix tbody th { text-align: left; font-weight: 600; }
+.matrix tbody tr:last-child > * { border-bottom: 0; }
+.matrix input { width: 18px; height: 18px; margin: 0; accent-color: var(--fx-accent-fill); vertical-align: middle; }
+.matrix td[data-purpose="sales"] { background: color-mix(in srgb, var(--fx-accent) 7%, transparent); }
+.notice { margin: 0; padding: 8px 12px; border-left: 3px solid var(--fx-danger); border-radius: var(--fx-radius); background: var(--fx-danger-soft); font-size: 14px; color: var(--fx-ink); max-width: 640px; }
+
+/* Sales hours: the tape beside the rules in words. */
+.hours { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 320px); gap: 20px 28px; align-items: start; }
+.hours > :first-child { max-width: none; }
+.rules { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; font-size: 14px; }
+.rules li { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--fx-line-soft); }
+.rules li:first-child { border-top: 0; padding-top: 0; }
+.rules b { font-weight: 600; }
+.rules span { font-variant-numeric: tabular-nums; }
+.subhead { margin: 22px 0 8px !important; }
+/* Review I3: next year's holidays not loaded yet — said ahead of 1 January, quietly (sales stop then, fail-closed). */
+.quietNote { display: flex; align-items: flex-start; gap: 8px; max-width: 720px; margin: 18px 0 0; padding: 10px 14px; border-left: 3px solid var(--fx-line-strong);
+  border-radius: var(--fx-radius); background: var(--fx-surface-2); font-size: 14px; line-height: var(--fx-leading-body); color: var(--fx-ink); }
+.quietNote svg { flex: none; margin-top: 2px; color: var(--fx-ink); }
+.holidays { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; margin: 0; padding: 0; list-style: none; max-width: 820px; }
+.holiday { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--fx-line-soft); font-size: 14px; }
+.holidayWhen { font: 13px/1.4 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; color: var(--fx-ink); }
+.moved { display: block; margin-top: 2px; font-size: 12.5px; color: var(--fx-muted); }
+.more { margin-top: 8px; }
+.more summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--fx-ink); padding: 6px 0; }
+.more summary:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); border-radius: 4px; }
+
+/* D9: a warning first, then the state, then the switch. */
+.ownSales[data-state="on"] { box-shadow: inset 4px 0 0 var(--fx-danger); }
+.warning { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; max-width: 720px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--fx-danger) 40%, var(--fx-line)); border-radius: var(--fx-radius-lg); background: var(--fx-danger-soft); }
+.warning svg { margin-top: 1px; color: var(--fx-danger); }
+.warning strong { font-weight: 600; font-size: 15px; line-height: 1.4; }
+.warning p { margin: 6px 0 0; font-size: 14px; line-height: var(--fx-leading-body); color: var(--fx-ink); }
+.state { display: grid; grid-template-columns: 9px auto minmax(0, 1fr); align-items: baseline; column-gap: 10px; margin-top: 16px; }
+.state > :first-child { align-self: center; }
+.state strong { font: 600 16px/1.3 var(--brand-font-display), sans-serif; }
+.state p { margin: 0; font-size: 14px; color: var(--fx-muted); line-height: var(--fx-leading-body); }
+.state q { color: var(--fx-ink); }
+.ownSales:not([data-state="unavailable"]) .state p { grid-column: 3; }
+.ownSales[data-state="unavailable"] .state p { grid-column: 2 / -1; margin-top: 4px; max-width: 640px; }
+.confirm { display: grid; gap: 12px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--fx-line-soft); }
+.confirm .notice { margin: 0; }
+.confirm > div:last-child { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* The ledger: Do not call's rows. */
+.ledgerIntro { margin-bottom: 12px; }
+.addGrid { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 16px; max-width: 760px; }
+.addGrid[data-clients] { grid-template-columns: minmax(0, 220px) minmax(0, 1fr) minmax(0, 200px); max-width: 900px; }
+.entries { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.entry { display: grid; gap: 4px; padding: 14px 20px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+.entry[data-outcome="refused"] { box-shadow: inset 3px 0 0 var(--fx-danger); }
+.entryHead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.number { font: 600 17px/1.3 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+/* The chassis accent chip's ink is under 4.5:1 on its tint at this size; the chip keeps the tint and wears ink. */
+.reference { font: 12.5px/1.3 var(--brand-font-mono), monospace; color: var(--fx-ink); }
+.meta { margin: 0; font-size: var(--fx-text-sm); color: var(--fx-muted); }
+.meta a { color: var(--fx-ink); font-weight: 600; text-underline-offset: 3px; }
+
+@media (max-width: 999px) { .hours { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 699px) {
+  .matrix th, .matrix td { padding: 9px 6px; }
+  .matrix input { width: 24px; height: 24px; }
+  .matrix thead th { font: 600 12px/1.25 var(--brand-font-body), sans-serif; letter-spacing: 0; text-transform: none; }
+  .holidays { grid-template-columns: minmax(0, 1fr); }
+  .holiday { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .rules li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .addGrid, .addGrid[data-clients] { grid-template-columns: minmax(0, 1fr); }
+  .entry { padding: 12px 14px; }
+}
+
+/* 0081: "Outbound calling" — each layer an outbound call passes, an LED and its state in words; the server's own switch
+   with the exact line that turns it on. */
+.anchor { scroll-margin-block-start: 16px; }
+.layers { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; font-size: 14px; max-width: 880px; }
+.layers li { display: grid; grid-template-columns: 9px minmax(0, 150px) minmax(0, 1fr); align-items: baseline; column-gap: 12px; padding: 9px 0; border-top: 1px solid var(--fx-line-soft); }
+.layers li:first-child { border-top: 0; padding-top: 0; }
+.layers li > :first-child { align-self: center; }
+.layers b { font-weight: 600; }
+.layers span { line-height: var(--fx-leading-body); }
+.layers a { color: var(--fx-ink); font-weight: 600; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.envLine { max-width: 720px; margin-top: 16px; padding: 12px 16px; border-left: 3px solid var(--fx-line-strong); border-radius: var(--fx-radius); background: var(--fx-surface-2); font-size: 14px; line-height: var(--fx-leading-body); }
+.envLine p { margin: 0; }
+.envLine pre { margin: 8px 0; padding: 8px 12px; border-radius: var(--fx-radius); background: var(--fx-surface); border: 1px solid var(--fx-line); overflow-x: auto; }
+.envLine code { font: 13px/1.4 var(--brand-font-mono), monospace; color: var(--fx-ink); }
+@media (max-width: 699px) {
+  .layers li { grid-template-columns: 9px minmax(0, 1fr); row-gap: 2px; }
+  .layers li > span:last-child { grid-column: 2; }
+}
+
+/* Plan 03 P4: the day's call budget — one row per scope, a bar split into what is billed, placed, unknown and being
+   dialled, each part named beside it in words (colour is never the only signal). */
+.budgets { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; max-width: 820px; }
+.budget { display: grid; gap: 8px; }
+.budgetHead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; font-size: 14px; }
+.budgetFigure { font: 13px/1.4 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; color: var(--fx-muted); }
+.budgetFigure b { color: var(--fx-ink); font-weight: 600; }
+.budget[data-over] .budgetFigure b { color: var(--fx-danger); }
+.meter { display: flex; height: 10px; border-radius: var(--fx-radius-pill); background: var(--fx-surface-2); box-shadow: inset 0 0 0 1px var(--fx-line-soft); overflow: hidden; }
+.meter > span { display: block; height: 100%; flex: none; }
+.meter > [data-part="settled"], .budgetParts [data-part="settled"] dt::before { background: var(--fx-ink); }
+.meter > [data-part="committed"], .budgetParts [data-part="committed"] dt::before { background: var(--fx-accent); }
+.meter > [data-part="unknown"], .budgetParts [data-part="unknown"] dt::before { background: repeating-linear-gradient(135deg, var(--fx-danger) 0 3px, transparent 3px 6px); }
+.meter > [data-part="held"], .budgetParts [data-part="held"] dt::before { background: var(--fx-accent-soft); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+.budgetParts { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; font-size: 13px; }
+.budgetParts > div { display: flex; gap: 6px; align-items: baseline; }
+.budgetParts dt { display: flex; align-items: center; gap: 6px; color: var(--fx-muted); }
+.budgetParts dt::before { content: ""; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.budgetParts dd { margin: 0; font: 13px/1.4 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; color: var(--fx-ink); }

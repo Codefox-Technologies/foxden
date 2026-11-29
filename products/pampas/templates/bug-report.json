@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    { "id": "problem", "title": "What happened?" },
+    { "id": "details", "title": "Technical details" }
+  ],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Your name", "pageId": "problem", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Email", "pageId": "problem", "required": true, "autocomplete": "email" },
+    { "id": "summary", "key": "summary", "type": "short_text", "label": "Short summary", "placeholder": "Saving a draft returns an error", "pageId": "problem", "required": true, "validation": { "minLength": 10, "maxLength": 200 } },
+    { "id": "severity", "key": "severity", "type": "select", "label": "How serious is it?", "pageId": "problem", "required": true, "options": [
+      { "id": "critical", "label": "Critical: work is blocked" },
+      { "id": "high", "label": "High: a key task is affected" },
+      { "id": "medium", "label": "Medium: there is a workaround" },
+      { "id": "low", "label": "Low: minor or cosmetic" }
+    ] },
+    { "id": "observed", "key": "observed", "type": "long_text", "label": "What did you see?", "hint": "Include the error message or unexpected result.", "pageId": "problem", "required": true, "validation": { "minLength": 20, "maxLength": 3000 } },
+    { "id": "reproduction", "key": "reproduction", "type": "long_text", "label": "Steps to reproduce", "hint": "Numbered steps are ideal. Remove passwords and personal data.", "pageId": "details", "hiddenByDefault": true, "validation": { "minLength": 20, "maxLength": 4000 } },
+    { "id": "area", "key": "area", "type": "select", "label": "Which area were you using?", "pageId": "details", "required": true, "options": [
+      { "id": "account", "label": "Account and sign-in" },
+      { "id": "editor", "label": "Editor" },
+      { "id": "reporting", "label": "Reporting" },
+      { "id": "billing", "label": "Billing" },
+      { "id": "other", "label": "Another area" }
+    ] },
+    { "id": "environment", "key": "environment", "type": "short_text", "label": "Browser, device or app version", "placeholder": "Safari 19 on iPhone 17", "pageId": "details", "required": true, "validation": { "maxLength": 300 } },
+    { "id": "screenshot", "key": "screenshot", "type": "file_upload", "label": "Screenshot or screen recording", "hint": "Remove sensitive information before uploading.", "pageId": "details", "validation": { "accept": ["image/png", "image/jpeg", "image/webp", "video/mp4"], "maxFiles": 2, "maxFileBytes": 20971520 } }
+  ],
+  "logic": [
+    { "id": "serious-reproduction", "when": { "any": [
+      { "source": "field:severity", "operator": "is", "value": "critical" },
+      { "source": "field:severity", "operator": "is", "value": "high" }
+    ] }, "then": [
+      { "action": "show", "fieldId": "reproduction" },
+      { "action": "require", "fieldId": "reproduction" }
+    ] }
+  ],
+  "variables": [],
+  "hiddenFields": [],
+  "screens": {
+    "welcome": { "title": "Report a problem", "message": "Describe what happened and where. Clear reproduction steps help us investigate faster." },
+    "thankYou": { "title": "Bug report received.", "message": "We’ll review the severity and contact you if we need more detail." }
+  },
+  "layout": "classic",
+  "theme": { "presetId": "dark", "density": "regular" },
+  "settings": { "privacy": {}, "captureUtm": true, "locale": "en" }
+}

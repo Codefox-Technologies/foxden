@@ -1,0 +1,60 @@
+/* PDF export (components/render): the page's export row, and Settings, Brand. */
+
+.lib-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+  margin: 0 0 var(--fx-space-4);
+}
+
+.lib-made-from {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+/* The links to a PDF and to its source, as the reading view's links are. */
+.lib-export a,
+.lib-made-from a {
+  color: var(--fx-accent-ink);
+  text-decoration: underline;
+}
+
+.lib-brand-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-3);
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid var(--fx-line);
+  border-bottom: 3px solid var(--lib-brand-accent, var(--fx-accent));
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+}
+
+.lib-brand-preview img {
+  max-height: 36px;
+  max-width: 160px;
+  object-fit: contain;
+}
+
+.lib-brand-preview-name {
+  font-family: var(--brand-font-display), sans-serif;
+  font-weight: 600;
+  letter-spacing: var(--fx-track-caps, 0.04em);
+  text-transform: uppercase;
+}
+
+.lib-brand-accent {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+
+.lib-brand-accent input[type="color"] {
+  width: var(--fx-control-h);
+  height: var(--fx-control-h);
+  padding: 2px;
+  border: 1px solid var(--fx-line-strong);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+}

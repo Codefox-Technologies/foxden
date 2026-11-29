@@ -1,0 +1,195 @@
+/* The builder is the den library's Workspace (packages/brand: Layouts.tsx,
+   Builder.tsx, kit/layout.css). What stays here is Corsac's own paper: the
+   positioned fields on the PDF page and the toolbar on a selected field, on
+   chassis roles and person hues, plus the spacing that stacks library parts
+   inside a pane and the send drawer. */
+
+/* A pane's content: library parts stacked with one gap. */
+.pane {
+  display: grid;
+  /* One column the pane's width: an auto track grew to the new-recipient form's widest field and pushed the
+     signer card's edit and remove buttons out of the 320px rail. */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--fx-space-3, 12px);
+  min-width: 0;
+}
+
+/* The pane's one primary stays in view at the foot of a rail that scrolls.
+   Only beside the canvas: stacked on a phone, the pane is the page. */
+@container workspace (min-width: 841px) {
+  .sendBar {
+    position: sticky;
+    bottom: calc(-1 * var(--fx-space-4, 16px));
+    margin-bottom: calc(-1 * var(--fx-space-4, 16px));
+    padding-bottom: var(--fx-space-4, 16px);
+    background: var(--fx-surface);
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fx-space-3, 12px);
+}
+
+.formActions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ---------- the paper ---------- */
+
+/* Fills the canvas, so a press on the empty stage clears the selection. */
+.stage {
+  min-height: 100%;
+}
+
+.pageLayer {
+  position: absolute;
+  inset: 0;
+}
+
+.pageLayerPlacing {
+  cursor: crosshair;
+}
+
+/* A field wears its signer's person hue (canon 7.9), set inline as
+   --field-mark/-soft/-ink from var(--fx-person-<hue>-*). */
+.fieldBox {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border: 1.5px solid var(--field-mark);
+  border-radius: 3px;
+  background: var(--field-soft);
+  color: var(--field-ink);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.fieldBox:active {
+  cursor: grabbing;
+}
+
+.fieldBoxOptional {
+  border-style: dashed;
+}
+
+/* A selected field stays ink, where a hue would be read as a person (canon 6). */
+.fieldBoxSelected {
+  border-color: var(--fx-ink);
+  box-shadow: 0 0 0 1px var(--fx-ink);
+  z-index: 1;
+}
+
+.fieldBoxLabel {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.resizeHandle {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--fx-ink);
+  border-radius: 3px;
+  background: var(--fx-surface);
+  cursor: nwse-resize;
+}
+
+/* The selected field's toolbar, under it (over it near the page's foot), held
+   to whichever side of the page the field is on so it never leaves the page. */
+.floatbar {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -1.5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  box-sizing: border-box;
+  padding: 2px 2px 2px 10px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-sm);
+  color: var(--fx-ink);
+  font: 500 13px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif);
+  cursor: default;
+}
+
+.floatbar > * {
+  flex: none;
+}
+
+.floatbar > .floatbarName {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floatbarEnd {
+  left: auto;
+  right: -1.5px;
+}
+
+.floatbarAbove {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+/* ---------- send drawer ---------- */
+
+.sendBody {
+  flex: 1;
+  display: grid;
+  align-content: start;
+  gap: var(--fx-space-6, 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+}
+
+.sendSection {
+  display: grid;
+  gap: var(--fx-space-3, 12px);
+}
+
+.sendSection > h3 {
+  margin: 0;
+}
+
+.suggested {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sendFoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--fx-line);
+}

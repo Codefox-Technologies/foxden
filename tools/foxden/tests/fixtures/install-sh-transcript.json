@@ -1,0 +1,502 @@
+{
+ "$comment": [
+  "THE PARITY CONTRACT. Hand-extracted, once, from products/arctic/scripts/install.sh",
+  "by reading the script top to bottom \u2014 not generated from foxden's own output, which",
+  "would make this fixture agree with any bug it has. Every `exec` entry names the",
+  "install.sh line(s) it came from; `writes` does the same for the files install.sh",
+  "creates with a heredoc/cp rather than a command.",
+  "",
+  "Since 2026-09-04 it is also RE-DERIVED: tests/integration/install-sh-parity.test.ts",
+  "parses install.sh at test time and diffs its mutating commands against `exec`, with",
+  "the deviations below as a named allowlist. Until then nothing in this repo opened",
+  "install.sh at all \u2014 the file that calls itself its extraction could only ever agree",
+  "with itself (audit 07, 7.10).",
+  "",
+  "Changing this file needs the same scrutiny as changing install.sh itself (plan T8,",
+  "'Transcript provenance'): if foxden's recorded sequence and this fixture disagree,",
+  "the honest question is which one is wrong about the box, not which one is easier to",
+  "edit.",
+  "",
+  "Scope of the recorded run: a FRESH Ubuntu box (no docker, no /etc/docker/daemon.json,",
+  "no .env, empty crontab, an /etc/os-release saying ubuntu/noble, and a console session \u2014",
+  "not an SSH one) that meets the `fleet` sizing tier, so no compose overlay is selected.",
+  "The baseline-tier overlay, the Debian box, the re-run path and the gap fixes'",
+  "idempotency are asserted separately in tests/integration/init.test.ts.",
+  "",
+  "Three deliberate, documented deviations from install.sh's literal argv:",
+  "  1. `docker compose` is invoked with `--project-directory <dir> -f <dir>/<file>`",
+  "     instead of install.sh's `cd $INSTALL_DIR` + relative `-f docker-compose.yml`",
+  "     (install.sh:344-346). Same project, same files; it matches the sibling commands",
+  "     (status/logs) and survives being run from anywhere.",
+  "  2. install.sh pipes `curl ... | gpg --dearmor` (L158). foxden has no shell: the two",
+  "     halves are two argv arrays and the key travels on stdin.",
+  "  3. Steps marked `\"installSh\": null` have NO install.sh counterpart \u2014 they are the",
+  "     Phase 1 gap fixes (plan T9): backups (b) and the calendar-sync cron (c). They are",
+  "     listed here because this transcript is what the fresh-box run must emit, and",
+  "     leaving them out would make the diff lie in the other direction.",
+  "",
+  "Fourth deviation, added 2026-09-02 (security hardening T1): install.sh fetches the",
+  "compose/Caddyfile/backup/disk-guard files with `curl` from REPO_RAW and `chmod +x`es",
+  "them (install.sh:206-227, 236-242). foxden no longer fetches ANYTHING it then runs as",
+  "root \u2014 those files are embedded in the signed binary (src/stack/files.ts) and written",
+  "straight to disk at 0700/0640. The curl and chmod argv are therefore gone from `exec`",
+  "and the same paths appear in `writes` instead. This is a DELIBERATE divergence from",
+  "install.sh, not drift: the fetch it mirrors could not authenticate to a private repo",
+  "and staged unsigned root-run shell.",
+  "",
+  "Fifth deviation, added 2026-09-02 (security hardening T14): install.sh runs",
+  "`ufw --force reset` (L192), which deletes every rule already on the box \u2014 including",
+  "ones the operator added for services foxden knows nothing about. `ufw allow` is",
+  "idempotent, so foxden sets the default policies and adds its own rules without the",
+  "reset. `foxden init --reset-firewall` opts back into install.sh's behaviour.",
+  "",
+  "Sixth deviation, added 2026-09-04 (audit 16-HIGH 7.3): `apt-get install` carries",
+  "`rclone`, which install.sh does not. `foxden init` prompts for an off-site rclone",
+  "remote, seeds BACKUP_RCLONE_REMOTE into .env and installs a nightly cron whose",
+  "deploy/backup.sh calls `rclone copy` UNGUARDED. Without the package the local",
+  "artifact is written, the off-site copy silently is not, and the only evidence is",
+  "`rclone: command not found` in a cron log nobody reads. install.sh had the same",
+  "hole; it simply never prompted for the remote.",
+  "",
+  "Eighth deviation, added 2026-09-04 (audit 20.F13b): `apt-get install` also carries",
+  "`cron`, which install.sh does not. install.sh declares itself for a fresh Ubuntu",
+  "Server, where cron is already installed; foxden's own `doctor` certifies Debian too,",
+  "and Debian's minimal image ships no cron daemon. `backup-install` then writes a",
+  "crontab that nothing reads \u2014 the nightly backup and the weekly restore drill both",
+  "never run, while the review screen and `status` both report the schedule as",
+  "installed. The failure is silent and the box looks configured, which is the worst",
+  "shape a backup failure can take.",
+  "",
+  "Seventh deviation, added 2026-09-04 (audit 16-HIGH 7.1): `backup-install` writes the",
+  "crontab TWICE \u2014 the nightly backup, then the WEEKLY RESTORE DRILL",
+  "(deploy/restore-verify.sh, which init already staged and install.sh never scheduled).",
+  "Two writes rather than one block, deliberately: the drill carries its own marker (its",
+  "absolute script path), so a box installed by an earlier foxden \u2014 which already has",
+  "the backup marker in its crontab \u2014 still gains the drill when init is re-run. One",
+  "combined block would be skipped wholesale by the existing marker. A nightly backup",
+  "nobody has ever restored is a claim, not a plan, and the PRD's own success metric is",
+  "the share of installs with a verified restore drill in the last 7 days.",
+  "",
+  "Ninth deviation, added 2026-09-04 (audit 20.F1): install.sh hard-codes docker's apt",
+  "repo and gpg key as `download.docker.com/linux/ubuntu` (L158-161) and takes the",
+  "codename from `lsb_release -cs`. foxden branches BOTH on `/etc/os-release`: `linux/",
+  "debian` on a Debian box, `linux/ubuntu` on an Ubuntu one, and the codename from",
+  "VERSION_CODENAME with `lsb_release -cs` as the fallback. install.sh declares itself",
+  "for Ubuntu Server, so its hard-coding is honest; foxden's own `doctor` certifies",
+  "Debian as well (adapters/host-facts.ts, CERTIFIED_OS), and on Debian the Ubuntu repo",
+  "does not 404 at the top level \u2014 it 404s on the codename (`bookworm` is not an Ubuntu",
+  "release), so the install dies at `apt-get update` HALFWAY THROUGH, on a box foxden has",
+  "just certified. The codename source moves for the same reason: `lsb_release` is a",
+  "package, one this run installs a step earlier and one a minimal Debian image does not",
+  "carry. The recorded argv above is the Ubuntu box's and is unchanged; a Debian box",
+  "emits the same sequence with `debian` in the two URLs.",
+  "",
+  "Tenth deviation, added 2026-09-04 (audit 20.F5): install.sh runs `ufw allow OpenSSH`",
+  "and then `ufw --force enable` (L195, L198). The OpenSSH profile is 22/tcp and nothing",
+  "else, so on a box whose sshd listens elsewhere that pair closes the operator's own",
+  "session \u2014 unrecoverable without console access. foxden allows the port sshd ACTUALLY",
+  "answers on as well: the one `--host box:2222` named, else SSH_CONNECTION/SSH_CLIENT's",
+  "server port, else a `Port` line from `sshd -T`. When the session is itself over SSH",
+  "and none of the three answers, the step REFUSES rather than guessing \u2014 an unenabled",
+  "firewall is one command away from being fixed, a lockout is a support ticket with a",
+  "console in it. The recorded run is a console session on a box with no sshd, so no",
+  "extra `ufw allow` appears above; port 22 is never added twice (the OpenSSH profile",
+  "already covers it).",
+  "",
+  "Eleventh deviation, added 2026-09-04 (audit 07, 7.10 \u2014 found by the test that now",
+  "re-derives this file): install.sh mints every generated secret by shelling out to",
+  "`openssl rand -hex 32` (L298, L301, L305, L315-319). foxden takes the same 32 bytes from the",
+  "process's own CSPRNG (node:crypto randomBytes \u2014 commands/init/plan.ts hex32, and the",
+  "same call for the backup passphrase). One fewer process, and the secret never becomes",
+  "a program's stdout, so it cannot be read out of a shell trace or an `openssl` that is",
+  "not the one on PATH. The openssl PACKAGE is still installed: deploy/backup.sh",
+  "encrypts the nightly artifact with it on the box.",
+  "",
+  "Twelfth deviation, added 2026-09-05 (UX plan \u00a710 D-C): `docker compose pull` carries",
+  "`--progress plain`, which install.sh does not. Compose picks its own renderer by",
+  "default \u2014 an interactive one on a TTY, nothing at all on a pipe \u2014 and foxden runs the",
+  "pull through a piped runner, so the longest wait in the product (minutes, over a slow",
+  "link) was drawn as one spinner with a static label. Plain progress is one line per",
+  "event (` <layer> Downloading [==>  ]  12.3MB/45MB`, ` <service> Pulled`), which",
+  "src/commands/init/pull-progress.ts parses into the apply ladder's bar: bytes while",
+  "Docker prints sizes, layer and service counts otherwise. Those lines are the box's",
+  "bytes, not ours: the stream crosses the stateful escape filter (term/untrusted.ts,",
+  "the way `foxden logs` does) before a byte of it is read, labels are cut to the drawn",
+  "width, and a total that cannot be right is dropped rather than sizing the meter.",
+  "Same images, same registry, same result on disk; only what the operator sees while",
+  "waiting changes.",
+  "",
+  "Thirteenth deviation, added 2026-09-06 (security audit SB1.1): install.sh hashes the",
+  "Basic-Auth password with `docker run --rm -i caddy:2-alpine caddy hash-password` (L256),",
+  "a MUTABLE tag \u2014 whoever can move it receives the operator's password on stdin. foxden",
+  "runs the same command against the image BY DIGEST (src/stack/images.ts, the digest",
+  "products/arctic/docker-compose.yml already pins for the TLS edge), and the generated",
+  "shared-ingress compose names the same digest. Same image, same hash; only the pointer",
+  "is immutable. Check 3 of scripts/security-check.sh holds every `docker run` and",
+  "`image:` in src/ to that rule.",
+  "",
+  "Fourteenth deviation, added 2026-09-06 (audit 16 blocker 1): `backup-install` also",
+  "writes deploy/restore.sh (mode 0700), which install.sh never fetched \u2014 no product",
+  "shipped one until this date. Every manifest already named it as `restore.script`, so",
+  "`foxden restore` refused with \"not installed\" on every box init had built. It is",
+  "the eject path the anti-lock-in claim rests on, staged beside backup.sh and",
+  "restore-verify.sh from the same signed binary; nothing schedules it.",
+  "",
+  "NOT a deviation, recorded here because it changes what a failure looks like (audit",
+  "20.F2): `apt-deps`, `docker-install` and `firewall` used to discard the exit code of",
+  "every command they ran and report `{changed: true}` regardless, so a failed `apt-get",
+  "install` or a refused `ufw allow` was ticked and `init` walked on. install.sh runs",
+  "under `set -euo pipefail` and aborts on each of them. Stopping is parity; walking on",
+  "was the divergence. The argv sequence above is unchanged.",
+  "",
+  "Re-recorded 2026-11-04 (Arctic first admin behind a setup token): install.sh now seeds ARCTIC_SETUP_TOKEN",
+  "with one more `openssl rand -hex 32` (fresh .env, and a re-run that has none) and prints",
+  "/signin?setup=<token> in its closing text. No mutating COMMAND changed, so `exec` is untouched; foxden",
+  "mirrors the secret as a generated row in manifests/recall.yaml and shows the link on the hand-over screen.",
+  "Only the install.sh line references above moved (several were already stale by five lines)."
+ ],
+ "source": "products/arctic/scripts/install.sh",
+ "extracted": "2026-09-01",
+ "placeholders": {
+  "<INSTALL_DIR>": "install.sh:35 \u2014 INSTALL_DIR, default /opt/recall",
+  "<REPO_RAW>": "install.sh:43 \u2014 REPO_RAW",
+  "<REGISTRY_USERNAME>": "install.sh:127 \u2014 the prompted registry username",
+  "<PASSPHRASE_FILE>": "foxden-only (T9b): the backup passphrase file path"
+ },
+ "exec": [
+  {
+   "step": "apt-deps",
+   "installSh": "L151",
+   "argv": [
+    "apt-get",
+    "update",
+    "-qq"
+   ]
+  },
+  {
+   "step": "apt-deps",
+   "installSh": "L152-153 + rclone and cron (foxden-only, see the sixth and eighth deviations)",
+   "argv": [
+    "apt-get",
+    "install",
+    "-y",
+    "--no-install-recommends",
+    "ca-certificates",
+    "curl",
+    "gnupg",
+    "lsb-release",
+    "ufw",
+    "openssl",
+    "rclone",
+    "cron"
+   ]
+  },
+  {
+   "step": "docker-install",
+   "installSh": "L157",
+   "argv": [
+    "install",
+    "-m",
+    "0755",
+    "-d",
+    "/etc/apt/keyrings"
+   ]
+  },
+  {
+   "step": "docker-install",
+   "installSh": "L158 (left half of the pipe); `ubuntu` is this box's ID, not a constant \u2014 see the ninth deviation",
+   "argv": [
+    "curl",
+    "-fsSL",
+    "https://download.docker.com/linux/ubuntu/gpg"
+   ]
+  },
+  {
+   "step": "docker-install",
+   "installSh": "L158 (right half of the pipe; key on stdin)",
+   "argv": [
+    "gpg",
+    "--batch",
+    "--yes",
+    "--dearmor",
+    "-o",
+    "/etc/apt/keyrings/docker.gpg"
+   ]
+  },
+  {
+   "step": "docker-install",
+   "installSh": "L159",
+   "argv": [
+    "chmod",
+    "a+r",
+    "/etc/apt/keyrings/docker.gpg"
+   ]
+  },
+  {
+   "step": "docker-install",
+   "installSh": "L162",
+   "argv": [
+    "apt-get",
+    "update",
+    "-qq"
+   ]
+  },
+  {
+   "step": "docker-install",
+   "installSh": "L163-164",
+   "argv": [
+    "apt-get",
+    "install",
+    "-y",
+    "--no-install-recommends",
+    "docker-ce",
+    "docker-ce-cli",
+    "containerd.io",
+    "docker-buildx-plugin",
+    "docker-compose-plugin"
+   ]
+  },
+  {
+   "step": "docker-daemon-json",
+   "installSh": "L181",
+   "argv": [
+    "systemctl",
+    "reload",
+    "docker"
+   ]
+  },
+  {
+   "step": "journald-cap",
+   "installSh": "L187",
+   "argv": [
+    "systemctl",
+    "restart",
+    "systemd-journald"
+   ]
+  },
+  {
+   "step": "firewall",
+   "installSh": "L193",
+   "argv": [
+    "ufw",
+    "default",
+    "deny",
+    "incoming"
+   ]
+  },
+  {
+   "step": "firewall",
+   "installSh": "L194",
+   "argv": [
+    "ufw",
+    "default",
+    "allow",
+    "outgoing"
+   ]
+  },
+  {
+   "step": "firewall",
+   "installSh": "L195; on a box whose sshd is off 22 an `allow <port>/tcp` follows this \u2014 see the tenth deviation",
+   "argv": [
+    "ufw",
+    "allow",
+    "OpenSSH"
+   ]
+  },
+  {
+   "step": "firewall",
+   "installSh": "L196",
+   "argv": [
+    "ufw",
+    "allow",
+    "80/tcp"
+   ]
+  },
+  {
+   "step": "firewall",
+   "installSh": "L197",
+   "argv": [
+    "ufw",
+    "allow",
+    "443/tcp"
+   ]
+  },
+  {
+   "step": "firewall",
+   "installSh": "L198",
+   "argv": [
+    "ufw",
+    "--force",
+    "enable"
+   ]
+  },
+  {
+   "step": "stage-files",
+   "installSh": "L226-227",
+   "argv": [
+    "rm",
+    "-f",
+    "<INSTALL_DIR>/docker-compose.deploy.yml",
+    "<INSTALL_DIR>/docker-compose.stt.yml",
+    "<INSTALL_DIR>/docker-compose.scale.yml",
+    "<INSTALL_DIR>/recall.conf.template"
+   ]
+  },
+  {
+   "step": "disk-guard",
+   "installSh": "L240-242 (grep-before-append)",
+   "argv": [
+    "crontab",
+    "-"
+   ]
+  },
+  {
+   "step": "backup-install",
+   "installSh": null,
+   "argv": [
+    "crontab",
+    "-"
+   ]
+  },
+  {
+   "step": "backup-install",
+   "installSh": null,
+   "note": "the weekly restore-drill cron (foxden-only, see the seventh deviation)",
+   "argv": [
+    "crontab",
+    "-"
+   ]
+  },
+  {
+   "step": "basic-auth-hash",
+   "installSh": "L256 (password on stdin, never argv; image by digest — the thirteenth deviation)",
+   "argv": [
+    "docker",
+    "run",
+    "--rm",
+    "-i",
+    "caddy@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f",
+    "caddy",
+    "hash-password"
+   ]
+  },
+  {
+   "step": "calendar-cron",
+   "installSh": null,
+   "argv": [
+    "crontab",
+    "-"
+   ]
+  },
+  {
+   "step": "registry-login",
+   "installSh": "L345 (token on stdin)",
+   "argv": [
+    "docker",
+    "login",
+    "ghcr.io",
+    "-u",
+    "<REGISTRY_USERNAME>",
+    "--password-stdin"
+   ]
+  },
+  {
+   "step": "compose-pull",
+   "installSh": "L355 + `--progress plain` (foxden-only, see the twelfth deviation)",
+   "argv": [
+    "docker",
+    "compose",
+    "--progress",
+    "plain",
+    "--project-directory",
+    "<INSTALL_DIR>",
+    "-f",
+    "<INSTALL_DIR>/docker-compose.yml",
+    "--profile",
+    "tls",
+    "--profile",
+    "updater",
+    "pull"
+   ]
+  },
+  {
+   "step": "compose-up",
+   "installSh": "L356",
+   "argv": [
+    "docker",
+    "compose",
+    "--project-directory",
+    "<INSTALL_DIR>",
+    "-f",
+    "<INSTALL_DIR>/docker-compose.yml",
+    "--profile",
+    "tls",
+    "--profile",
+    "updater",
+    "up",
+    "-d",
+    "--remove-orphans"
+   ]
+  }
+ ],
+ "writes": [
+  {
+   "step": "docker-install",
+   "installSh": "L160-161 \u2014 the repo path and the codename both come from /etc/os-release (ninth deviation)",
+   "path": "/etc/apt/sources.list.d/docker.list"
+  },
+  {
+   "step": "docker-daemon-json",
+   "installSh": "L175-180",
+   "path": "/etc/docker/daemon.json"
+  },
+  {
+   "step": "journald-cap",
+   "installSh": "L186",
+   "path": "/etc/systemd/journald.conf.d/00-size-cap.conf"
+  },
+  {
+   "path": "<INSTALL_DIR>/docker-compose.yml",
+   "from": "embedded (src/stack/files.ts) \u2014 was curl from <REPO_RAW>"
+  },
+  {
+   "path": "<INSTALL_DIR>/.env.prod.example",
+   "from": "embedded (src/stack/files.ts) \u2014 was curl from <REPO_RAW>"
+  },
+  {
+   "path": "<INSTALL_DIR>/infra/caddy/Caddyfile",
+   "from": "embedded (src/stack/files.ts) \u2014 was curl from <REPO_RAW>"
+  },
+  {
+   "path": "<INSTALL_DIR>/scripts/disk-guard.sh",
+   "from": "embedded (src/stack/files.ts), mode 0700 \u2014 was curl + chmod +x"
+  },
+  {
+   "path": "<INSTALL_DIR>/deploy/backup.sh",
+   "from": "embedded (src/stack/files.ts), mode 0700 \u2014 was curl + chmod +x"
+  },
+  {
+   "path": "<INSTALL_DIR>/deploy/restore-verify.sh",
+   "from": "embedded (src/stack/files.ts), mode 0700 \u2014 was curl + chmod +x"
+  },
+  {
+   "path": "<INSTALL_DIR>/deploy/restore.sh",
+   "from": "embedded (src/stack/files.ts), mode 0700 \u2014 foxden-only, see the fourteenth deviation"
+  },
+  {
+   "step": "backup-install",
+   "installSh": null,
+   "path": "<PASSPHRASE_FILE>"
+  },
+  {
+   "step": "env-seed",
+   "installSh": "L313 (cp) + L314-329 (seed_kv), chmod 600 L331",
+   "path": "<INSTALL_DIR>/.env"
+  },
+  {
+   "step": "calendar-cron",
+   "installSh": null,
+   "path": "<INSTALL_DIR>/.foxden-calendar-sync.conf"
+  }
+ ]
+}

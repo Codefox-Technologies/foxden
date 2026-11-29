@@ -1,0 +1,1257 @@
+.fx-shell {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.fx-rail {
+  height: 100dvh;
+}
+.fx-rail-head {
+  min-height: 76px;
+  /* One left edge down the whole rail: the nav's rows pad 12px inside a nav that
+     pads 12px, so every icon starts at 24px. The head matched the rail's own
+     16px and left the lockup eight pixels adrift of the column beneath it. */
+  padding-left: 24px;
+  gap: 4px;
+}
+.fx-rail-brand-lockup {
+  font-size: 13px;
+}
+.fx-rail-icon-btn {
+  flex-shrink: 0;
+}
+/* ---------- the page ----------
+   The workspace composition (canon 4.1): the head band across the top, then
+   the two panes under it. The band is the page's, not the list pane's, so the
+   title, the sentence and the toolbar keep one left edge with the rail beside
+   them and the controls are not squeezed into a 340px column. */
+.inbox-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+/* The search takes the band's free width and the filters hug their own
+   content beside it, wrapping under it only when they cannot fit
+   (den-library, "Narrow layouts"). Intrinsic, so there is no width at which
+   the band is half a row — and no width at which a two-word switch is 334px
+   wide because it was handed a share of 1440. */
+.inbox-page .fx-toolbar-band > .search-field {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.inbox-page .fx-toolbar-band > .list-controls {
+  flex: 0 1 auto;
+}
+.inbox-page .fx-toolbar-band .list-controls > .fx-seg,
+.inbox-page .fx-toolbar-band .list-controls > .fx-filter-menu {
+  flex: 0 1 auto;
+}
+.inbox-workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.conversation-list {
+  position: relative;
+  width: var(--culpeo-list-w, 340px);
+  /* A dragged-wide list never squeezes the thread below the ~440px its
+     header row (name, owner, Resolve) needs. */
+  max-width: max(260px, calc(100% - 440px));
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--fx-line);
+}
+/* The rows are paper; the column below the last one is the shell's dotted
+   ground, so a short inbox does not end in a bare white slab. */
+.conversation-list .fx-list {
+  background: var(--fx-surface);
+}
+/* The pane and its rows are the library's (`ListPane`, `List`, `ListItem`).
+   What is Culpeo's is only that this pane fills the column and that its rows
+   scroll inside it rather than scrolling the page: the library pane sizes
+   itself to its content and leaves that to its host. */
+.conversation-list > .fx-list-pane {
+  flex: 1;
+  min-height: 0;
+}
+.conversation-list .fx-list-pane-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* One left edge down the whole left column: the page's. The library pane
+   heads its rows at 12px and pads them at 16, and the band above both sits at
+   the page's own 24 — three starts within one column, which is exactly the
+   eight pixels adrift you see before you can name it. `--fx-page-px` is the
+   band's, so this tracks it at every width (16px on a phone, where the rows
+   already sat). */
+.conversation-list .fx-list-pane-head,
+.conversation-list .fx-list-item,
+.conversation-list .fx-list-group-head {
+  padding-inline: var(--fx-page-px);
+}
+/* A group head stays visible while its rows scroll past it, as the hand-rolled
+   one did. The library's own head is unpositioned. */
+.conversation-list .fx-list-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+/* ---------- colour roles ----------
+   Every tone is a chassis or brand token, mixed, never a typed hex: open is
+   the Culpeo accent, waiting is the suite's machine amber, resolved is success. */
+:root {
+  --culpeo-open: var(--fx-accent);
+  /* Waiting is the suite's amber warning, not the Codefox machine accent it used
+     to borrow. Canon §6 gives every mark one job: the machine accent belongs to
+     Machine's own palette, and a conversation waiting on a person is a status —
+     so it takes the status amber, which v9 retuned into the same jewel family as
+     the other three. The ink and soft steps are the canon's measured pair rather
+     than a mix, so the text holds its 5.78 on white and 5.10 on its own soft. */
+  --culpeo-waiting: var(--fx-warn-solid);
+  --culpeo-resolved: var(--fx-success);
+  --culpeo-waiting-ink: var(--fx-warn);
+  --culpeo-waiting-soft: var(--fx-warn-soft);
+  --culpeo-resolved-soft: color-mix(in srgb, var(--fx-success) 12%, var(--fx-surface));
+  --culpeo-open-soft: color-mix(in srgb, var(--fx-accent) 12%, var(--fx-surface));
+  /* For something sliding across the screen, where --fx-ease (an entrance
+     curve) would start too fast; the chassis has no in-out curve yet. */
+  --culpeo-ease-move: cubic-bezier(0.77, 0, 0.175, 1);
+  /* One left edge down the thread column. The head, the reply clock, the
+     history and the composer each used to pick their own inline padding (24,
+     24, 28 and 24), so four blocks in one column started at three different
+     x positions. Narrower screens re-point this one value below. */
+  --culpeo-thread-px: 24px;
+}
+/* ---------- search ---------- */
+.search-field {
+  position: relative;
+}
+.search-field > svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  color: var(--fx-muted);
+  pointer-events: none;
+}
+.search-field .fx-input {
+  padding-left: 34px;
+  padding-right: 48px;
+}
+.search-field:focus-within > svg {
+  color: var(--fx-accent-ink);
+}
+.search-clear {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fx-muted);
+}
+/* The cap itself is the suite's `.fx-kbd`; this only says where in the field
+   it sits. `.fx-kbd` is all currentColor, so the muted ink is what tints it. */
+.search-kbd {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  color: var(--fx-muted);
+  cursor: pointer;
+}
+.search-kbd:hover {
+  color: var(--fx-accent-ink);
+}
+.search-clear:hover {
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+}
+.search-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: max(100%, 340px);
+  z-index: 30;
+  padding: 6px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-lg);
+  transform-origin: top left;
+}
+.search-group {
+  display: flex;
+  justify-content: space-between;
+  margin: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fx-muted);
+  text-transform: uppercase;
+  letter-spacing: var(--fx-track-caps);
+}
+.search-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--fx-radius);
+  cursor: pointer;
+}
+.search-option.is-active {
+  background: var(--culpeo-open-soft);
+}
+.search-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.search-label,
+.search-text small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-label {
+  font-size: 14px;
+}
+.search-text small {
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.search-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  color: var(--fx-muted);
+}
+.is-active .search-icon {
+  color: var(--fx-accent-ink);
+}
+.search-menu mark {
+  background: transparent;
+  color: var(--fx-accent-ink);
+  /* 600 names; canon §9 keeps 700 for initials. */
+  font-weight: var(--fx-weight-label);
+}
+.search-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--fx-line-soft);
+  font-size: 11px;
+  color: var(--fx-muted);
+}
+.search-foot kbd + kbd,
+.search-foot kbd:first-child {
+  margin-left: 0;
+}
+.search-foot kbd {
+  margin-left: 8px;
+}
+
+/* ---------- view switch and filters ----------
+   Three suite controls in a row (ListFilters.tsx): the Needs me / All switch,
+   the Filters button with its tokens, and the sort pill. The switch takes the
+   bar's free width and the other two sit beside it, wrapping under it in a
+   pane narrow enough that they would not fit — intrinsic, so there is no
+   width at which the bar is half a row. */
+.list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+}
+.list-controls > .fx-seg {
+  flex: 1 1 150px;
+}
+.list-controls > .fx-filter-menu {
+  flex: 1 1 auto;
+}
+/* The owner chip and Resolve answer the pointer-down the way the suite's
+   controls do (`.fx-press` in ui.css, which this row's controls predate). */
+.owner-chip,
+.resolve-button,
+.waiting-button {
+  transition-property: background-color, border-color, color, transform;
+  transition-duration: var(--fx-motion), var(--fx-motion), var(--fx-motion), var(--fx-motion-press);
+  transition-timing-function: var(--fx-ease);
+}
+.owner-chip:active {
+  transform: scale(var(--fx-press-scale));
+}
+/* ---------- drag edges ----------
+   The handle itself is the suite's (.fx-pane-handle in packages/brand/css/
+   shell.css); only where this pane's edge sits is Culpeo's. */
+.fx-shell-main {
+  position: relative;
+}
+.list-handle {
+  right: -5px;
+}
+.load-more {
+  margin: 16px 20px;
+}
+.thread {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* Solid: an incoming message has no bubble, so its text sits on this. */
+  background: var(--fx-surface);
+}
+/* With nothing chosen the pane holds one empty state and nothing else, so it
+   centres it instead of letting it sit as a band across the top: a 185px block
+   pinned to the head of a 900px pane read as a slab rather than as a placeholder
+   waiting for a choice. The column keeps its direction, so the fox, the title
+   and the hint stay stacked. */
+.thread.no-selection {
+  align-items: center;
+  justify-content: center;
+}
+/* Back, who this is, and what can be done about it. It wraps rather than
+   switching to a grid at a breakpoint: once the three controls no longer fit
+   beside the name they drop to a second row, right-aligned, which is the same
+   shape the phone rule used to draw by hand at exactly 699px. */
+.thread-head {
+  min-height: 88px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 18px var(--culpeo-thread-px);
+  border-bottom: 1px solid var(--fx-line);
+}
+.thread-title {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.thread-title h2 {
+  overflow-wrap: anywhere;
+  font-size: 17px;
+}
+.thread-title p {
+  font-size: 13px;
+  color: var(--fx-muted);
+  margin-top: 5px;
+}
+.thread-title .fx-chip {
+  margin-left: 10px;
+}
+/* The tag field under the name: as wide as a handful of tags, never the whole head. */
+.thread-tags {
+  margin-top: 8px;
+  max-width: 480px;
+}
+.thread-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+.owner-menu {
+  position: relative;
+}
+/* The holder as a person, not a button: avatar and name, with the menu one
+   click behind them. The box only appears on hover and while open. */
+.owner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  min-height: 36px;
+  padding: 3px 8px 3px 3px;
+  border: 0;
+  border-radius: var(--fx-radius-pill);
+  background: transparent;
+  color: var(--fx-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.owner-chip:hover,
+.owner-chip[aria-expanded="true"] {
+  background: var(--fx-surface-2);
+}
+.owner-chip:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: 2px;
+}
+.owner-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.owner-caret {
+  flex-shrink: 0;
+  color: var(--fx-muted);
+  transition: transform var(--fx-motion) var(--fx-ease);
+}
+.owner-chip[aria-expanded="true"] .owner-caret {
+  transform: rotate(180deg);
+}
+.owner-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.owner-agent {
+  background: var(--culpeo-open-soft);
+}
+.owner-empty {
+  border: 1.5px dashed var(--fx-line-strong);
+  color: var(--fx-muted);
+}
+/* Resolve is a state you tick, not a command button: a circle that fills
+   with success and a check when the conversation is done. Set waiting is its
+   neighbour and wears the same pill, with a clock instead of the circle. */
+.resolve-button,
+.waiting-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 3px 10px 3px 5px;
+  border: 0;
+  border-radius: var(--fx-radius-pill);
+  background: transparent;
+  color: var(--fx-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.resolve-button:hover:not(:disabled),
+.waiting-button:hover:not(:disabled) {
+  background: var(--fx-surface-2);
+}
+.waiting-button {
+  padding-left: 10px;
+}
+.waiting-button svg {
+  color: var(--fx-muted);
+}
+.resolve-button:focus-visible,
+.waiting-button:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: 2px;
+}
+.resolve-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--fx-line-strong);
+  border-radius: 50%;
+  color: transparent;
+  transition: background-color var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease), color var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease);
+}
+.resolve-button:hover:not(:disabled) .resolve-check {
+  border-color: var(--culpeo-resolved);
+  color: color-mix(in srgb, var(--culpeo-resolved) 45%, transparent);
+}
+.resolve-button:active:not(:disabled) .resolve-check {
+  transform: scale(0.9);
+}
+.resolve-button[aria-pressed="true"] {
+  color: var(--fx-success);
+}
+.resolve-button[aria-pressed="true"] .resolve-check {
+  border-color: var(--culpeo-resolved);
+  background: var(--culpeo-resolved);
+  color: var(--fx-surface);
+}
+/* The tick lands: it grows into the filled circle as the fill arrives. A
+   transition, not keyframes, so resolve-then-reopen mid-flight reverses from
+   where it is instead of restarting. */
+.resolve-check svg {
+  transform: scale(0.6);
+  opacity: 0;
+  transition: transform var(--fx-motion-slow) var(--fx-ease), opacity var(--fx-motion-press) var(--fx-ease);
+}
+.resolve-button:hover:not(:disabled) .resolve-check svg,
+.resolve-button[aria-pressed="true"] .resolve-check svg {
+  transform: none;
+  opacity: 1;
+}
+/* Under reduced motion the tokens above collapse to nothing (den.css), and
+   the tick simply appears at full size. */
+@media (prefers-reduced-motion: reduce) {
+  .resolve-check svg {
+    transform: none;
+  }
+}
+.resolve-button:disabled,
+.waiting-button:disabled {
+  opacity: 0.6;
+}
+
+/* ---------- @mentions ---------- */
+.mention-menu {
+  position: fixed;
+  z-index: 30;
+  width: 320px;
+  padding: 6px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-lg);
+}
+.owner-menu-panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 260px;
+  padding: 6px;
+  background: var(--fx-surface);
+  border: 1px solid var(--fx-line-strong);
+  border-radius: var(--fx-radius-lg);
+  box-shadow: var(--fx-shadow-lg);
+  transform-origin: top right;
+  transition: opacity var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease);
+}
+/* Opened by a click, a few times a conversation: it grows out of the owner
+   chip it hangs from, as the filter panel does from its button. */
+@starting-style {
+  .owner-menu-panel {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .owner-menu-panel {
+      transform: none;
+    }
+  }
+}
+.owner-menu-panel p {
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--fx-line-soft);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fx-muted);
+}
+.owner-menu-item {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  color: var(--fx-ink);
+  background: none;
+  border: 0;
+  border-radius: var(--fx-radius);
+  cursor: pointer;
+}
+.owner-menu-item:hover:not(:disabled) {
+  background: var(--fx-surface-2);
+}
+.owner-menu-item:focus-visible {
+  outline: 2px solid var(--fx-ink);
+  outline-offset: -2px;
+}
+.owner-menu-item:disabled {
+  color: var(--fx-muted);
+  cursor: default;
+}
+/* The teammates a conversation can be handed to, between "Assign to me" and
+   "Unassign": a face and a name per row, the holder ticked. A long team scrolls
+   inside the panel and grows the suite's filter search above it. */
+.owner-people {
+  max-height: 264px;
+  margin: 4px 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  border-block: 1px solid var(--fx-line-soft);
+}
+.owner-search {
+  width: 100%;
+  margin-top: 4px;
+}
+.owner-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.owner-person-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.owner-person-held {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.owner-person:disabled .owner-person-name {
+  color: var(--fx-ink);
+}
+.owner-menu-status {
+  display: block;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--fx-muted);
+}
+/* ---------- Culpeo's reply clock (canon 8) ----------
+   The product's own instrument, so its own classes — but it draws no colour of
+   its own. "Now" is the suite's one marker, ink and only ink (the library's
+   `NowLine`, canon 7.7); the wait is neutral, then the status amber past the
+   hour, then the status ruby past four, which is the same three steps the
+   28px gauge takes in every open row. Its two late zones are hairlines that
+   fill only once now has passed them: a conversation two minutes old does not
+   wear a breach. The arithmetic is `reply-clock.ts`. */
+.rclock {
+  display: grid;
+  gap: var(--fx-space-2);
+  margin: 0;
+  padding: var(--fx-space-3) var(--culpeo-thread-px) var(--fx-space-2);
+  border-bottom: 1px solid var(--fx-line-soft);
+}
+.rclock-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--fx-space-2);
+}
+.rclock-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+.rclock-waited {
+  margin-left: auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fx-muted);
+}
+.rclock[data-stage="due"] .rclock-waited {
+  color: var(--fx-warn);
+  font-weight: 600;
+}
+.rclock[data-stage="breached"] .rclock-waited {
+  color: var(--fx-danger);
+  font-weight: 600;
+}
+/* 24px of clearance above the plot: the now tag is drawn above the line's head
+   (`.fx-now-line > .fx-now-tag` is 20px high and translated out of the box). */
+.rclock-plot {
+  position: relative;
+  height: 10px;
+  margin-top: 24px;
+}
+.rclock-track,
+.rclock-elapsed {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+}
+.rclock-track {
+  right: 0;
+  background: var(--fx-line);
+}
+.rclock-elapsed {
+  background: var(--fx-line-strong);
+}
+.rclock[data-stage="due"] .rclock-elapsed {
+  background: var(--fx-warn-solid);
+}
+.rclock[data-stage="breached"] .rclock-elapsed {
+  background: var(--fx-danger-solid);
+}
+.rclock-zone {
+  position: absolute;
+  top: 4px;
+  bottom: 0;
+  border-top: 1px solid var(--fx-line-strong);
+}
+.rclock-zone[data-past] {
+  border-top-color: var(--fx-warn-solid);
+  background: var(--fx-warn-soft);
+}
+.rclock-zone[data-zone="breach"][data-past] {
+  border-top-color: var(--fx-danger-solid);
+  background: var(--fx-danger-soft);
+}
+.rclock-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--fx-line-strong);
+}
+.rclock-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--fx-space-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--fx-muted);
+}
+.rclock-legend [data-zone="due"][data-past] {
+  color: var(--fx-warn);
+  font-weight: 600;
+}
+.rclock-legend [data-zone="breach"][data-past] {
+  color: var(--fx-danger);
+  font-weight: 600;
+}
+.message-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+.message-history {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  padding: 24px var(--culpeo-thread-px) 32px;
+}
+.message {
+  max-width: 95%;
+  min-width: 0;
+}
+.message header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  align-items: baseline;
+  margin-bottom: 8px;
+  color: var(--fx-muted);
+  font-size: 12px;
+}
+/* A message that continues its author's last (same kind, within five
+   minutes) keeps its header for assistive tech only and sits closer. */
+.thread .message-grouped header {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.thread .message-grouped {
+  margin-top: -16px;
+}
+.message header strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--fx-ink);
+  overflow-wrap: anywhere;
+}
+.message-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 70ch;
+  line-height: 1.6;
+}
+.message-outgoing {
+  padding: 16px 18px;
+  align-self: flex-end;
+  background: var(--fx-ground);
+  border: 1px solid var(--fx-line-soft);
+  border-radius: var(--fx-radius-lg);
+}
+.message-note {
+  padding: 16px 18px;
+  background: var(--fx-surface-2);
+  border: 1px dashed var(--fx-line-strong);
+  border-radius: var(--fx-radius);
+  width: 100%;
+  max-width: 100%;
+}
+.older-messages {
+  align-self: center;
+}
+.compose-area {
+  padding: 0 var(--culpeo-thread-px) 22px;
+}
+/* The agent's mark and its banner: calafate only, no new colours. */
+.agent-mark {
+  display: inline-flex;
+  margin-left: 6px;
+}
+/* The sources behind an agent reply, opened from the message (staff only). */
+.message-sources {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.message-sources summary {
+  cursor: pointer;
+  color: var(--fx-muted);
+}
+.message-sources .ai-evidence {
+  border-top: 0;
+  margin-top: 4px;
+  padding-top: 0;
+}
+/* Why the agent handed this to people: audit rows, newest first, staff only. */
+.handoff-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+.audience-tabs {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 10px;
+}
+/* Two words and an underline: the chosen tab is ink, the other is muted, no fill. */
+.audience-tabs .fx-btn {
+  min-height: 0;
+  padding: 4px 0;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--fx-muted);
+  background: none;
+  border-radius: 0;
+}
+.audience-tabs .fx-btn:hover {
+  color: var(--fx-ink);
+  background: none;
+}
+.audience-tabs .fx-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.audience-tabs [aria-pressed="true"] {
+  color: var(--fx-ink);
+  box-shadow: inset 0 -2px var(--fx-ink);
+  /* `.fx-btn`'s pressed state takes the quiet accent edge (canon §6), which on
+     a tab drawn as two words and an underline came out as a 1px box around
+     "Reply" (measured `1px solid rgb(165, 135, 159)`) on top of the ink
+     underline: two marks for one job. The underline is the marker here. */
+  border-color: transparent;
+}
+.composer {
+  border: 1px solid var(--fx-line-strong);
+  border-radius: var(--fx-radius-lg);
+  overflow: hidden;
+  background: var(--fx-surface);
+  transition: border-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease);
+}
+/* One focus indicator, on the whole field: the suite ring on the textarea would draw a second box inside this one. */
+.composer:has(.fx-input:focus-visible) {
+  border-color: var(--fx-focus);
+  box-shadow: 0 0 0 3px var(--fx-accent-soft);
+}
+.composer .fx-input {
+  display: block;
+  border: none;
+  border-radius: 0;
+  min-height: 98px;
+  max-height: 220px;
+  background: transparent;
+  padding: 13px 15px;
+  line-height: 1.5;
+  font-size: 15px;
+}
+@media (pointer: coarse) {
+  .composer .fx-input {
+    font-size: 16px;
+  }
+}
+.composer .fx-input:focus-visible {
+  /* The composer draws the focus ring; a transparent outline still shows in forced-colors mode. */
+  outline: 2px solid transparent;
+}
+.composer-note {
+  background: var(--fx-surface-2);
+  border-style: dashed;
+}
+.composer-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px 8px 15px;
+}
+.composer:not(.composer-visitor) .composer-foot .fx-btn {
+  min-height: 32px;
+  padding-block: 0;
+  font-size: 13px;
+}
+.composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.composer-slot {
+  display: contents;
+}
+.composer-foot > span {
+  color: var(--fx-muted);
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.composer .error {
+  padding: 0 15px 8px;
+}
+.composer-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 15px 10px;
+}
+.composer-attachment {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--fx-radius);
+  overflow: hidden;
+  border: 1px solid var(--fx-line-strong);
+}
+.composer-attachment img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.composer-attachment-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, black 55%, transparent);
+  color: var(--fx-accent-fill-ink);
+  cursor: pointer;
+}
+.composer-attachment-remove:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.message-attachment-image,
+.message-attachment-loading {
+  width: 160px;
+  height: 160px;
+  border-radius: var(--fx-radius);
+  object-fit: cover;
+}
+.message-attachment-loading {
+  background: var(--fx-surface-2);
+  border: 1px solid var(--fx-line-soft);
+}
+.context-panel {
+  padding: 24px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.context-panel section {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--fx-line);
+}
+.context-panel section:last-child {
+  border: none;
+}
+.context-panel h3 {
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.context-panel p {
+  color: var(--fx-muted);
+  font-size: 14px;
+}
+.context-panel p + h3 {
+  margin-top: 18px;
+}
+.contact-avatar {
+  height: 42px;
+  width: 42px;
+  border: 1px solid var(--fx-line-strong);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 6px 0 12px;
+}
+.detail-name {
+  display: block;
+  font-size: 15px;
+}
+.detail-email {
+  margin-top: 4px;
+}
+.context-panel .detail-hint {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.context-panel h3 + .detail-hint {
+  margin: -6px 0 12px;
+}
+.detail-link {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fx-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The bare `dl`, `dt` and `dd` rules that sat here earlier are gone, and they were never the
+   inbox's: this screen renders no definition list. `app/layout.tsx` imports this file, so they were global to
+   the product and styled the only three lists that exist — People's figures, Knowledge's version facts and
+   About's ownership list — each of which now carries what it needs itself.
+
+   Worse than untidy, because they were UNLAYERED: an unlayered declaration beats a layered one whatever its
+   specificity, so `.culpeo-landing-list dd { margin: 0 }` inside About's `@layer components` lost to a bare
+   `dd { margin: 3px 0 0 }` written for a screen that has no `dd`. About had been overridden by the inbox. */
+.context-panel {
+  height: 100%;
+}
+.mobile-back {
+  display: none;
+}
+/* Where the suite's placeholders sit while each pane waits (`.fx-skel*`, drawn
+   by react/Skeleton.tsx). Both of these used to be `.loading-rows`: the word
+   "Loading conversations…" over three grey blocks of its own, in a product
+   whose bundle already carried the shapes. */
+.queue-skeleton {
+  padding: var(--fx-space-3) var(--fx-space-4);
+}
+.thread-skeleton {
+  padding: var(--fx-space-6);
+}
+/* The rail keeps the suite's width here. It used to narrow to 190px for the
+   two panes below it, and the canon lockup does not fit one: the head is
+   `space-between` with the collapse button right-aligned, so at 190 the
+   lockup ran 24 → 190 and the button sat at 147 → 177, painted across the end
+   of the wordmark (measured at 1024, 1100 and 1150px — on EVERY screen, since
+   this is the rail). The lockup is 166px wide at the canon's 26px (§4.2), so
+   the head needs 24 + 166 + 8 + 30 + 12 = 240px of rail before the two stop
+   overlapping; the 72px collapse is the suite's own answer to a rail with no
+   room, and `.fx-rail-brand-lockup { font-size: 11px }` could never have
+   shrunk an `<img>` sized by height. At 248 the gap measures 15px.
+   The cost is the thread's header wrapping to two rows between 900 and
+   ~1000px, which it is already built to do. */
+@media (max-width: 1150px) and (min-width: 900px) {
+  .conversation-list {
+    width: min(var(--culpeo-list-w, 300px), 40vw);
+  }
+  .thread {
+    --culpeo-thread-px: 18px;
+  }
+}
+/* ---------- below the shell's one breakpoint ----------
+   900px is where shell.css turns the rail into a top bar and a drawer, and it
+   is now also where this screen stops being two panes: the list IS the screen,
+   and opening a conversation pushes the thread over it full width with the
+   back button as the way out. It used to swap at 699px, which left every
+   width from 700 to 899 drawing a 45vw list beside a thread whose header row
+   had nowhere to go — the shape Corwin was looking at.
+
+   A conversation opens with `router.push` (InboxWorkspace.tsx), so the
+   browser's own back button closes it and lands back on the list. */
+@media (max-width: 899px) {
+  /* `.inbox-page`'s `height: 100%` needs a parent that has one. Above this
+     breakpoint `.fx-shell-main` does; below it the shell's top bar is fixed
+     and `.fx-shell-main` is content-sized, so 100% resolved to auto and the
+     list grew past the shell instead of scrolling inside its own pane —
+     `.fx-shell` measured 844 tall with a scrollHeight of 1381 at 390px, and
+     900/969 at 768px, which lets a focus jump scroll the whole shell and
+     strand the operator on a blank screen. Same rule, same reason, as
+     `.page-scroll` in app/globals.css. */
+  .inbox-page {
+    height: calc(100dvh - var(--fx-topbar-h, 56px));
+  }
+  /* With a conversation open the thread IS the screen, so the page's head band
+     steps aside with the list: the back button is the way out of both. */
+  .inbox-page.has-selection > .fx-head-band {
+    display: none;
+  }
+  .conversation-list {
+    width: 100%;
+    max-width: none;
+    border: 0;
+  }
+  .has-selection .conversation-list,
+  .no-selection {
+    display: none;
+  }
+  /* There is nothing left of the list to drag against. */
+  .list-handle {
+    display: none;
+  }
+  /* `--culpeo-thread-px` above is meant to be ONE left edge down this column,
+     and below this breakpoint the back button broke it: it only exists here,
+     it sits inline before the name, and it pushed the name off the edge every
+     other block in the column sits on — measured at 768px the clock, the
+     history and the composer all start at 24 and the name started at 82; at
+     390px, 14 against 68. Back and the actions take the top row and the name
+     takes its own, so the column has one edge again. */
+  .thread-head {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    row-gap: 8px;
+  }
+  /* Rows named, not left to auto-placement: `.thread-title` spans both
+     columns, so a sparsely placed `.thread-actions` would be pushed past it
+     onto a third row. */
+  .mobile-back {
+    display: inline-flex;
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: start;
+    /* The arrow has no intrinsic width in this chassis, so an `auto` grid
+       track measured the button at 32px and squeezed the icon to 2px
+       (measured at 768px). It kept its 46px as a `flex-shrink: 0` flex item
+       before this block made the head a grid, and a grid item is clamped to
+       its track — `width` cannot widen it back, only `min-width` can. 46px
+       and an unshrinkable icon are exactly what it drew before. */
+    min-width: 46px;
+    /* The `.fx-btn` inline padding (14px), given back so the arrow itself —
+       not its hit area — reads on the column's edge. */
+    margin-left: -14px;
+  }
+  .thread-head .mobile-back svg {
+    flex-shrink: 0;
+  }
+  .thread-actions {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .thread-title {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+.fx-rail-brand {
+  text-decoration: none;
+}
+
+/* ---------- phone ----------
+   Less air, not less content, at the suite's own phone width (639px, the one
+   den.css tightens the gutter at): the thread's rules give back the padding a
+   390px screen cannot spare, and the composer stays reachable above the
+   keyboard. */
+@media (max-width: 639px) {
+  .thread {
+    --culpeo-thread-px: 14px;
+  }
+  .thread-head {
+    min-height: 0;
+    gap: 8px;
+    padding-block: 12px;
+  }
+  .thread-title h2 {
+    font-size: 16px;
+  }
+  .message-history {
+    padding-block: 20px;
+    gap: 24px;
+  }
+  .message {
+    max-width: 100%;
+  }
+  .compose-area {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .composer .fx-input {
+    min-height: 80px;
+    max-height: 140px;
+  }
+  .composer-foot {
+    padding-left: 12px;
+    gap: 8px;
+  }
+  .composer-foot > span {
+    max-width: 150px;
+  }
+  .composer-foot .fx-btn {
+    white-space: nowrap;
+  }
+  /* On a phone Set waiting is its clock (the button keeps its name), and the
+     actions sit closer, so the owner chip, it, Resolve and the details button
+     stay on one line beside the back button (they needed 336px of 322 at
+     390px wide, and the details button wrapped under them). */
+  .thread-actions {
+    gap: 4px;
+  }
+  .waiting-button {
+    padding-inline: 8px;
+  }
+  .waiting-button > span {
+    display: none;
+  }
+}
+
+/* The suite's touch register, for the controls this file sizes itself — last,
+   so it outranks their mouse-sized rules above. Every `.fx-*` control already
+   arrives at 44px here, because den.css lifts `--fx-control-h` on the same
+   condition; what is left is Culpeo's own four (the owner chip, Resolve, the
+   Reply / Internal note switch, the composer's buttons) and the shell's icon
+   buttons, plus dropping the key-cap hint for a keyboard there is none of. */
+@media (pointer: coarse), (max-width: 639px) {
+  .owner-chip,
+  .resolve-button,
+  .waiting-button,
+  .audience-tabs .fx-btn,
+  .composer:not(.composer-visitor) .composer-foot .fx-btn,
+  .fx-rail-icon-btn {
+    min-height: 44px;
+  }
+  /* The three icon-only buttons on this screen: back, context, and the
+     shell's bar. `.fx-btn` gives them the height but not the width. */
+  .thread-head .mobile-back,
+  .thread-actions .context-toggle,
+  .fx-topbar .fx-btn {
+    min-width: 44px;
+  }
+  /* Key caps, on a device with no keys. The composer's chord hint and the
+     search field's ⌘K door are both noise here — and the field itself is the
+     search, so the palette behind that cap is not the only way in. */
+  .composer-foot .fx-kbd,
+  .search-kbd {
+    display: none;
+  }
+}
+.detail-erase {
+  display: block;
+  margin-top: 16px;
+}

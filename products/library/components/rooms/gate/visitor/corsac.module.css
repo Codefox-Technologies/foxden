@@ -1,0 +1,46 @@
+/*
+ * The "sign a document in Corsac" step as its visitor takes it: the document, who signs
+ * it and where it stands, then what this visitor may do. Chassis roles only, phone first.
+ */
+
+.doc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+  min-width: 0;
+}
+
+.docTitle {
+  margin: 0;
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: var(--fx-leading-tight, 1.3);
+  overflow-wrap: anywhere;
+}
+
+.docMeta {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+  overflow-wrap: anywhere;
+}
+
+.other {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  padding-top: var(--fx-space-4);
+  border-top: 1px solid var(--fx-line-soft);
+  min-width: 0;
+}
+
+.otherTitle {
+  margin: 0;
+  font-size: var(--fx-text-sm);
+  font-weight: 600;
+}

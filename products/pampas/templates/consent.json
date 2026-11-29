@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    { "id": "identity", "title": "Your details" },
+    { "id": "choices", "title": "Your choices" }
+  ],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Your name", "pageId": "identity", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Email", "pageId": "identity", "required": true, "autocomplete": "email" },
+    { "id": "email_updates", "key": "email_updates", "type": "yes_no", "label": "I agree to receive product news by email.", "hint": "Choose yes or no. You can change this later.", "pageId": "choices", "required": true },
+    { "id": "research_invites", "key": "research_invites", "type": "yes_no", "label": "I agree to be contacted about research interviews.", "hint": "Choose yes or no. This is separate from product news.", "pageId": "choices", "required": true },
+    { "id": "partner_offers", "key": "partner_offers", "type": "yes_no", "label": "I agree to receive offers from selected partners.", "hint": "Choose yes or no. This is separate from our own messages.", "pageId": "choices", "required": true }
+  ],
+  "logic": [],
+  "variables": [],
+  "hiddenFields": [],
+  "screens": {
+    "welcome": { "title": "Choose how we may contact you", "message": "Each choice covers one purpose. Nothing is selected in advance." },
+    "thankYou": { "title": "Your choices have been recorded.", "message": "Use the response link on the confirmation screen if you need to update or delete them." }
+  },
+  "layout": "classic",
+  "theme": { "presetId": "editorial", "density": "relaxed" },
+  "settings": { "privacy": {}, "captureUtm": false, "locale": "en" }
+}

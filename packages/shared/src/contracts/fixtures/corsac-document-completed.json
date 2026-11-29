@@ -1,0 +1,37 @@
+{
+  "$comment": "Golden wire fixtures for Corsac's document.completed on the suite rail. `upload` is what a Corsac from before templateId/testMode sends, and what a one-off upload still means; `fromTemplate` is a document made from a template. Corsac's builder is pinned to `fromTemplate`, and Fennec parses both. Change this file only when both sides ship the change together.",
+  "upload": {
+    "v": 2,
+    "source": "corsac",
+    "orgId": "org_codefox_ai",
+    "emittedAt": "2026-09-15T13:05:30.000Z",
+    "type": "document.completed",
+    "id": "doc_upload0000001",
+    "title": "Acme — Statement of Work",
+    "sourceUrl": "https://sign.codefox.ai/documents/doc_upload0000001",
+    "signers": [
+      { "email": "matthew@acme.example", "name": "Matthew Adams", "signedAt": "2026-09-15T13:05:00.000Z" }
+    ],
+    "completedAt": "2026-09-15T13:05:00.000Z",
+    "sealed": null,
+    "verifyUrl": null
+  },
+  "fromTemplate": {
+    "v": 2,
+    "source": "corsac",
+    "orgId": "org_codefox_ai",
+    "emittedAt": "2026-09-15T13:05:30.000Z",
+    "type": "document.completed",
+    "id": "doc_fromtemplate01",
+    "title": "Statement of Work — Acme",
+    "sourceUrl": "https://sign.codefox.ai/documents/doc_fromtemplate01",
+    "signers": [
+      { "email": "matthew@acme.example", "name": "Matthew Adams", "signedAt": "2026-09-15T13:05:00.000Z" }
+    ],
+    "completedAt": "2026-09-15T13:05:00.000Z",
+    "sealed": null,
+    "verifyUrl": null,
+    "templateId": "doc_nkxYwIRQJ5STlGUP",
+    "testMode": false
+  }
+}

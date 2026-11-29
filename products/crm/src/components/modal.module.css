@@ -1,0 +1,204 @@
+/* Every Fennec dialog wears this (Anselm: "can we make this modal look a
+   bit better"): a header that says which record it is and what the dialog
+   changes, a body that scrolls inside itself, and the actions in a footer that
+   stays at the foot while the fields scroll. The page's own language: the accent
+   band of a record header, the card's hairlines, Overview's micro-labels.
+   Unlayered, so it outranks ui.css's `.fx-dialog` (which sits in a layer)
+   without a specificity fight. */
+
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* The header: the record's face or the dialog's icon, the record's name over
+   the title, and what the dialog changes under it. Clear of the close button. */
+.head {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 60px 18px 24px;
+  border-bottom: 1px solid var(--fx-line-soft);
+  background:
+    radial-gradient(80% 180% at 0% 0%, color-mix(in srgb, var(--fx-accent) 16%, transparent), transparent 60%),
+    linear-gradient(110deg, var(--fx-accent-soft), var(--fx-surface) 70%);
+}
+.headText { min-width: 0; flex: 1; }
+.headText :global(.fx-dialog-title) { font-size: 18px; text-wrap: balance; }
+.headText :global(.fx-dialog-desc) { margin-top: 4px; font-size: var(--fx-text-sm); text-wrap: pretty; }
+.eyebrow {
+  margin: 0 0 3px;
+  overflow: hidden;
+  color: var(--fx-accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: var(--fx-track-caps);
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* A face as the record header draws it, at the size of a heading. */
+.face { flex-shrink: 0; }
+.face :global(.fx-avatar) { width: 44px; height: 44px; font-size: 16px; box-shadow: 0 0 0 3px var(--fx-surface); }
+.face [data-company-mark] { width: 44px; height: 44px; border-radius: 12px; font-size: 14px; box-shadow: 0 0 0 3px var(--fx-surface); }
+.face [data-company-mark] img { padding: 5px; }
+/* No record: the dialog's own icon on the accent tint. */
+.icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid color-mix(in srgb, var(--fx-accent) 22%, transparent);
+  border-radius: 12px;
+  background: var(--fx-surface);
+  color: var(--fx-accent-ink);
+}
+.icon svg { width: 20px; height: 20px; }
+
+/* The fields scroll, the header and the footer stay. `flex: 0 1 auto` rather
+   than `flex: 1`: a short form keeps its own height, and Safari does not
+   collapse a basis-0 body in a dialog bounded only by max-height. */
+.body {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* A form that ends in the footer lets the footer sit flush at the foot. */
+.body:has(> form > [data-modal-foot]:last-child),
+.body:has(> div > form > [data-modal-foot]:last-child) { padding-bottom: 0; }
+
+/* A hand-rolled label (`<label class="block"><span class="mb-1 …">`, the older
+   forms' idiom) reads as `.fx-label` does, so a dialog has one label style. */
+.body :global(label.block) > :global(span.mb-1):first-child {
+  margin-bottom: 6px;
+  color: var(--fx-ink);
+  font-size: var(--fx-text-sm);
+  font-weight: var(--fx-weight-label);
+}
+
+/* Ticks and choices in the accent, not the browser's blue. */
+.body input:is([type="checkbox"], [type="radio"]) { width: 16px; height: 16px; accent-color: var(--fx-accent-fill); }
+
+/* A file picker reads as a field, its button as a quiet one. */
+.body input[type="file"] { padding: 8px; line-height: 1.6; }
+.body input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 4px 12px;
+  border: 1px solid var(--fx-line-strong);
+  border-radius: 6px;
+  background: var(--fx-surface);
+  color: var(--fx-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A field drawn as a box around a bare input (a percentage with its sign)
+   shows the focus ring on the box. */
+.body :global(.fx-input):has(> input:focus-visible) {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+
+/* A group of fields under a micro-label: Deal, Money, Dates, Ownership. */
+.section {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: var(--fx-track-caps);
+  text-transform: uppercase;
+}
+.legend::after { content: ""; flex: 1; height: 1px; background: var(--fx-line-soft); }
+
+/* The actions: Cancel and the one named for what it does. In a dialog the
+   footer bleeds to the edges and stays at the foot of the scrolling body. */
+.foot { display: grid; gap: 10px; margin-top: 24px; }
+.footRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.footExtra { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
+.footError {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--fx-radius);
+  background: var(--fx-danger-soft);
+  color: var(--fx-danger);
+  font-size: var(--fx-text-sm);
+  font-weight: 500;
+}
+.body .foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 24px -24px 0;
+  padding: 14px 24px;
+  border-top: 1px solid var(--fx-line-soft);
+  background: var(--fx-surface);
+}
+
+/* A field the browser refused: its message under it, its border red. The
+   message is set by ModalContent (`data-error`), so every form in a dialog has
+   it without a line of its own; `InlineChecks` does the same for a form that
+   is a page. */
+:is(.body, .checks) [data-error]::after {
+  content: attr(data-error);
+  display: block;
+  margin-top: 6px;
+  color: var(--fx-danger);
+  font-size: var(--fx-text-xs);
+  font-weight: 600;
+}
+:is(.body, .checks) :global(.fx-field)[data-error]::after { margin-top: 0; }
+:is(.body, .checks) [data-error] :is(:global(.fx-input), :global(.fx-textarea), :global(.fx-select), :global(.fx-select-trigger), [data-date-field], [data-money-field]) {
+  border-color: var(--fx-danger);
+}
+
+@media (max-width: 639px) {
+  /* A sheet: a grab bar over the header, the actions side by side under the thumb. */
+  .head { padding: 26px 56px 16px 20px; }
+  .head::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--fx-line-strong);
+    transform: translateX(-50%);
+  }
+  .body { padding: 18px 20px 20px; }
+  .body .foot { margin: 20px -20px 0; padding: 12px 20px max(12px, env(safe-area-inset-bottom)); }
+  .footRow > :global(.fx-btn) { flex: 1 1 auto; white-space: nowrap; }
+  /* A toggle or a note takes its own line over the buttons; a phone has no ⌘↩. */
+  .footExtra { flex-basis: 100%; }
+  .footRow :global(.fx-kbd) { display: none; }
+}
+
+/* Den canon v9 (light only): a dialog's head is white paper, the accent
+   being the primary button's and never a surface's; its eyebrow and legend
+   are the label register, Source Sans 3 12px 600 in sentence case, muted. */
+:global(:root[data-den="v9"]) .head { background: var(--fx-surface); }
+:global(:root[data-den="v9"]) .eyebrow,
+:global(:root[data-den="v9"]) .legend {
+  color: var(--fx-muted);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}

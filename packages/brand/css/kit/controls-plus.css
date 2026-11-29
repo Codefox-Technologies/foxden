@@ -1,0 +1,137 @@
+/* Attached actions, edits in place, one-time codes and views. Chassis roles only. */
+@layer components {
+  .fx-controls-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .fx-button-group {
+    --fx-attached-height: var(--fx-control-h); --fx-attached-padding: var(--fx-control-px); --fx-attached-font: 14px;
+    display: inline-flex; flex-wrap: nowrap; flex: none; width: fit-content; max-width: 100%; vertical-align: middle; border-radius: var(--fx-radius); isolation: isolate;
+  }
+  .fx-button-group[data-size="touch"] { --fx-attached-height: 48px; --fx-attached-padding: 16px; }
+  .fx-button-group[data-size="sm"] { --fx-attached-height: var(--fx-control-h-sm); --fx-attached-padding: 10px; --fx-attached-font: 13px; }
+  .fx-button-group[data-size="xs"] { --fx-attached-height: 26px; --fx-attached-padding: 8px; --fx-attached-font: 12px; }
+  .fx-button-group > .fx-btn { position: relative; flex: none; min-height: var(--fx-attached-height); height: var(--fx-attached-height); padding-inline: var(--fx-attached-padding); font-size: var(--fx-attached-font); border-radius: 0; border-color: var(--fx-line-strong); white-space: nowrap; }
+  /* The preceding member owns the only dividing line. There is no second border. */
+  .fx-button-group > .fx-btn + .fx-btn { border-inline-start-width: 0; }
+  .fx-button-group > .fx-btn:nth-child(1 of .fx-btn) { border-start-start-radius: var(--fx-radius); border-end-start-radius: var(--fx-radius); }
+  .fx-button-group > .fx-btn:nth-last-child(1 of .fx-btn) { border-start-end-radius: var(--fx-radius); border-end-end-radius: var(--fx-radius); }
+  .fx-button-group > .fx-btn:focus-visible { z-index: 2; outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  /* A pressed member draws one line, its own border in the pressed edge, and sits flat. */
+  .fx-button-group.fx-button-group > .fx-btn[aria-pressed="true"] { color: var(--fx-accent-ink);  border-color: var(--fx-pressed-edge, var(--fx-accent)); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: none; }
+  .fx-split-button > .fx-split-trigger { width: var(--fx-attached-height); padding-inline: 0; gap: 0; }
+  .fx-split-button > .fx-split-trigger .fx-menu-button-label { position: absolute; }
+  .fx-split-button[data-variant="primary"] > .fx-btn { border-color: var(--fx-accent-fill); }
+  .fx-split-button[data-variant="ghost"] > .fx-btn { border-color: transparent; }
+  .fx-button-group.fx-button-group > .fx-btn:is(:disabled, [aria-disabled="true"]) { color: var(--fx-muted-soft); border-color: var(--fx-line); background: transparent; box-shadow: none; opacity: 1; }
+  /* A locked half and a pending action retain the ground of the whole control. */
+  .fx-split-button { --fx-split-ground: var(--fx-surface); --fx-split-edge: var(--fx-line-strong); --fx-split-ink: var(--fx-ink); --fx-split-lift: var(--fx-control-lift, none); }
+  .fx-split-button[data-variant="primary"] {
+    --fx-split-ground: var(--fx-accent-fill); --fx-split-edge: var(--fx-accent-fill); --fx-split-ink: var(--fx-accent-fill-ink);
+    --fx-split-lift: inset 0 1px 0 color-mix(in srgb, var(--fx-accent-fill-ink) 16%, transparent), 0 1px 2px color-mix(in oklab, var(--fx-accent-deep, var(--fx-accent-fill)) 45%, transparent), 0 2px 6px -2px color-mix(in oklab, var(--fx-accent) 55%, transparent);
+  }
+  .fx-split-button[data-variant="ghost"] { --fx-split-ground: transparent; --fx-split-edge: transparent; --fx-split-lift: none; }
+  .fx-split-button.fx-split-button:not([data-disabled]) > .fx-btn:is(:disabled, [aria-disabled="true"]) {
+    background: var(--fx-split-ground); border-color: var(--fx-split-edge); color: var(--fx-muted-soft); box-shadow: var(--fx-split-lift); opacity: 1; pointer-events: none;
+  }
+  .fx-split-button.fx-split-button:not([data-disabled])[aria-busy="true"] > .fx-btn { color: var(--fx-split-ink); }
+  .fx-split-button.fx-split-button:not([data-disabled])[data-variant="primary"] > .fx-btn:nth-child(1 of .fx-btn) { border-inline-end-color: var(--fx-accent-fill-ink); }
+  .fx-split-button.fx-split-button:not([data-disabled])[data-variant="ghost"] > .fx-btn:nth-child(1 of .fx-btn) { border-inline-end-color: var(--fx-line-strong); }
+  /* Outrank MenuButton's generic selected wash, including while focus is drawn: a primary's menu half presses in
+     as the primary does (canon 6), keeping its fill and ink, rather than turning to the outlined controls' wash. */
+  .fx-split-button[data-variant="primary"] > .fx-btn.fx-split-trigger:is(:active, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled):not([aria-disabled="true"]) {
+     border-color: var(--fx-split-edge); color: var(--fx-split-ink); transform: none; background: var(--fx-split-ground); box-shadow: inset 0 1px 3px color-mix(in oklab, var(--fx-accent-deep, var(--fx-accent-fill)) 70%, transparent); }
+  .fx-split-button .fx-spinner { width: 14px; height: 14px; }
+  .fx-inline-edit { --fx-inline-height: var(--fx-control-h); min-width: 0; position: relative; font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: 14px; font-weight: 400; color: var(--fx-ink); }
+  .fx-inline-edit[data-size="touch"] { --fx-inline-height: 48px; }
+  .fx-inline-edit[data-size="sm"] { --fx-inline-height: var(--fx-control-h-sm); }
+  .fx-inline-edit[data-size="xs"] { --fx-inline-height: 26px; }
+  .fx-inline-edit[data-variant="title"] { font-size: 16px; font-weight: 600; }
+  /* The read view's padding and edge sit outside the text, so its value lines up with plain values beside it. */
+  .fx-inline-edit:not(.fx-inline-edit-cell) > .fx-inline-read { width: calc(100% + 22px); margin-inline: -11px; }
+  /* The read view has no border: its edge is an inset line that hover draws in the control line and the press in the
+     pressed edge, so each state shows exactly one line and none of them moves the value. */
+  .fx-inline-read { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--fx-inline-height); width: 100%; padding: 6px 11px; border: 0; border-radius: var(--fx-radius); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; transition: box-shadow var(--fx-motion) var(--fx-ease), background var(--fx-motion) var(--fx-ease); }
+  .fx-inline-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-inline-edit[data-kind="textarea"] .fx-inline-value { white-space: pre-wrap; overflow-wrap: break-word; }
+  .fx-inline-read[data-empty] { color: var(--fx-muted-soft); background: var(--fx-surface); }
+  .fx-inline-read:hover:not(:disabled):not([aria-disabled]) { box-shadow: inset 0 0 0 1px var(--fx-control-line, var(--fx-line-strong)); background: var(--fx-hover, var(--fx-surface-tint)); }
+  .fx-inline-read:active:not(:disabled):not([aria-disabled]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-inline-pencil { flex: none; opacity: 0; color: var(--fx-muted); }
+  .fx-inline-edit-cell .fx-inline-pencil { margin-inline-start: auto; }
+  .fx-inline-read:is(:hover, :focus-visible, :active):not(:disabled):not([aria-disabled]) .fx-inline-pencil { opacity: 1; }
+  .fx-inline-read:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-inline-read:is(:disabled, [aria-disabled]) { cursor: default; }
+  .fx-inline-read:disabled { color: var(--fx-muted); box-shadow: none; background: transparent; }
+  .fx-inline-editor { display: grid; gap: 8px; min-width: 0; }
+  .fx-inline-field { min-width: 0; }
+  .fx-inline-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .fx-inline-edit-cell .fx-inline-read { box-sizing: border-box; height: var(--fx-inline-height); padding-block: 0; }
+  .fx-inline-edit-cell { min-height: var(--fx-inline-height); }
+  .fx-inline-edit-cell .fx-inline-editor { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px; }
+  .fx-inline-edit-cell .fx-inline-field > .fx-form-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fx-inline-edit-cell .fx-inline-actions { flex-wrap: nowrap; gap: 2px; }
+  .fx-inline-action.fx-btn { width: var(--fx-inline-height); height: var(--fx-inline-height); min-height: var(--fx-inline-height); padding: 0; }
+  .fx-inline-edit-cell :is(.fx-input-wrap, .fx-textarea-wrap) { --fx-input-height: var(--fx-inline-height); }
+  .fx-inline-edit-cell .fx-textarea-control { min-height: var(--fx-inline-height); height: var(--fx-inline-height); padding-block: 4px; resize: none; }
+  .fx-inline-actions .fx-btn:disabled { color: var(--fx-muted-soft); background: transparent; border-color: var(--fx-line); box-shadow: none; opacity: 1; }
+  @media (hover: none) { .fx-inline-read:not(:disabled):not([aria-disabled]) .fx-inline-pencil { opacity: 1; } }
+  /* A save lands with a tick in the pencil's slot (InlineEdit's data-saved, set only by a save): the check
+     draws in, holds, then fades, whatever the pointer is doing. It wears the saved colour SyncState uses.
+     ico-draw is the suite's icon vocabulary (css/icon-motion.css, which shell.css imports). */
+  .fx-inline-edit[data-saved] .fx-inline-pencil { opacity: 1; color: var(--fx-success); }
+  .fx-inline-edit[data-saved="fade"] > .fx-inline-read:not(:disabled):not([aria-disabled]) .fx-inline-pencil { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-inline-edit[data-saved] .fx-inline-pencil > path { --ico-len: 20; stroke-dasharray: 20; animation: ico-draw var(--fx-motion-slow) var(--fx-ease) both; }
+    .fx-inline-edit[data-saved="fade"] > .fx-inline-read:not(:disabled):not([aria-disabled]) .fx-inline-pencil { transition: opacity var(--fx-motion) var(--fx-ease); }
+  }
+  .fx-pin { --fx-pin-height: var(--fx-control-h); min-width: 0; max-width: 100%; }
+  .fx-pin[data-size="touch"] { --fx-pin-height: 48px; }
+  .fx-pin[data-size="sm"] { --fx-pin-height: var(--fx-control-h-sm); }
+  .fx-pin[data-size="xs"] { --fx-pin-height: 26px; }
+  .fx-pin-boxes { display: flex; flex-wrap: nowrap; gap: 6px; width: fit-content; max-width: 100%; padding: 4px; margin: -4px; }
+  .fx-pin-digit { box-sizing: border-box; width: var(--fx-pin-height); min-width: 0; flex: 0 1 var(--fx-pin-height); height: var(--fx-pin-height); padding: 0; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); text-align: center; font-family: var(--fx-font-mono, "Fragment Mono"), monospace; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; transition: border-color var(--fx-motion) var(--fx-ease); }
+  .fx-pin-digit:hover:not(:disabled):not([readonly]) { border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink)); }
+  .fx-pin-digit[aria-invalid="true"] { border-color: var(--fx-danger); box-shadow: inset 0 0 0 1px var(--fx-danger); }
+  .fx-pin-digit:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-pin-digit:disabled { color: var(--fx-muted-soft); border-color: var(--fx-line); background: transparent; box-shadow: none; }
+  .fx-pin > .fx-form-error { margin-block-start: 8px; }
+  .fx-view-frame { container: fx-view / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; width: 100%;  box-sizing: border-box; }
+  .fx-view-target { width: fit-content; max-width: 100%; }
+  .fx-view-switcher { width: fit-content; max-width: 100%; }
+  .fx-view-content { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .fx-view-icon { display: inline-flex; flex: none; }
+  .fx-view-icon > svg { width: 16px; height: 16px; }
+  .fx-view-label { white-space: nowrap; }
+  .fx-view-frame[data-size="touch"] .fx-seg-item { min-height: 48px; }
+  .fx-view-frame[data-size="xs"] .fx-seg-item { min-height: 26px; font-size: 12px; }
+  .fx-view-switcher .fx-seg-item:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-view-frame[data-compact] .fx-view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @container fx-view (max-width: 479px) { .fx-view-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+  /* Button's opt-in looks (react/controls.tsx). Dashed is the action that stands in for something not there yet,
+     such as "I sign too" under a list of signers: a dashed line-strong edge on no ground, flat, because it is a place
+     to put something rather than a thing. Hover fills the ground like any button; pressed takes the pressed edge. */
+  .fx-btn.fx-btn-dashed { border-style: dashed; border-color: var(--fx-line-strong); background: transparent; color: var(--fx-ink-2, var(--fx-ink)); }
+  .fx-btn.fx-btn-dashed:not(:disabled):hover { border-color: var(--fx-line-strong); background: var(--fx-hover, var(--fx-surface-2)); color: var(--fx-ink); }
+  /* Block fills its container, such as the one action at the foot of a narrow panel. */
+  .fx-btn.fx-btn-block:not(.fx-btn-icon) { display: flex; width: 100%; }
+  /* CopyButton's copied state (react/copy.tsx): "Copied" and its check lie in the idle label's own cell, so the
+     button keeps its width. Where the idle label is too short for both (a bare "Copy"), the check stands alone in
+     its place and the word stays for assistive technology only. The check draws itself in once, on the copy. */
+  .fx-btn[data-copied] > [aria-live] { display: inline-grid; min-width: 0; }
+  .fx-copy-hold, .fx-copy-done { grid-area: 1 / 1; }
+  .fx-copy-hold[hidden] { display: block; visibility: hidden; }
+  .fx-copy-done { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+  .fx-copy-done:has(> .fx-copy-mark) { container-type: inline-size; }
+  .fx-copy-mark[hidden] { display: inline-flex; flex: none; }
+  .fx-copy-mark > svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; --ico-len: 23; stroke-dasharray: 23; animation: ico-draw var(--fx-motion-slow) var(--fx-ease) both; }
+  @container (width < 4.6em) { .fx-copy-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+  @media (prefers-reduced-motion: reduce) { .fx-inline-read, .fx-pin-digit, .fx-split-button .fx-spinner, .fx-copy-mark > svg { transition: none; animation: none; } }
+  /* Keypad (react/Keypad.tsx): a phone's twelve keys as the suite's buttons, three to a row. The digit is a figure in the
+     display face; E.161 letters, where asked for, sit under it in the small register. A readout spans the grid. */
+  .fx-keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; inline-size: min(100%, 240px); }
+  .fx-keypad[data-size="sm"], .fx-keypad[data-size="xs"] { gap: 6px; inline-size: min(100%, 180px); }
+  .fx-keypad > .fx-keypad-key { flex-direction: column; gap: 0; padding-inline: 0; font-variant-numeric: tabular-nums; }
+  .fx-keypad-digit { font: 600 18px/1 var(--fx-font-display, "Sora", sans-serif); }
+  .fx-keypad[data-size="sm"] .fx-keypad-digit, .fx-keypad[data-size="xs"] .fx-keypad-digit { font-size: 14px; }
+  .fx-keypad-letters { min-block-size: 12px; font-size: 12px; font-weight: 500; line-height: 1; color: var(--fx-muted); }
+  .fx-keypad > .fx-keypad-key:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-keypad-readout { grid-column: 1 / -1; min-width: 0; font-size: 13px; color: var(--fx-muted); overflow-wrap: anywhere; }
+}

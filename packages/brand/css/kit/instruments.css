@@ -1,0 +1,1056 @@
+/* Shared instruments. Import through kit.css; colours and type read chassis roles. */
+@layer components {
+
+  /* ---------- the figures band (7.1): a strip of up to four cells ---------- */
+  .fx-figures {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    container: instruments / inline-size; inline-size: 100%; min-inline-size: 0;
+    min-width: 0;
+    background: var(--fx-surface);
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm));
+   box-sizing: border-box; }
+  .fx-figures > .fx-figure + .fx-figure {
+    border-inline-start: 1px solid var(--fx-line-soft);
+  }
+  .fx-figures > .fx-figure:first-child {
+    border-radius: 0; border-start-start-radius: calc(var(--fx-radius-lg) - 1px); border-end-start-radius: calc(var(--fx-radius-lg) - 1px);
+  }
+  .fx-figures > .fx-figure:last-child {
+    border-radius: 0; border-start-end-radius: calc(var(--fx-radius-lg) - 1px); border-end-end-radius: calc(var(--fx-radius-lg) - 1px);
+  }
+
+  :is(.fx-figures, .fx-tiles) > .fx-figure {
+    box-sizing: border-box;
+  }
+
+  /* One figure: its name, the Sora numeral with its words, a detail line. */
+  .fx-figure {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 14px 16px;
+    border: 0;
+    background: none;
+    color: var(--fx-ink);
+    font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif);
+    border-radius: var(--fx-radius-sm, 4px);
+    text-align: start;
+    text-decoration: none;
+  }
+  .fx-figure-name {
+    flex-wrap: wrap;
+    overflow-wrap: normal;
+    word-break: normal;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    font-size: var(--fx-text-xs);
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--fx-muted);
+  }
+  .fx-figure-name > svg:not(.fx-figure-go) {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+  .fx-figure-value {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    margin: 0;
+    font-family: var(--fx-font-display, "Sora", sans-serif);
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--fx-ink);
+  }
+  /* The words for what it counts, on the numeral's baseline ("2 documents"). */
+  .fx-figure-unit {
+    font-family: var(--fx-font-body, "Source Sans 3", sans-serif);
+    font-size: 14px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--fx-muted);
+  }
+  .fx-figure-detail {
+    display: block;
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--fx-muted);
+    font-weight: 400;
+  }
+
+  /* A filter figure is a button; its funnel sits in a small control chip on
+     the panel, so it reads as one. */
+  .fx-figure-cue {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    margin: -3px; margin-inline-start: auto;
+    padding: 3px;
+    border-radius: var(--fx-radius-sm, 4px);
+    background: var(--fx-panel, var(--fx-surface-2));
+    color: var(--fx-muted);
+  }
+  .fx-figure-cue > svg {
+    width: 14px;
+    height: 14px;
+  }
+  button.fx-figure {
+    cursor: pointer;
+    transition: background-color var(--fx-motion) var(--fx-ease), box-shadow var(--fx-motion) var(--fx-ease);
+  }
+  button.fx-figure:hover {
+    background: var(--fx-hover, var(--fx-surface-2));
+  }
+  button.fx-figure:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+
+  /* Tones in a strip. Attention: a 1px topaz edge. Urgent: white paper with
+     one ruby hairline and a ruby figure. Past: the ruby figure and icon on
+     white, no hairline. Drawn as inset shadows, so the outline stays focus's. */
+  .fx-figures > .fx-figure-attention {
+    background: var(--fx-surface);
+    box-shadow: inset 0 0 0 1px var(--fx-attention-edge, var(--fx-warn));
+  }
+  .fx-figures > .fx-figure-urgent {
+    background: var(--fx-surface);
+    box-shadow: inset 0 0 0 1px var(--fx-danger-solid, var(--fx-danger));
+  }
+  .fx-figure-attention .fx-figure-value {
+    color: var(--fx-warn);
+  }
+  :is(.fx-figure-urgent, .fx-figure-past) .fx-figure-value,
+  :is(.fx-figure-urgent, .fx-figure-past) .fx-figure-name > svg {
+    color: var(--fx-danger);
+  }
+  .fx-figure-attention .fx-figure-name > svg {
+    color: var(--fx-warn);
+  }
+  .fx-figures > button.fx-figure-attention:hover,
+  .fx-figures > button.fx-figure-urgent:hover {
+    background: var(--fx-hover, var(--fx-surface-2));
+  }
+
+  /* Pressed: a filter figure while its filter holds takes the selection's
+     look whatever its tone (the wash and a 1.5px accent edge); its figure
+     keeps its tone, so the state and the severity both read. Written after
+     the tones, at their specificity or more, so a pressed urgent figure can
+     never look like a resting one (the v5 bug, spec 6). */
+  .fx-figures > button.fx-figure[aria-pressed="true"],
+  .fx-figures > button.fx-figure[aria-pressed="true"]:is(.fx-figure-attention, .fx-figure-urgent, .fx-figure-past) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  /* While its filter holds, the funnel's chip fills with the species (a
+     control that is on), so a pressed urgent figure reads as "filtered to
+     this", not as a louder alarm (v9.1). */
+  button.fx-figure[aria-pressed="true"] .fx-figure-cue {
+    background: var(--fx-accent-fill);
+    color: var(--fx-accent-fill-ink);
+  }
+
+  /* Focus keeps the same offset in strips and tiles, clear of tone edges. */
+  .fx-figure:focus-visible,
+  .fx-figures > .fx-figure:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* ---------- tiles (7.2): a lead box and up to three tiles ---------- */
+  .fx-tiles {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    container: instruments / inline-size; inline-size: 100%; min-inline-size: 0;
+    gap: 14px;
+    min-width: 0;
+   box-sizing: border-box; }
+  .fx-tiles:has(> .fx-figure-lead) {
+    grid-template-columns: minmax(0, 1.4fr);
+  }
+  .fx-tiles > .fx-figure {
+    padding: 16px 16px;
+    background: var(--fx-surface);
+    border: 1px solid var(--fx-line);
+    border-radius: var(--fx-radius-lg);
+    box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm));
+  }
+  .fx-tiles > .fx-figure .fx-figure-name {
+    font-size: 12px;
+  }
+  .fx-tiles > .fx-figure .fx-figure-value {
+    font-size: 28px;
+    letter-spacing: -0.025em;
+  }
+  .fx-tiles > .fx-figure-lead .fx-figure-value {
+    font-size: 40px;
+    letter-spacing: -0.03em;
+  }
+  .fx-tiles > .fx-figure-lead .fx-figure-name {
+    color: var(--fx-muted);
+  }
+  .fx-tiles > .fx-figure-attention {
+    border-color: var(--fx-attention-edge, var(--fx-warn));
+    box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)), inset 0 0 0 0.5px var(--fx-attention-edge, var(--fx-warn));
+  }
+  /* Washed only where the viewer can act on it now, beside its action. */
+  .fx-tiles > .fx-figure-act {
+    background: var(--fx-attention-wash, var(--fx-surface-2));
+  }
+  .fx-tiles > .fx-figure-urgent {
+    border-color: var(--fx-danger-solid, var(--fx-danger));
+  }
+  /* A link tile lifts on hover; its focus ring sits outside the card. */
+  .fx-tiles > a.fx-figure {
+    transition: box-shadow var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease);
+  }
+  .fx-tiles > a.fx-figure:hover {
+    box-shadow: var(--fx-instrument-lift, var(--fx-shadow-sm)), var(--fx-instrument-lift-hover, var(--fx-shadow-md));
+  }
+  .fx-tiles > a.fx-figure-attention:hover {
+    box-shadow: var(--fx-instrument-lift-hover, var(--fx-shadow-md)), inset 0 0 0 0.5px var(--fx-attention-edge, var(--fx-warn));
+  }
+  .fx-tiles > a.fx-figure:active {
+    transform: translateY(1px);
+  }
+  .fx-tiles > .fx-figure:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+  .fx-figure:dir(rtl) .fx-figure-go { transform: scaleX(-1); }
+  .fx-figure-go {
+    flex: none;
+    margin-inline-start: auto;
+    width: 16px;
+    height: 16px;
+    color: var(--fx-muted);
+  }
+
+  /* A pair figure: one severity per fact, each in its own tone. */
+  .fx-figure-part {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+  .fx-figure-part + .fx-figure-part {
+    margin-inline-start: 8px;
+  }
+  .fx-figure-part-urgent {
+    color: var(--fx-danger);
+  }
+  .fx-figure-part-attention {
+    color: var(--fx-warn);
+  }
+  .fx-figure-part :is(.fx-figure-unit) {
+    color: inherit;
+  }
+
+  /* ---------- on the toolbar band (7.4) ----------
+     The band itself (.fx-toolbar-band, on the panel) and the table's header
+     row are css/den-v9.css's. Here: the band's layout, which holds in any
+     theme (a product with a dark theme leaves data-den off there, and a
+     ToolbarBand was then an unstyled block whose controls stacked: Fennec),
+     and the search slot that takes the free width, a note at the
+     end, and a count, all keeping a white ground. No colour here. */
+  .fx-toolbar-band {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-width: 0;
+  }
+  .fx-toolbar-band > :is(.fx-toolbar-grow, .fx-input-wrap) {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+  .fx-toolbar-band > .fx-input-wrap { width: auto; }
+  /* On the band a view switcher hugs its segments and wraps with the row. It is no query root anywhere on the band,
+     even wrapped in a layout box, so the band's own width (measured by ViewSwitcher) alone drops its labels. */
+  .fx-toolbar-band > .fx-view-frame { flex: none; inline-size: auto; width: auto; container-type: normal; }
+  .fx-toolbar-band .fx-view-frame { container-type: normal; }
+  .fx-toolbar-band .fx-input {
+    background: var(--fx-surface);
+  }
+  .fx-toolbar-band > .fx-toolbar-note {
+    margin-inline-start: auto;
+    font-size: var(--fx-text-sm);
+    color: var(--fx-muted);
+  }
+  .fx-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    box-sizing: border-box;
+    width: fit-content;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--fx-radius-pill);
+    border: 1px solid var(--fx-line);
+    background: var(--fx-surface);
+    color: var(--fx-ink-2, var(--fx-muted));
+    font: 500 12px/1 var(--fx-font-body, "Source Sans 3", sans-serif);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* ---------- the machine line (7.6) ----------
+     The one voice for anything a machine produced, with no colour of its
+     own: one Fragment Mono sentence, who wrote it, then what and when. No
+     dotted rule: the owner ruled the dots out. */
+  .fx-machine-line {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+    font-family: var(--fx-instrument-mono, "Fragment Mono", monospace);
+    font-size: var(--fx-text-xs);
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: 0;
+    word-spacing: 0;
+    color: var(--fx-muted);
+    text-wrap: pretty;
+  }
+  .fx-machine-by {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    vertical-align: top;
+    white-space: nowrap;
+    color: var(--fx-ink-2, var(--fx-ink));
+  }
+  .fx-machine-by > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 1px;
+  }
+  .fx-machine-by::after {
+    content: "\00B7" / "";
+    margin-block: 0; margin-inline: 1px 6px;
+    color: var(--fx-muted);
+  }
+  .fx-machine-line > .fx-machine-by:last-child::after {
+    content: none;
+  }
+  .fx-machine-line > .fx-machine-by:last-child {
+    margin-inline-end: 0.35em;
+  }
+  .fx-machine-line time {
+    font-variant-numeric: tabular-nums;
+  }
+  .fx-machine-line a {
+    color: var(--fx-accent-ink);
+    font-family: var(--fx-font-body, "Source Sans 3", sans-serif);
+    font-size: var(--fx-text-sm);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .fx-machine-line a:hover {
+    text-decoration: underline;
+  }
+  .fx-machine-line a:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+    border-radius: var(--fx-radius-sm, 4px);
+  }
+  /* A flex row trims the space after the separator, so the time keeps its own. */
+  .fx-machine-line-compact > time {
+    margin-inline-start: 0.35em;
+  }
+  /* One line where it fits; in a narrow cell it wraps rather than running out of its box. */
+  .fx-machine-line-compact {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  /* ---------- "now" and the time axis (7.7) ----------
+     Ink, and only ink, means now: a 1px hairline with an ink tag at its head,
+     across a list as a rule or alone as a tick on a gauge. It never moves,
+     so nothing here animates. */
+  .fx-now-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: var(--fx-radius-sm, 4px);
+    background: var(--fx-ink);
+    color: var(--fx-surface);
+    font-size: var(--fx-text-xs);
+    font-weight: 600;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .fx-now-rule {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: var(--fx-text-sm);
+    color: var(--fx-muted);
+  }
+  .fx-now-rule::after {
+    content: "";
+    flex: 1 1 16px;
+    min-width: 16px;
+    border-top: 1px solid var(--fx-ink);
+  }
+  .fx-now-rule > .fx-now-tag {
+    flex: none;
+  }
+  .fx-now-rule > span:not(.fx-now-tag) {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fx-now-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 1px solid var(--fx-ink);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .fx-now-line > .fx-now-tag {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translate(-50%, -100%);
+    z-index: 3;
+  }
+  .fx-now-line-start > .fx-now-tag {
+    transform: translate(-1px, -100%);
+    border-bottom-left-radius: 0;
+  }
+  .fx-now-line-end > .fx-now-tag {
+    transform: translate(calc(-100% + 1px), -100%);
+    border-bottom-right-radius: 0;
+  }
+
+  /* The time axis: a scale, then one lane per row; the past is the panel,
+     "soon" a topaz band along the axis, a plain marker the accent's square,
+     an open square "before" a date. */
+  .fx-axis {
+    --fx-axis-lane: 176px;
+    position: relative;
+    isolation: isolate;
+    min-width: 560px;
+    padding-top: 26px;
+  }
+  .fx-axis-scale {
+    position: relative;
+    height: 22px;
+    margin: 0; margin-inline-start: var(--fx-axis-lane);
+    padding: 0;
+    list-style: none;
+    border-bottom: 1px solid var(--fx-line);
+  }
+  .fx-axis-tick {
+    position: absolute;
+    bottom: 0;
+    height: 5px;
+    border-left: 1px solid var(--fx-line-strong);
+  }
+  .fx-axis-tick > span {
+    position: absolute;
+    bottom: 7px;
+    left: 0;
+    transform: translateX(-50%);
+    font-size: var(--fx-text-xs);
+    color: var(--fx-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .fx-axis-tick-major {
+    height: 22px;
+  }
+  .fx-axis-tick-major > span {
+    left: 5px;
+    bottom: 4px;
+    transform: none;
+    font-weight: 500;
+    color: var(--fx-ink-2, var(--fx-ink));
+  }
+  /* The last label reads back from its tick, so the scale's end never cuts it. */
+  .fx-axis-tick:last-child { translate: -1px 0; }
+  .fx-axis-tick:last-child > span { transform: translateX(calc(-100% - 3px)); }
+  .fx-axis-tick-major:last-child > span { left: auto; right: 5px; transform: none; }
+  /* Under rtl the plot meets the frame's left edge, so the first label reads forward from its tick. */
+  .fx-axis-scale:dir(rtl) > .fx-axis-tick:first-child:not(.fx-axis-tick-major) > span { transform: translateX(3px); }
+  .fx-axis-lanes {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .fx-axis-lane {
+    display: grid;
+    grid-template-columns: var(--fx-axis-lane) minmax(0, 1fr);
+    min-height: 54px;
+    border-bottom: 1px solid var(--fx-line-soft);
+  }
+  .fx-axis-lane:last-child {
+    border-bottom: 0;
+  }
+  .fx-axis-name {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 4;
+    background: var(--fx-surface);
+    display: grid;
+    align-content: center;
+    min-width: 0;
+    padding-inline-end: 12px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--fx-ink);
+  }
+  .fx-axis-name > small {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--fx-muted);
+  }
+  .fx-axis-track {
+    position: relative;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .fx-axis-track::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    border-top: 1px dashed var(--fx-line);
+  }
+  .fx-axis-plot {
+    position: absolute;
+    inset-inline-start: var(--fx-axis-lane);
+    inset-inline-end: 0;
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+  }
+  .fx-axis-plot > .fx-now-line {
+    top: 26px;
+  }
+  .fx-axis-past {
+    position: absolute;
+    top: 48px;
+    bottom: 0;
+    z-index: -1;
+    background: var(--fx-panel, var(--fx-surface-2));
+  }
+  .fx-axis-soon {
+    position: absolute;
+    top: 45px;
+    height: 3px;
+    background: var(--fx-attention-edge, var(--fx-warn));
+  }
+  .fx-axis-mark {
+    position: absolute;
+    top: 50%;
+    width: 0;
+    height: 0;
+    z-index: 3;
+  }
+  .fx-axis-mark > i {
+    position: absolute;
+    left: calc(var(--fx-mark, 10px) / -2);
+    top: calc(var(--fx-mark, 10px) / -2);
+    width: var(--fx-mark, 10px);
+    height: var(--fx-mark, 10px);
+    border-radius: 2px;
+    background: var(--fx-accent);
+    box-shadow: 0 0 0 2px var(--fx-surface);
+  }
+  .fx-axis-mark-urgent > i {
+    background: var(--fx-danger-solid, var(--fx-danger));
+  }
+  .fx-axis-mark-attention > i {
+    background: var(--fx-warn-solid, var(--fx-warn));
+  }
+  .fx-axis-mark-done > i {
+    background: var(--fx-grey-mark, var(--fx-muted-soft));
+  }
+  .fx-axis-mark-open > i {
+    background: var(--fx-surface);
+    box-shadow: inset 0 0 0 2px var(--fx-ink-2, var(--fx-ink)), 0 0 0 2px var(--fx-surface);
+  }
+  .fx-axis-label {
+    position: absolute;
+    left: calc(var(--fx-mark, 10px) / 2 + 6px);
+    top: -25px;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--fx-ink-2, var(--fx-ink));
+    font-weight: 500;
+  }
+  .fx-axis-label > b {
+    font-weight: 500;
+    color: var(--fx-ink);
+  }
+  .fx-axis-label > small {
+    font-size: var(--fx-text-xs);
+    color: var(--fx-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .fx-axis-mark-flip > .fx-axis-label {
+    left: auto;
+    right: calc(var(--fx-mark, 10px) / 2 + 6px);
+  }
+  .fx-axis-mark-urgent > .fx-axis-label,
+  .fx-axis-mark-urgent > .fx-axis-label > :is(b, small) {
+    color: var(--fx-danger);
+  }
+  .fx-axis-mark-attention > .fx-axis-label,
+  .fx-axis-mark-attention > .fx-axis-label > :is(b, small) {
+    color: var(--fx-warn);
+  }
+  .fx-axis-mark-done > .fx-axis-label > :is(b, small) {
+    color: var(--fx-muted);
+  }
+  .fx-axis-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    margin: 10px 0 0; margin-inline-start: var(--fx-axis-lane);
+    font-size: 12px;
+    color: var(--fx-muted);
+    font-weight: 500;
+  }
+
+  /* A gauge too small for a tag: the fill's end carries an ink tick, "now";
+     the quarter mark is the threshold it is read against. */
+  .fx-gauge {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 28px;
+    height: 6px;
+    margin-inline-end: 5px;
+    border-radius: 1px;
+    background: var(--fx-surface);
+    box-shadow: inset 0 0 0 1px var(--fx-gauge-line, var(--fx-line-strong));
+    vertical-align: 1px;
+  }
+  .fx-gauge::before {
+    content: "";
+    position: absolute;
+    left: var(--fx-gauge-mark, 25%);
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--fx-gauge-line, var(--fx-line-strong));
+  }
+  .fx-gauge > i {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    border-radius: 1px 0 0 1px;
+    background: var(--fx-gauge-line, var(--fx-line-strong));
+  }
+  .fx-gauge-attention > i {
+    background: var(--fx-warn-solid, var(--fx-warn));
+  }
+  .fx-gauge-urgent > i {
+    background: var(--fx-danger-solid, var(--fx-danger));
+  }
+  .fx-gauge > i::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    top: -2px;
+    bottom: -2px;
+    border-left: 1px solid var(--fx-ink);
+  }
+  .fx-wait {
+    display: inline-flex;
+    align-items: center;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--fx-muted);
+    font-weight: 400;
+  }
+  .fx-wait-attention {
+    font-weight: 600;
+    color: var(--fx-warn);
+  }
+  .fx-wait-urgent {
+    font-weight: 600;
+    color: var(--fx-danger);
+  }
+
+  /* ---------- Help (7.8): the "?" popover ---------- */
+  .fx-help {
+    width: min(380px, calc(100vw - 32px));
+    max-height: calc(100vh - 80px);
+    overflow-y: auto;
+    padding: 12px 12px 16px; padding-inline-start: 20px;
+  }
+  .fx-help-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .fx-help-head > h2 {
+    flex: 1;
+    margin: 0;
+    padding-top: 2px;
+    font-family: var(--fx-font-body, "Source Sans 3", sans-serif);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--fx-ink);
+    border-radius: var(--fx-radius-sm, 4px);
+  }
+  /* The heading takes focus when Help opens, so a reader starts at it; it is not a control, so the
+     ring shows only where the browser judges focus should be seen. */
+  .fx-help-head > h2:focus:not(:focus-visible) {
+    outline: none;
+  }
+  .fx-help-page {
+    margin: 6px 0 0; margin-inline-end: 6px;
+    font-size: var(--fx-text-ui);
+    line-height: 1.5;
+    color: var(--fx-ink-2, var(--fx-ink));
+    text-wrap: pretty;
+  }
+  .fx-help-page p {
+    margin: 0;
+  }
+  .fx-help-page p + p {
+    margin-top: 6px;
+  }
+  .fx-help-section {
+    margin: 14px 0 0; margin-inline-end: 6px;
+    padding-top: 12px;
+    border-top: 1px solid var(--fx-line-soft);
+  }
+  .fx-help-section > h3 {
+    margin: 0 0 6px;
+    font-size: var(--fx-text-xs);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--fx-muted);
+  }
+  .fx-help-keys {
+    display: grid;
+    margin: 0;
+  }
+  .fx-help-section > .fx-help-go {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 12px;
+  }
+  .fx-help-keys > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 28px;
+  }
+  .fx-help-keys dt {
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--fx-ink-2, var(--fx-ink));
+    font-weight: 400;
+  }
+  .fx-help-keys dd {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+    font-size: var(--fx-text-xs);
+    /* Ink-2, not muted: a key cap tints its ground with its own colour, and muted on that ground fell to 4.0:1. */
+    color: var(--fx-ink-2, var(--fx-ink));
+  }
+  .fx-help-docs {
+    margin: 14px 0 0; margin-inline-end: 6px;
+    font-size: var(--fx-text-sm);
+    line-height: 1.5;
+    color: var(--fx-muted);
+  }
+  .fx-help-docs a {
+    font-weight: 600;
+    color: var(--fx-accent-ink);
+  }
+  .fx-help-docs a:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+    border-radius: var(--fx-radius-sm, 4px);
+  }
+
+  /* ---------- person colours (7.9) ----------
+     The five stored hues, for people and companies only. data-hue is the
+     person's stored hue as resolved for the surface (react/person-hues.ts);
+     an avatar drawn without one still takes a person hue, never the
+     accent rotation, by mapping its name hash (data-tone) onto the five. */
+  .fx-avatar:is([data-hue="azure"], [data-tone="0"]:not([data-hue]), [data-tone="5"]:not([data-hue])) {
+    background: var(--fx-person-azure-soft, var(--fx-surface-2));
+    color: var(--fx-person-azure-ink, var(--fx-ink));
+  }
+  .fx-avatar:is([data-hue="jade"], [data-tone="1"]:not([data-hue])) {
+    background: var(--fx-person-jade-soft, var(--fx-surface-2));
+    color: var(--fx-person-jade-ink, var(--fx-ink));
+  }
+  .fx-avatar:is([data-hue="rose"], [data-tone="2"]:not([data-hue])) {
+    background: var(--fx-person-rose-soft, var(--fx-surface-2));
+    color: var(--fx-person-rose-ink, var(--fx-ink));
+  }
+  .fx-avatar:is([data-hue="bronze"], [data-tone="3"]:not([data-hue])) {
+    background: var(--fx-person-bronze-soft, var(--fx-surface-2));
+    color: var(--fx-person-bronze-ink, var(--fx-ink));
+  }
+  .fx-avatar:is([data-hue="green"], [data-tone="4"]:not([data-hue])) {
+    background: var(--fx-person-green-soft, var(--fx-surface-2));
+    color: var(--fx-person-green-ink, var(--fx-ink));
+  }
+
+  /* Tiles fold to 2×2 earlier than a strip does, because they are a different
+     size of thing. A strip's cells are a 22px figure and a word, and four of
+     them read fine down to 640. A tile is a 28px figure, a name, a detail line
+     and often a link chevron, and below about 880 four of them share 145 to
+     165px each: the names wrap to two lines and the chevron, which pushes
+     itself to the end of its row, drops onto a line of its own. That is a
+     1024px laptop with the rail open, and a 768px tablet, not an edge case.
+     The lead box keeps the full width it had, so the shape stays a lead and
+     its three tiles, just stacked two by two. */
+  @container instruments (880px > width >= 640px) {
+    /* A band with no lead is a plain two by two. */
+    .fx-tiles:not(:has(> .fx-figure-lead)) > .fx-figure:nth-child(odd) { grid-column: 1; }
+    .fx-tiles:not(:has(> .fx-figure-lead)) > .fx-figure:nth-child(even) { grid-column: 2; }
+    .fx-tiles:not(:has(> .fx-figure-lead)) > .fx-figure:nth-child(-n + 2) { grid-row: 1; }
+    .fx-tiles:not(:has(> .fx-figure-lead)) > .fx-figure:nth-child(n + 3) { grid-row: 2; }
+    /* With a lead, it keeps the whole first row and the tiles follow it in the
+       order they are written.
+       Two things this has to get right, both of which it got wrong first.
+       `span 2`, not `1 / -1`: a band with a lead sets ONE explicit column
+       (1.4fr) and leaves the rest implicit, so `-1` names the end of that one
+       column and the lead drew half width with a hole beside it. And the
+       columns are stated per child rather than by odd and even, because the
+       lead occupies child 1: odd and even then put child 3 on the left and
+       child 2 on the right, and the row read backwards from its own DOM and
+       tab order. */
+    .fx-tiles:has(> .fx-figure-lead) > .fx-figure-lead { grid-column: 1 / span 2; grid-row: 1; }
+    .fx-tiles:has(> .fx-figure-lead) > .fx-figure:nth-child(2) { grid-column: 1; grid-row: 2; }
+    .fx-tiles:has(> .fx-figure-lead) > .fx-figure:nth-child(3) { grid-column: 2; grid-row: 2; }
+    .fx-tiles:has(> .fx-figure-lead) > .fx-figure:nth-child(n + 4) { grid-column: 1 / span 2; grid-row: 3; }
+  }
+
+  /* The children query their own band, independent of the 900px shell. */
+  @container instruments (width < 640px) {
+    :is(.fx-figures, .fx-tiles) > .fx-figure:nth-child(odd) { grid-column: 1; }
+    :is(.fx-figures, .fx-tiles) > .fx-figure:nth-child(even) { grid-column: 2; }
+    :is(.fx-figures, .fx-tiles) > .fx-figure:nth-child(-n + 2) { grid-row: 1; }
+    :is(.fx-figures, .fx-tiles) > .fx-figure:nth-child(n + 3) { grid-row: 2; }
+    .fx-figures > .fx-figure:nth-child(n) {
+      border-radius: 0;
+      border-inline-start: 0;
+      border-top: 1px solid var(--fx-line-soft);
+    }
+    .fx-figures > .fx-figure:nth-child(-n + 2) { border-top: 0; }
+    .fx-figures > .fx-figure:nth-child(even) { border-inline-start: 1px solid var(--fx-line-soft); }
+    .fx-figures > .fx-figure:first-child { border-start-start-radius: calc(var(--fx-radius-lg) - 1px); }
+    .fx-figures > .fx-figure:nth-child(2) { border-start-end-radius: calc(var(--fx-radius-lg) - 1px); }
+    .fx-figures > .fx-figure:nth-last-child(2):where(:nth-child(odd)) { border-end-start-radius: calc(var(--fx-radius-lg) - 1px); }
+    .fx-figures > .fx-figure:last-child { border-end-end-radius: calc(var(--fx-radius-lg) - 1px); }
+    .fx-figures > .fx-figure:last-child:nth-child(odd) { border-end-start-radius: calc(var(--fx-radius-lg) - 1px); }
+  }
+  /* A band or tiles that asked for pairs (`pairs`) keep two figures a row to a phone's width: four figures are a 2 by
+     2 square, not a column four tiles tall (round 3). Below 300px they take one column like the rest. */
+  @container instruments (width < 420px) {
+    :is(.fx-figures, .fx-tiles):not([data-pairs]) > .fx-figure:nth-child(n) { grid-column: 1; grid-row: auto; }
+    .fx-figures:not([data-pairs]) > .fx-figure:nth-child(n) {
+      border-radius: 0;
+      border-inline-start: 0;
+    }
+    .fx-figures:not([data-pairs]) > .fx-figure + .fx-figure { border-inline-start: 0; border-top: 1px solid var(--fx-line-soft); }
+    .fx-figures:not([data-pairs]) > .fx-figure:first-child { border-radius: calc(var(--fx-radius-lg) - 1px) calc(var(--fx-radius-lg) - 1px) 0 0; }
+    .fx-figures:not([data-pairs]) > .fx-figure:last-child { border-radius: 0 0 calc(var(--fx-radius-lg) - 1px) calc(var(--fx-radius-lg) - 1px); }
+    .fx-figures:not([data-pairs]) > .fx-figure:only-child { border-radius: calc(var(--fx-radius-lg) - 1px); }
+  }
+
+  @container instruments (width < 300px) {
+    :is(.fx-figures, .fx-tiles) > .fx-figure:nth-child(n) { grid-column: 1; grid-row: auto; }
+    .fx-figures > .fx-figure:nth-child(n) {
+      border-radius: 0;
+      border-inline-start: 0;
+    }
+    .fx-figures > .fx-figure + .fx-figure { border-inline-start: 0; border-top: 1px solid var(--fx-line-soft); }
+    .fx-figures > .fx-figure:first-child { border-radius: calc(var(--fx-radius-lg) - 1px) calc(var(--fx-radius-lg) - 1px) 0 0; }
+    .fx-figures > .fx-figure:last-child { border-radius: 0 0 calc(var(--fx-radius-lg) - 1px) calc(var(--fx-radius-lg) - 1px); }
+    .fx-figures > .fx-figure:only-child { border-radius: calc(var(--fx-radius-lg) - 1px); }
+  }
+
+  .fx-axis-scroll { min-width: 0; max-width: 100%; overflow-x: auto; border-radius: var(--fx-radius-sm, 4px); }
+  /* Inside its own edge: a ring outside a scroll region is clipped by whatever scroller holds it. */
+  .fx-axis-scroll:focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: calc(var(--fx-focus-width) * -1);
+  }
+
+  .fx-skip-link {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 1000;
+    transform: translateY(calc(-100% - 16px));
+    padding: 10px 16px;
+    border-radius: var(--fx-radius);
+    background: var(--fx-surface);
+    color: var(--fx-accent-ink);
+    font-size: var(--fx-text-ui);
+    font-weight: 600;
+  }
+  .fx-skip-link:focus-visible {
+    transform: none;
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+
+  /* The marker (canon 6, v9.1): the den's one mark for "here". A row, a list
+     item or a contents link that is the current one takes the selection wash
+     and a 3px bar in the accent at its leading edge, drawn as a shadow so the
+     outline stays focus's alone. Bounded objects (cards, events, thumbnails)
+     keep .fx-selected's edge instead. */
+  .fx-current {
+    background: var(--fx-accent-soft);
+    box-shadow: inset 3px 0 0 var(--fx-accent);
+  }
+  .fx-current:dir(rtl) { box-shadow: inset -3px 0 0 var(--fx-accent); }
+
+  /* The late cell of an overdue row: red means act now (canon 6), so the
+     ruby figure or date with its icon, never a wash across the row. */
+  .fx-late {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--fx-danger);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .fx-late > svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+  }
+
+  /* A tile's content and foot, and a band's action cell (group 7's figure slots). */
+  .fx-figure-content { display: block; min-width: 0; margin-top: 12px; }
+  .fx-figure-foot { display: block; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--fx-line-soft); color: var(--fx-muted); font-size: 12px; }
+  .fx-figures-action { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 16px; border-inline-start: 1px solid var(--fx-line); }
+  .fx-figures-frame { container: figures-action / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-figures-with-action { grid-template-columns: repeat(var(--fx-figures-count, 4), minmax(0, 1fr)) auto; }
+  @container figures-action (width < 700px) {
+    .fx-figures-with-action { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fx-figures-with-action > .fx-figures-action { grid-column: 1 / -1; grid-row: auto; border-inline-start: 0; border-top: 1px solid var(--fx-line); }
+  }
+  @container figures-action (width < 420px) {
+    .fx-figures-with-action { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* A lane's hue dot on the time axis (group 11). */
+  .fx-axis-lane-dot { display: inline-block; width: 6px; height: 6px; border-radius: var(--fx-radius-pill); margin-inline-end: 8px; background: var(--fx-record-hue, var(--fx-tag-grey-mark, var(--fx-muted))); }
+
+  /* Hero summaries query their frame, never their own width. */
+  .fx-tiles-frame { container: tiles-hero / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0; box-sizing: border-box; }
+  .fx-tiles-hero {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(var(--fx-tiles-count, 5), minmax(0, 1fr));
+  }
+  .fx-tiles-hero:has(> .fx-figure-lead):has(> .fx-figure + .fx-figure) {
+    grid-template-columns: minmax(0, 2fr) repeat(var(--fx-tiles-rest, 4), minmax(0, 1fr));
+  }
+  .fx-tiles-hero > .fx-figure:nth-child(n) { grid-column: auto; grid-row: auto; }
+  .fx-figure-row { width: fit-content; padding: 0; gap: 4px; }
+  .fx-figure-row > .fx-figure-value { font-size: 28px; }
+  @container tiles-hero (width < 960px) {
+    .fx-tiles-hero, .fx-tiles-hero:has(> .fx-figure-lead):has(> .fx-figure + .fx-figure) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fx-tiles-hero > .fx-figure-lead:nth-child(n) { grid-column: 1 / -1; }
+  }
+  @container tiles-hero (width < 420px) {
+    .fx-tiles-hero, .fx-tiles-hero:has(> .fx-figure-lead):has(> .fx-figure + .fx-figure) { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  /* A mark's category is independent of a lane's person hue. State wins. */
+  .fx-axis-mark[data-mark-hue="blue"] { --fx-axis-mark-hue: var(--fx-tag-blue-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="teal"] { --fx-axis-mark-hue: var(--fx-tag-teal-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="purple"] { --fx-axis-mark-hue: var(--fx-tag-purple-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="orange"] { --fx-axis-mark-hue: var(--fx-tag-orange-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="pink"] { --fx-axis-mark-hue: var(--fx-tag-pink-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="green"] { --fx-axis-mark-hue: var(--fx-tag-green-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="yellow"] { --fx-axis-mark-hue: var(--fx-tag-yellow-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="red"] { --fx-axis-mark-hue: var(--fx-tag-red-mark, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="grey"] { --fx-axis-mark-hue: var(--fx-tag-grey-mark, var(--fx-muted)); }
+  .fx-axis-mark[data-mark-hue="stage-1"] { --fx-axis-mark-hue: var(--fx-stage-1, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="stage-2"] { --fx-axis-mark-hue: var(--fx-stage-2, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="stage-3"] { --fx-axis-mark-hue: var(--fx-stage-3, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="stage-4"] { --fx-axis-mark-hue: var(--fx-stage-4, var(--fx-accent)); }
+  .fx-axis-mark[data-mark-hue="stage-5"] { --fx-axis-mark-hue: var(--fx-stage-5, var(--fx-accent)); }
+  .fx-axis .fx-axis-lane .fx-axis-mark[data-mark-hue]:not(.fx-axis-mark-urgent, .fx-axis-mark-attention, .fx-axis-mark-done, .fx-axis-mark-open) > i { background: var(--fx-axis-mark-hue, var(--fx-accent)); }
+  .fx-axis .fx-axis-lane .fx-axis-mark-open[data-mark-hue]:not(.fx-axis-mark-urgent, .fx-axis-mark-attention, .fx-axis-mark-done) > i { box-shadow: inset 0 0 0 2px var(--fx-axis-mark-hue, var(--fx-accent)), 0 0 0 2px var(--fx-surface); }
+
+  /* The kit's icon (react/icons.tsx): it never shrinks in a flex row. */
+  .fx-icon {
+    flex: none;
+  }
+
+  /* Reduced motion: the figures' and tiles' state changes land at once. */
+  @media (prefers-reduced-motion: reduce) {
+    :is(button.fx-figure, .fx-tiles > a.fx-figure, .fx-skip-link) {
+      transition: none;
+      animation: none;
+    }
+    .fx-tiles > a.fx-figure:active {
+      transform: none;
+    }
+  }
+  .fx-count[data-tone="urgent"] { background: var(--fx-danger-fill); color: var(--fx-danger-fill-ink); border-color: transparent; }
+  .fx-count:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  :is(.fx-axis, .fx-help, .fx-now-rule, .fx-wait, .fx-late, .fx-toolbar-note) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-help-head > h2:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+
+
+  /* Figures arrive with the page (frame.css), a tile at a time, and a link
+     tile lifts under the pointer. Movement only. */
+  @keyframes fx-instruments-rise { from { opacity: 0; translate: 0 10px; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-figures, .fx-tiles > .fx-figure { animation: fx-instruments-rise calc(var(--fx-motion-slow) * 2) var(--fx-ease) backwards; }
+    .fx-tiles > .fx-figure:nth-child(2) { animation-delay: calc(var(--fx-motion-slow) * 1 / 4); }
+    .fx-tiles > .fx-figure:nth-child(3) { animation-delay: calc(var(--fx-motion-slow) * 2 / 4); }
+    .fx-tiles > .fx-figure:nth-child(n + 4) { animation-delay: calc(var(--fx-motion-slow) * 3 / 4); }
+    .fx-tiles > a.fx-figure { transition: box-shadow var(--fx-motion) var(--fx-ease), transform var(--fx-motion) var(--fx-ease), translate var(--fx-motion) var(--fx-ease); }
+    .fx-tiles > a.fx-figure:hover:not(:active) { translate: 0 -2px; }
+  }
+}

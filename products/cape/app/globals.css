@@ -1,0 +1,59 @@
+@import "tailwindcss";
+@import "../packages/brand/dist/core.css";
+@import "../packages/brand/dist/product-cape.css";
+@import "../packages/brand/css/den.css";
+@import "../packages/brand/css/ui.css";
+@import "../packages/brand/css/shell.css";
+/* The command palette (Ctrl K) and its shortcut sheet: SuiteKeys in OperatorShell. */
+@import "../packages/brand/css/palette.css";
+@import "../packages/brand/css/den-dark.css";
+/* The bug-report button and dialog: the one piece of chassis that also renders in products with no chassis, so every
+   colour in it is `var(--fx-*, <token>)`; here the vars above resolve and it wears Cape's sage, dark theme included. */
+@import "../packages/brand/css/bug-report.css";
+/* The update notice (UpdateBanner in OperatorShell). */
+@import "../packages/brand/css/updates.css";
+@import "./theme.css";
+/* Den canon v9 (locked) and the den library's kit, in the order den-v9.css documents: the v9 token files, then den-v9.css, which re-points
+   the --fx-* roles at them, then the kit, whose families read those roles and nothing else. After theme.css, so an
+   explicit Light choice wears v9 rather than theme.css' paper.
+   Every v9 rule is scoped under :root[data-den="v9"], which app/den.ts sets only while Cape draws light: the canon is
+   light only, so dark keeps today's look. The kit is not scoped (its families read whichever roles are live), so where
+   a screen draws a kit component, it wears the dark roles in dark — Arctic's choice too. */
+@import "../packages/brand/dist/v9/core.css";
+@import "../packages/brand/dist/v9/product-cape.css";
+@import "../packages/brand/css/den-v9.css";
+@import "../packages/brand/css/kit.css";
+
+@font-face { font-family: "Sora"; src: url("/fonts/Sora.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Source Sans 3"; src: url("/fonts/SourceSans3.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: "Fragment Mono"; src: url("/fonts/FragmentMono.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+/* The dotted paper (den.css --fx-texture) under every page, including those drawn outside the shell. */
+body { margin: 0; background: var(--fx-texture, none), var(--fx-ground); color: var(--fx-ink); font-family: var(--brand-font-body), sans-serif; }
+[hidden] { display: none !important; }
+h1, h2, h3 { font-family: var(--brand-font-display), sans-serif; }
+/* The lockup's two grounds are picked by the chassis now (css/shell.css's
+   fx-cut-*, by Cape's data-theme word and the OS scheme), which is what these
+   cape-logo-* rules did for the local copy the shared component replaced. */
+/* The rail's byline is v9's (den-v9.css sizes it under .fx-rail-lockup); the dark theme keeps the lockup alone. */
+:root:not([data-den="v9"]) .fx-rail-byline { display: none; }
+/* Today's dark look only. Unlayered, so under v9 they would outrank the canon's layered rules whatever their
+   specificity: v9's sign-in card has no accent cap, and its labels are Source Sans 3 12px 600 sentence case (canon §9),
+   not mono 10px. */
+:root:not([data-den="v9"]) .fx-screen-brand { margin-bottom: 32px; }
+:root:not([data-den="v9"]) .fx-screen-card { border-top: 3px solid var(--fx-accent); }
+:root:not([data-den="v9"]) :is(.fx-eyebrow, .fx-rail-group-label, .fx-rail-account-role) { font-family: var(--brand-font-mono), monospace; font-weight: 400; font-size: 10px; }
+:root { --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 90%, var(--brand-den-ink-light)); }
+
+/* Cape mounts no toaster, so a filed call is said by its own mark: the Filed card's check (`data-filed-check`,
+   Softphone.tsx) draws itself as the card arrives, with the suite's `ico-draw` (icon-motion.css, through shell.css).
+   Here, not in Softphone.module.css, because a CSS module renames every animation it names and would point `ico-draw`
+   at nothing. Never on the calm console, and nothing for anyone who asked for less motion. Its one path is ~22.6 long. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-filed-check] > * { --ico-len: 24; stroke-dasharray: var(--ico-len); animation: ico-draw var(--fx-motion-slow) var(--fx-ease) var(--fx-motion) both; }
+  [data-calm] [data-filed-check] > * { animation: none; }
+}
+
+/* CC-31: the bell (app/console/CapeBell.tsx) wears the rail's and the top bar's own icon buttons; its badge sits on them. */
+.cape-bell {
+  position: relative;
+}

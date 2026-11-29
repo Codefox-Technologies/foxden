@@ -1,0 +1,128 @@
+/* Comments (design §6.8): threads' marks in the doc, the rail beside it on a wide desk,
+   the sheet and its button on anything narrower, a thread's card, the composer and the @ picker, and a
+   PDF's threads under its pages. Chassis variables only. */
+
+/* ---------- in the doc ---------- */
+/* A passage with a thread: a wash under the text, never text of its own (a decoration). */
+.lib-comment-mark {
+  background: color-mix(in srgb, var(--fx-warn) 18%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--fx-warn) 55%, transparent);
+  cursor: pointer;
+}
+.lib-comment-mark-active { background: color-mix(in srgb, var(--fx-warn) 36%, transparent); border-bottom-color: var(--fx-warn); }
+
+/* ---------- where the threads sit ---------- */
+/* A wide desk (from 1200px): the threads in the column beside the doc (app/(app)/p/[id]/page.tsx's
+   #lib-read-comments), which stays in sight as the doc scrolls (den-v9.css). A page with no such column (a
+   folder's text) keeps them riding beside the doc. */
+@media (min-width: 1200px) {
+  .lib-page-view section[aria-label="Page"] > :has(> .lib-comments-rail) { grid-template-columns: minmax(0, 1fr) 280px; column-gap: var(--fx-space-6); align-items: start; }
+  .lib-comments-rail {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: var(--fx-space-4);
+    max-height: calc(100vh - 2 * var(--fx-space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Narrower: the page bar's Comments opens the threads as a sheet. */
+.lib-comments-sheet .lib-thread-panel { padding: 0 var(--fx-space-4) var(--fx-space-4); }
+
+/* ---------- a list of threads ---------- */
+.lib-thread-panel { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.lib-thread-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--fx-space-2); }
+.lib-thread-count { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-thread-group { display: grid; gap: var(--fx-space-3); }
+.lib-thread-group-title { margin: var(--fx-space-2) 0 0; font-size: var(--fx-text-xs); font-weight: var(--fx-weight-label); color: var(--fx-muted); letter-spacing: var(--fx-track-caps); text-transform: uppercase; }
+
+/* ---------- one thread ---------- */
+.lib-thread {
+  display: grid;
+  gap: var(--fx-space-2);
+  min-width: 0;
+  padding: var(--fx-space-3);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  scroll-margin: var(--fx-space-4);
+}
+.lib-thread:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+.lib-thread[data-active] { border-color: var(--fx-line-strong); box-shadow: var(--fx-shadow-sm); }
+.lib-thread[data-resolved] { background: var(--fx-surface-2); }
+.lib-thread-quote {
+  margin: 0;
+  padding-left: var(--fx-space-2);
+  border-left: 3px solid color-mix(in srgb, var(--fx-warn) 55%, transparent);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lib-thread-where { margin: 0; color: var(--fx-muted); font-size: var(--fx-text-sm); overflow-wrap: anywhere; }
+.lib-thread-where a { color: var(--fx-accent-ink); }
+.lib-thread-comments { display: grid; gap: var(--fx-space-3); margin: 0; padding: 0; list-style: none; }
+.lib-comment { display: grid; gap: var(--fx-space-1); min-width: 0; }
+.lib-comment-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); min-width: 0; }
+.lib-comment-head .fx-person { min-width: 0; }
+.lib-comment-time { color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.lib-comment-more { margin-left: auto; }
+.lib-comment-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--fx-leading-body); }
+.lib-comment-gone { margin: 0; color: var(--fx-muted); font-style: italic; font-size: var(--fx-text-sm); }
+.lib-mention { color: var(--fx-accent-ink); font-weight: var(--fx-weight-label); }
+.lib-thread-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fx-space-1); }
+.lib-thread-actions:empty { display: none; }
+
+/* ---------- writing ---------- */
+.lib-composer { display: grid; gap: var(--fx-space-2); min-width: 0; }
+.lib-composer-box { min-width: 0; }
+.lib-composer-field { width: 100%; min-height: 0; resize: vertical; box-sizing: border-box; }
+.lib-composer-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fx-space-2); }
+.lib-composer-actions .fx-kbd { margin-left: var(--fx-space-1); }
+/* On the accent's fill the chassis' cap (a wash of the white text, a little faded) is too faint to read at its
+   size: here it is a shade of ink under full-strength text. */
+.lib-composer-actions .fx-btn-primary .fx-kbd { opacity: 1; background: color-mix(in srgb, var(--fx-ink) 28%, transparent); }
+
+/* The @ picker, under the field it was opened from, in the flow: a rail or a sheet that scrolls never cuts it off. */
+.lib-mention-list {
+  max-height: 18rem;
+  margin: 4px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-md);
+}
+.lib-mention-option, .lib-mention-empty { display: flex; align-items: center; gap: var(--fx-space-2); min-height: 36px; padding: 4px 8px; border-radius: var(--fx-radius); }
+.lib-mention-option { cursor: pointer; }
+.lib-mention-option[aria-selected="true"] { background: var(--fx-surface-2); }
+.lib-mention-name { flex: none; font-weight: var(--fx-weight-label); }
+/* The letters a query matched, as the suite's select and palette draw them (ui.css, palette.css). */
+.lib-mention-name mark { background: transparent; color: var(--fx-accent-ink); font-weight: 700; }
+.lib-mention-email { min-width: 0; overflow: hidden; color: var(--fx-muted); font-size: var(--fx-text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.lib-mention-empty { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+/* ---------- a PDF's pages ---------- */
+.lib-pdf-threads { display: grid; gap: var(--fx-space-3); width: 100%; max-width: 820px; margin-inline: auto; box-sizing: border-box; }
+/* Comment on the page you are on: in the page bar on a desk, above the pages on a phone (the bar is full there). */
+.lib-pdf-comment-row { display: none; }
+@media (max-width: 899px) {
+  .lib-pdf-comment, .lib-pdf-comment-rule { display: none; }
+  .lib-pdf-comment-row { display: flex; justify-content: flex-end; margin-bottom: var(--fx-space-2); }
+}
+
+/* ---------- a page drawn on the server ---------- */
+.lib-page-threads .lib-thread-panel { max-width: 720px; }
+
+/* ---------- touch ---------- */
+@media (pointer: coarse) {
+  .lib-thread-actions .fx-btn, .lib-composer-actions .fx-btn, .lib-thread-panel-head .fx-btn, .lib-comment-more, .lib-pdf-comment { min-height: 44px; min-width: 44px; }
+  .lib-mention-option { min-height: 44px; }
+}

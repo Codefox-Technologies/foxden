@@ -1,0 +1,85 @@
+/* Fluid charts (react/FluidCharts.tsx): the tile and the card, server-rendered
+   on a stretched viewBox or in percentages. Each mark reads --fx-chart-colour,
+   which the component sets from its tone; chart text is data, not chrome, so
+   it clears 4.5:1 on the card (the muted role does). */
+@layer components {
+  .fx-fchart-spark { position: relative; }
+  .fx-fchart-spark svg { display: block; width: 100%; }
+  .fx-fchart-fill { fill: var(--fx-chart-colour, var(--fx-accent)); }
+  .fx-fchart-stroke { fill: none; stroke: var(--fx-chart-colour, var(--fx-accent)); stroke-linecap: round; stroke-linejoin: round; }
+  .fx-fchart-dot { position: absolute; display: block; width: 5px; height: 5px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--fx-chart-colour, var(--fx-accent)); box-shadow: 0 0 0 2px var(--fx-surface); }
+
+  .fx-fchart-delta { display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: 999px; font-size: var(--fx-text-xs); font-weight: var(--fx-weight-label); font-variant-numeric: tabular-nums; }
+  .fx-fchart-delta[data-direction="up"] { background: color-mix(in srgb, var(--fx-success) 12%, var(--fx-surface)); color: var(--fx-success); }
+  .fx-fchart-delta[data-direction="down"] { background: color-mix(in srgb, var(--fx-danger) 12%, var(--fx-surface)); color: var(--fx-danger); }
+
+  /* Rows: a label and a figure over a rail. */
+  .fx-fchart-rows { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .fx-fchart-rows[data-spacing="loose"] { gap: 12px; }
+  .fx-fchart-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; font-size: var(--fx-text-ui); line-height: 1.5; }
+  .fx-fchart-row-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--fx-ink) 80%, transparent); }
+  .fx-fchart-row-label[data-selected] { font-weight: var(--fx-weight-label); color: var(--fx-ink); }
+  .fx-fchart-row-figures { display: flex; flex: none; align-items: baseline; gap: 8px; }
+  .fx-fchart-row-value { flex: none; font-weight: var(--fx-weight-label); font-variant-numeric: tabular-nums; }
+  .fx-fchart-share { font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; color: var(--fx-muted); }
+  .fx-fchart-track { position: relative; width: 100%; height: 8px; overflow: hidden; border-radius: 999px; background: var(--fx-surface-2); }
+  .fx-fchart-track[data-size="lg"] { height: 10px; }
+  .fx-fchart-bar { position: absolute; inset-block: 0; left: 0; border-radius: 999px; background: var(--fx-chart-colour, var(--fx-accent)); }
+  .fx-fchart-meta { margin-top: 4px; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+  .fx-fchart-link { display: block; border-radius: var(--fx-radius); color: inherit; text-decoration: none; outline-offset: 2px; }
+  .fx-fchart-link:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); }
+  .fx-fchart-link[data-hover="label"]:hover .fx-fchart-row-label, .fx-fchart-link[data-hover="label"]:hover .fx-fchart-row-value { color: var(--fx-accent-ink); }
+
+  /* A bar cut into parts, with the card's ground as the hairline between them. */
+  .fx-fchart-stack { display: flex; width: 100%; height: 12px; overflow: hidden; border-radius: 999px; background: var(--fx-surface-2); }
+  .fx-fchart-stack[data-size="sm"] { height: 8px; }
+  .fx-fchart-segment { height: 100%; background: var(--fx-chart-colour, var(--fx-accent)); }
+  .fx-fchart-segment:first-child { border-radius: 999px 0 0 999px; }
+  .fx-fchart-segment:last-child { border-radius: 0 999px 999px 0; }
+  .fx-fchart-segment[data-after] { box-shadow: inset 2px 0 0 0 var(--fx-surface); }
+  .fx-fchart-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+  .fx-fchart-legend[data-flush] { margin: 0 0 12px; align-items: center; }
+  .fx-fchart-legend li { display: flex; align-items: center; gap: 6px; }
+  .fx-fchart-legend strong { font-weight: var(--fx-weight-label); font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--fx-ink) 80%, transparent); }
+  .fx-fchart-legend-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-fchart-swatch { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--fx-chart-colour, var(--fx-accent)); }
+
+  /* Columns and trend share the axis-and-plot frame. */
+  .fx-fchart-plotrow { display: flex; gap: 12px; }
+  .fx-fchart-scale { display: flex; flex: none; flex-direction: column-reverse; justify-content: space-between; margin: 0; padding: 0; list-style: none; font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; color: var(--fx-muted); }
+  .fx-fchart-scale li { line-height: 1; }
+  .fx-fchart-scale-pad { flex: none; font-size: var(--fx-text-xs); opacity: 0; }
+  .fx-fchart-scroll { min-width: 0; flex: 1; overflow-x: auto; }
+  .fx-fchart-columns { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--fx-line); }
+  .fx-fchart-grid { position: absolute; inset: 0; display: flex; flex-direction: column-reverse; justify-content: space-between; pointer-events: none; }
+  .fx-fchart-grid span { display: block; border-top: 1px solid color-mix(in srgb, var(--fx-line) 50%, transparent); }
+  .fx-fchart-group { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 4px; min-width: 0; height: 100%; flex: 1; }
+  .fx-fchart-column { width: 100%; max-width: 16px; border-radius: 3px 3px 0 0; background: var(--fx-chart-colour, var(--fx-accent)); }
+  .fx-fchart-xaxis { display: flex; justify-content: space-between; gap: 8px; padding-top: 6px; }
+  .fx-fchart-xaxis span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+  .fx-fchart-trend { position: relative; min-width: 0; flex: 1; }
+  .fx-fchart-trend svg { display: block; width: 100%; }
+  .fx-fchart-hit { position: absolute; display: block; width: 16px; height: 16px; transform: translate(-50%, -50%); cursor: default; }
+  .fx-fchart-point { position: absolute; left: 50%; top: 50%; display: block; width: 6px; height: 6px; border-radius: 50%; transform: translate(-50%, -50%); background: var(--fx-chart-colour, var(--fx-accent)); box-shadow: 0 0 0 2px var(--fx-surface); }
+  .fx-fchart-trend-axis { position: relative; min-width: 0; flex: 1; height: 18px; padding-top: 6px; }
+  .fx-fchart-trend-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+  .fx-fchart-trend-axis span[data-end="start"] { transform: none; }
+  .fx-fchart-trend-axis span[data-end="end"] { transform: translateX(-100%); }
+
+  .fx-fchart-gauge { display: flex; flex-direction: column; align-items: center; }
+  .fx-fchart-gauge svg { width: 100%; max-width: 220px; }
+  .fx-fchart-gauge-track { fill: none; stroke: var(--fx-surface-2); stroke-linecap: round; }
+  .fx-fchart-gauge-value { fill: var(--fx-ink); font-size: 18px; font-weight: var(--fx-weight-label); }
+  .fx-fchart-gauge-caption { margin: 4px 0 0; text-align: center; font-size: var(--fx-text-xs); color: var(--fx-muted); }
+
+  .fx-fchart-skeleton { display: grid; gap: 10px; }
+  .fx-fchart-skeleton[data-form="gauge"] { justify-items: center; gap: 8px; }
+  .fx-fchart-skeleton[data-form="funnel"] { display: flex; align-items: stretch; gap: 16px; }
+  .fx-fchart-skeleton[data-form="funnel"] > .fx-fchart-skel-labels { display: grid; flex: 1; align-content: start; gap: 8px; }
+  .fx-fchart-skel-funnel { display: flex; flex: none; flex-direction: column; justify-content: space-between; gap: 4px; width: 128px; height: 176px; }
+  .fx-fchart-skel { display: block; }
+  @media (max-width: 639px) {
+    .fx-fchart-skel-funnel { width: 64px; height: 144px; }
+  }
+}

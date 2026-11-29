@@ -1,0 +1,269 @@
+/* The showroom page's own layout. Layout only: every colour, line and type
+   size comes from the real stylesheets it imports (the lab's page rule), so
+   what you see is the shipped look and nothing the page added. */
+.sr-page { padding: 24px 32px 64px; display: grid; gap: 32px; max-width: 1240px; }
+.sr-page-frame { box-sizing: border-box; width: 100%; max-width: 1520px; padding: 24px 32px 64px; }
+.sr-page-frame .sr-page { padding: 0; max-width: 1240px; }
+.sr-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.sr-section > h2 { margin: 0; }
+.sr-lede { margin: 0; max-width: 68ch; }
+.sr-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.sr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.sr-pair { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.sr-specimen { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius, 8px); background: var(--fx-surface); }
+.sr-specimen > .sr-caption { margin: 0; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.sr-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 32px; border-bottom: 1px solid var(--fx-line); background: var(--fx-surface); position: sticky; top: 0; z-index: 10; }
+.sr-controls .sr-spacer { flex: 1; }
+.sr-swatch { display: grid; grid-template-rows: 56px auto; border: 1px solid var(--fx-line); border-radius: 8px; overflow: hidden; background: var(--fx-surface); }
+.sr-swatch > div:last-child { padding: 8px 10px; display: grid; gap: 2px; font-size: 12px; }
+.sr-mono { font-family: var(--brand-font-mono), ui-monospace, monospace; font-size: 12px; }
+.sr-heads { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.sr-heads img { width: 72px; height: 72px; }
+.sr-lockup { padding: 16px; border-radius: 8px; display: flex; align-items: center; min-height: 64px; }
+.sr-lockup img { height: 26px; }
+@media (max-width: 899px) { .sr-page, .sr-page-frame { padding: 16px; } .sr-page-frame .sr-page { padding: 0; } .sr-controls { padding: 10px 16px; } }
+html { font-family: "Source Sans 3", system-ui, sans-serif; --font-sora: "Sora"; --font-fragment-mono: "Fragment Mono"; --fx-font-mono: "Fragment Mono"; }
+.sr-h2 { font-size: 18px; }
+.sr-section > .sr-lede { font-size: 14px; line-height: 1.5; }
+.sr-wide { grid-column: 1 / -1; }
+.sr-states-wrap { overflow-x: auto; }
+.sr-states { display: grid; gap: 14px 16px; align-items: center; min-width: max-content; padding: 4px; }
+.sr-state-name { font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.sr-state-cell { min-width: 0; }
+.sr-state-cell > .fx-figures, .sr-state-cell > .fx-tiles { width: 100%; }
+.sr-rail-specimen { position: static !important; height: auto !important; width: 248px !important; padding: 12px; border-radius: 12px; }
+/* The go-to hint is fixed to the foot of the screen; its specimen sits in the page. */
+.sr-go-hint-specimen { position: static !important; transform: none !important; width: fit-content; }
+.sr-stack { display: grid; gap: 12px; }
+/* A bell's panel set in a specimen rather than a popover: the frame's width, up to the panel's own 400px. */
+.sr-panel-fit > .fx-notif { width: min(400px, 100%); }
+.sr-table-mini td, .sr-table-mini th { white-space: nowrap; }
+.sr-cols-7 { display: grid; grid-template-columns: 140px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: stretch; overflow-x: auto; }
+.sr-chip-swatch { height: 36px; border-radius: 6px; }
+.sr-num { font-variant-numeric: tabular-nums; }
+.sr-link { color: var(--fx-accent-ink); font-weight: 600; font-size: 14px; text-decoration: none; }
+.sr-link:hover { text-decoration: underline; }
+.sr-link:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: 3px; }
+.sr-end { justify-self: end; }
+.sr-people { list-style: none; margin: 0; padding: 0; display: grid; }
+.sr-people > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--fx-line-soft); }
+.sr-people > li:last-child { border-bottom: 0; }
+.sr-identity { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.sr-identity-card { display: grid; gap: 12px; padding: 16px; align-content: start; }
+.sr-identity-card[aria-current="true"] { box-shadow: 0 0 0 2px var(--fx-accent); }
+.sr-identity-head { display: flex; align-items: center; gap: 12px; }
+.sr-story { margin: 0; max-width: 68ch; font-size: 14px; line-height: 1.5; color: var(--fx-ink-2, var(--fx-ink)); }
+.sr-on-rail { background: var(--brand-v9-rail); }
+.sr-on-paper { background: var(--brand-v9-paper, var(--fx-surface)); border: 1px solid var(--fx-line); }
+.sr-lockup .fx-rail-lockup { display: grid; gap: 6px; justify-items: start; }
+.sr-lockup .fx-rail-lockup img { height: 26px; width: auto; }
+.sr-lockup .fx-rail-lockup img.fx-rail-byline { height: 13px; }
+.sr-swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.sr-swatches .sr-swatch { grid-template-rows: 36px auto; }
+.sr-swatches .sr-swatch > div:last-child { padding: 6px; font-size: 11px; }
+.sr-role { display: flex; align-items: center; gap: 10px; }
+.sr-dot { flex: none; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--fx-line); }
+.sr-bleed { margin: 0; border-radius: 12px; border: 1px solid var(--fx-line); }
+.fx-head-band .fx-page-desc { max-width: 80ch; }
+.sr-crumbs { display: flex; gap: 8px; font-size: 14px; color: var(--fx-muted); }
+.sr-crumbs [aria-current] { color: var(--fx-ink); font-weight: 600; }
+
+/* Keep a wide state matrix inside its specimen, including on a phone. */
+.sr-page, .sr-section, .sr-specimen, .sr-states-wrap { min-width: 0; }
+.sr-page { box-sizing: border-box; width: 100%; }
+.sr-states-wrap { max-width: 100%; }
+/* The scroller is also the containing block, so a visually hidden select or label inside a cell is clipped with the rest. */
+.sr-states-wrap { position: relative; }
+.sr-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+
+.sr-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sr-icon-grid > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+  color: var(--fx-ink);
+}
+.sr-icon-grid code {
+  font-size: 12px;
+  color: var(--fx-muted);
+}
+
+/* Documentation furniture is local; the specimens keep the library's own look. */
+body { margin: 0; }
+.sr-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); align-items: start; }
+.sr-specimen { align-content: start; justify-items: start; box-sizing: border-box; }
+/* A live menu, popover or tooltip is a child of its specimen in the DOM but floats in the top layer, sized by its own
+   rules: stretching it to the specimen's width (which, for a fixed panel, means the viewport) is not its look. */
+.sr-specimen > :not([popover]), .sr-specimen > .sr-force > :not([popover]) { min-width: 0; max-width: 100%; }
+.sr-specimen > :is(div, form, section, nav, ul, ol, fieldset, details):not([popover]), .sr-specimen > .sr-force > :is(div, form, section, nav, ul, ol, fieldset, details):not([popover]) { width: 100%; box-sizing: border-box; }
+.sr-specimen > :is(button, a, span) { justify-self: start; }
+.sr-document-composition { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 32px; align-items: start; margin-top: 24px; }
+.sr-document-composition > * { min-width: 0; }
+.sr-component-docs { display: grid; gap: 20px; min-width: 0; padding-top: 24px; border-top: 1px solid var(--fx-line); scroll-margin-top: 80px; }
+.sr-component-docs h3, .sr-do-dont h4, .sr-do-dont p { margin: 0; }
+.sr-component-docs h3 { font-size: 16px; }
+.sr-component-docs h3 .sr-link { font-size: inherit; }
+.sr-usage { min-width: 0; tab-size: 2; }
+.sr-props { min-width: 0; }
+.sr-props code { font: 12px/1.5 var(--fx-font-mono, monospace); white-space: pre-wrap; overflow-wrap: break-word; }
+.sr-props td { white-space: normal; vertical-align: top; overflow-wrap: break-word; }
+.sr-props .sr-prop-type { font-size: 11px; }
+.sr-prop-required { display: block; margin-top: 4px; font-size: 11px; color: var(--fx-muted); }
+.sr-native-toggle { display: flex; align-items: center; gap: 8px; width: fit-content; margin-bottom: 12px; font-size: 12px; color: var(--fx-muted); }
+.sr-do-dont { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.sr-do-dont p { font-size: 14px; line-height: 1.5; }
+.sr-do-dont h4 { font-size: 14px; }
+.sr-example-body { min-width: 0; }
+.sr-marker-example { padding: 12px; border: 1px solid var(--fx-line); }
+.sr-wrong-marker { border-inline-start: 3px solid var(--fx-ink); }
+.sr-catalogue-family { display: grid; gap: 12px; margin-top: 28px; }
+.sr-catalogue { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.sr-catalogue-card { position: relative; display: grid; grid-template-rows: 156px auto; gap: 2px; min-width: 0; padding: 12px 12px 14px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); }
+.sr-catalogue-card:hover { border-color: var(--fx-accent); }
+/* The name is the card's one link; it covers the card so the whole tile opens the component. */
+.sr-catalogue-card > a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.sr-catalogue-card:has(> a:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.sr-catalogue-card > a:focus-visible { outline: none; }
+/* A thumbnail is the live example at 0.75, centred on the panel: the stage is 4/3 of the panel, scaled back to fit it. */
+.sr-thumbnail { position: relative; overflow: hidden; margin-bottom: 8px; border-radius: calc(var(--fx-radius) - 2px); background: var(--fx-panel, var(--fx-surface-2)); pointer-events: none; }
+.sr-thumbnail-stage { position: absolute; inset: 0 auto auto 0; box-sizing: border-box; width: 133.333%; height: 133.333%; padding: 20px; display: grid; align-content: safe center; justify-items: center; gap: 12px; transform: scale(.75); transform-origin: 0 0; }
+.sr-thumbnail-stage > * { min-width: 0; max-width: 100%; }
+.sr-thumbnail-stage > :is(div, form, section, nav, ul, ol, fieldset, details, figure, table, dl, article, header, footer, aside) { width: 100%; box-sizing: border-box; }
+.sr-thumbnail-helper { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--fx-accent); }
+.sr-thumbnail-helper > span { font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.sr-rail-tools { display: grid; gap: 10px; min-width: 0; }
+.sr-rail-search { display: block; min-width: 0; }
+.sr-rail-search input { width: 100%; min-width: 0; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--fx-rail-ink, var(--fx-ink)); background: var(--fx-rail-raise, var(--fx-surface)); border: 1px solid var(--fx-rail-line, var(--fx-line)); border-radius: var(--fx-radius); }
+.sr-rail-search input::placeholder, .sr-search-result { color: var(--fx-rail-ink-2, var(--fx-muted)); }
+.sr-rail-search input:focus-visible { outline: var(--fx-focus-width) solid var(--fx-rail-mark, var(--fx-focus)); outline-offset: 2px; }
+.sr-search-result { font-size: 12px; }
+.sr-mobile-picker { display: none; }
+@media (max-width: 639px) {
+  .sr-desktop-picker { display: none; }
+  .sr-mobile-picker { display: block; }
+  .sr-document-composition, .sr-do-dont { grid-template-columns: minmax(0, 1fr); }
+  .sr-document-composition > nav { position: static; }
+  .sr-identity { grid-template-columns: minmax(0, 1fr); }
+}
+.sr-states-wrap { width: 100%; contain: inline-size; }
+.sr-mobile-search { display: block; position: relative; margin: 12px 16px 0; }
+.sr-search-pages { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--fx-line); background: var(--fx-surface); }
+/* Inline groups keep their own intrinsic width, even in a specimen column. */
+.sr-specimen > :is(.fx-segmented, .fx-seg, .fx-filter-menu, .fx-toggle-group) { width: fit-content; }
+@media (max-width: 639px) {
+  .sr-topbar { height: auto; min-height: 52px; flex-wrap: wrap; padding: 10px 16px; gap: 8px; }
+  .sr-topbar > .fx-pagebar-end { width: 100%; max-width: 100%; margin-inline-start: 0; }
+  .sr-topbar .fx-pagebar-actions { flex-wrap: wrap; overflow: visible; gap: 8px; }
+}
+
+@media (max-width: 899px) { .sr-component-docs { scroll-margin-top: 200px; } }
+
+/* The icon gallery (documentation furniture, never shipped with the kit). */
+.sr-icon-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 176px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.sr-icon-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+  color: var(--fx-ink);
+  font-family: var(--fx-font-body, "Source Sans 3"), sans-serif;
+}
+.sr-icon-name {
+  display: block;
+  align-self: stretch;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--fx-font-mono, "Fragment Mono"), monospace;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.sr-icon-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+.sr-icon-sample { display: grid; justify-items: center; gap: 8px; }
+.sr-icon-sample > span { font-size: 12px; font-weight: 500; color: var(--fx-muted); }
+.sr-icon-results { margin: 0; font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--fx-muted); }
+.sr-icon-tile > button:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+
+/* Body text is the UI's 14px, so an unwrapped specimen line never reads larger than the components beside it. */
+body { font-size: 14px; line-height: 1.5; color: var(--fx-ink); }
+
+/* The page's contents: the library's AnchorNav, a sticky column beside the sections on wide screens and a
+   disclosure above them on narrow ones (kit.tsx switches at the same 1280px). */
+.sr-page-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; min-width: 0; max-width: 1240px; }
+.sr-contents { min-width: 0; }
+@media (min-width: 1280px) {
+  .sr-page-layout[data-contents] { grid-template-columns: minmax(0, 1fr) 220px; gap: 32px; max-width: none; }
+  .sr-page-layout[data-contents] > .sr-contents { grid-column: 2; grid-row: 1; }
+  .sr-page-layout[data-contents] > .sr-page { grid-column: 1; grid-row: 1; }
+}
+.sr-section, .sr-in-use { scroll-margin-top: 72px; }
+
+/* "In use": the page's composition comes first, set apart from the component reference below it. */
+.sr-in-use { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; min-width: 0; padding-bottom: 32px; border-bottom: 1px solid var(--fx-line); }
+.sr-in-use-label { margin: 0 0 -24px; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+
+/* A canon reference page's note sits under the top bar, above its head. */
+.sr-superseded { margin: 0; border-radius: 0; border-inline: 0; border-top: 0; }
+
+/* An overlay's open state drawn in place (kit.tsx OpenStage). The surface keeps its own classes; the stage stands in
+   for the window and replaces only the top-layer placement. The scrim is the chassis' own. */
+.sr-stage { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; box-sizing: border-box; width: 100%; min-height: 160px; padding: 16px; overflow: hidden; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-ground, var(--fx-surface-2)); }
+.sr-stage[data-align="center"] { align-items: center; }
+.sr-stage[data-align="end"] { align-items: flex-end; }
+.sr-stage[data-modal] { align-items: stretch; min-height: 300px; padding: 24px 0; background: linear-gradient(var(--fx-scrim), var(--fx-scrim)), var(--fx-ground, var(--fx-surface-2)); }
+.sr-stage[data-edge] { flex-direction: row; justify-content: flex-end; min-height: 380px; padding: 0; }
+.sr-stage[data-edge="start"] { justify-content: flex-start; }
+.sr-stage > .fx-dialog { position: relative; opacity: 1; transform: none; transition: none; }
+.sr-stage > .fx-dialog-drawer { display: flex; flex-direction: column; max-width: 92%; height: auto; max-height: none; margin: 0; }
+.sr-stage > :is(.fx-popover, .fx-tooltip) { position: relative; inset: auto; }
+/* The window caps a floating panel at its own width; on the stage, the stage is the window. */
+.sr-stage > .fx-popover { max-width: min(380px, 100%); }
+.sr-stage > .fx-tooltip { max-width: min(280px, 100%); }
+@media (max-width: 639px) { .sr-stage[data-modal]:not([data-edge]) { padding-bottom: 0; } }
+
+/* The Motion page: a live screen arriving, the timing demos, the specimens and the fox's moments. */
+.sr-motion-arrive { display: grid; gap: 10px; min-width: 0; }
+.sr-motion-arrive-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.sr-motion-frame { position: relative; overflow: hidden; border-radius: var(--fx-radius-lg); box-shadow: 0 0 0 1px var(--fx-line); background: var(--fx-surface); }
+.sr-motion-frame iframe { position: absolute; inset: 0 auto auto 0; border: 0; transform-origin: 0 0; pointer-events: none; }
+.sr-motion-run { display: inline-flex; align-items: center; gap: 8px; }
+.sr-motion-track { position: relative; display: block; width: 100px; height: 12px; border-radius: 999px; background: var(--fx-surface-2); }
+.sr-motion-dot { position: absolute; inset-block-start: 0; inset-inline-start: 0; width: 12px; height: 12px; border-radius: 999px; background: var(--fx-muted); }
+.sr-motion-rules { display: grid; gap: 8px; margin: 0; padding-inline-start: 20px; max-width: 72ch; font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); }
+.sr-motion-note { margin: 0; max-width: 72ch; color: var(--fx-muted); font-size: 14px; }
+.sr-motion-specimens { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.sr-motion-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.sr-motion-foxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.sr-motion-fox { display: grid; justify-items: center; gap: 8px; margin: 0; padding: 16px 8px; border: 1px solid var(--fx-line-soft); border-radius: var(--fx-radius-lg); text-align: center; }
+.sr-motion-fox figcaption { display: grid; gap: 2px; font-size: 13px; color: var(--fx-muted); }
+.sr-motion-fox figcaption strong { color: var(--fx-ink); font-weight: 600; }
+.sr-motion-token { white-space: nowrap; }

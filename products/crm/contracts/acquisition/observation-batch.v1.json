@@ -1,0 +1,25 @@
+{
+  "leaseToken": "lease-token-0123456789abcdef0123456789",
+  "contractVersion": 1,
+  "sequence": 0,
+  "observations": [
+    {
+      "externalId": "4421631454",
+      "jobUrl": "https://www.linkedin.com/jobs/view/4421631454",
+      "jobTitle": "Customer Support Specialist",
+      "companyName": "Example SARL",
+      "companyUrl": "https://www.linkedin.com/company/example",
+      "sourceCompanyId": null,
+      "location": "Dubai, United Arab Emirates",
+      "publishedAt": "2026-07-21T08:00:00Z",
+      "isRemote": false,
+      "jobType": "fulltime",
+      "descriptionExcerpt": "Support customers and improve repetitive service workflows.",
+      "observedAt": "2026-07-21T12:00:00Z",
+      "metadata": {
+        "searchTerm": "customer support",
+        "queryLocation": "United Arab Emirates"
+      }
+    }
+  ]
+}

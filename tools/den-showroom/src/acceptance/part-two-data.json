@@ -1,0 +1,642 @@
+{
+  "conversations": [
+    [
+      "Daniel Osei",
+      "Stove won't light after cleaning",
+      "Tried that, still nothing. Just a hiss but no flame.",
+      "open",
+      "agent",
+      "",
+      "Customer support",
+      "2026-10-15T11:13",
+      "2026-10-15T11:13"
+    ],
+    [
+      "Isabel Moreno",
+      "Waterproofing reproofing advice",
+      "My jacket isn't beading water any more. Should I wash it or reproof it, and which product do you recommend?",
+      "open",
+      "people",
+      "",
+      "Customer support",
+      "2026-10-15T11:10",
+      "2026-10-15T11:10"
+    ],
+    [
+      "Marcus Webb",
+      "Where is my order NW-48177?",
+      "Thanks. I'm heading off on Saturday so I really need the boots before Friday. Is there anything else you can do?",
+      "open",
+      "people",
+      "Priya Shah",
+      "Customer support",
+      "2026-10-15T10:57",
+      "2026-10-15T10:57"
+    ],
+    [
+      "Hannah Lindqvist",
+      "Tent pole snapped on first trip",
+      "Order number is NW-48213 if that helps. Photos coming.",
+      "open",
+      "people",
+      "",
+      "Customer support",
+      "2026-10-15T10:41",
+      "2026-10-15T10:43"
+    ],
+    [
+      "Ravi Patel",
+      "Zip broke on the Torridon jacket",
+      "Replacement please, if the same colour is in stock (slate, size M).",
+      "open",
+      "people",
+      "Maya Okafor",
+      "Returns and warranty",
+      "2026-10-15T10:34",
+      "2026-10-15T10:34"
+    ],
+    [
+      "Elena Russo",
+      "Group order: 28 waterproof jackets for DofE",
+      "Brilliant. Sizes: 6 XS, 10 S, 8 M, 4 L. Delivery to the school reception. Do you need a purchase order first?",
+      "open",
+      "people",
+      "Tom Brennan",
+      "Sales and group orders",
+      "2026-10-15T10:29",
+      "2026-10-15T10:29"
+    ],
+    [
+      "Lucy Evans",
+      "Refund not received after 10 days",
+      "My bank says nothing is pending. Can you send me a reference number?",
+      "open",
+      "people",
+      "Tom Brennan",
+      "Returns and warranty",
+      "2026-10-15T08:19",
+      "2026-10-15T08:19"
+    ],
+    [
+      "Fatima Noor",
+      "Club kit with our logo",
+      "Hi there, our running club (about 60 members) wants branded running vests. Do you do custom printing, and what's the minimum order?",
+      "open",
+      "people",
+      "",
+      "Sales and group orders",
+      "2026-10-15T08:19",
+      "2026-10-15T08:19"
+    ],
+    [
+      "Megan Price",
+      "Gift card balance",
+      "You can check it at checkout: enter the 16-digit code and the balance appears before you pay.",
+      "waiting",
+      "agent",
+      "",
+      "Customer support",
+      "",
+      "2026-10-15T06:20"
+    ],
+    [
+      "Ben Harris",
+      "Can't log in to my account",
+      "Thanks Ben. It looks like your account is registered under ben.harris@googlemail.com rather than gmail.com.",
+      "waiting",
+      "people",
+      "Priya Shah",
+      "Customer support",
+      "",
+      "2026-10-14T12:09"
+    ],
+    [
+      "George Allen",
+      "Wrong colour delivered",
+      "Arrived, fits great. Navy is in the post.",
+      "resolved",
+      "people",
+      "Priya Shah",
+      "Returns and warranty",
+      "",
+      "2026-10-14T09:19"
+    ],
+    [
+      "Oliver Grant",
+      "Return label not working",
+      "Sorry about that, Oliver. I've issued a fresh label, it should be in your inbox now.",
+      "waiting",
+      "people",
+      "Priya Shah",
+      "Returns and warranty",
+      "",
+      "2026-10-14T09:19"
+    ],
+    [
+      "James Whitaker",
+      "Trade account for our guiding company",
+      "Thanks James. Trade accounts get 20% off list, 30-day invoicing, and a dedicated rep.",
+      "waiting",
+      "people",
+      "Tom Brennan",
+      "Sales and group orders",
+      "",
+      "2026-10-13T14:19"
+    ]
+  ],
+  "stages": [
+    {
+      "name": "Discovery booked",
+      "lead": true,
+      "dot": "gray",
+      "leads": [
+        [
+          "Belle Epoque Events",
+          "Emma Dubois",
+          "Priya Raman"
+        ],
+        [
+          "Zagros Build",
+          "Faisal Rahimi",
+          "Youssef Amari"
+        ],
+        [
+          "Peak Logistics",
+          "Hassan Farouk",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "Discovery sat",
+      "lead": true,
+      "dot": "gray",
+      "leads": [
+        [
+          "Koi Games",
+          "Hiroshi Sato",
+          "Anselm Clarke",
+          true
+        ]
+      ]
+    },
+    {
+      "name": "Qualified",
+      "dot": "blue",
+      "prob": 5,
+      "total": 325000,
+      "deals": [
+        [
+          "Pearl Textiles",
+          "Prototype audit",
+          60000,
+          null,
+          "Anselm Clarke",
+          50,
+          0
+        ],
+        [
+          "Gulf Auto Parts",
+          "Prototype audit",
+          45000,
+          null,
+          "Anselm Clarke",
+          50,
+          0
+        ],
+        [
+          "Nordic Retail",
+          "CRM rollout",
+          40000,
+          null,
+          "Anselm Clarke",
+          50,
+          0
+        ],
+        [
+          "Sandline Properties",
+          "Production sprint",
+          36000,
+          "2026-10-27",
+          "Youssef Amari",
+          54,
+          7
+        ],
+        [
+          "Kestrel Health",
+          "Production sprint",
+          28000,
+          "2026-10-16",
+          "Maya Chen",
+          37,
+          4
+        ]
+      ],
+      "more": 7
+    },
+    {
+      "name": "Scoping / Audit",
+      "dot": "teal",
+      "prob": 10,
+      "total": 105000,
+      "deals": [
+        [
+          "Tidewater Agritech",
+          "Production sprint",
+          54000,
+          "2026-11-18",
+          "Anselm Clarke",
+          88,
+          13
+        ],
+        [
+          "Vltava Labs",
+          "Production sprint",
+          29000,
+          "2026-10-12",
+          "Maya Chen",
+          84,
+          2
+        ],
+        [
+          "Lumen Studio",
+          "Production sprint",
+          22000,
+          "2026-11-07",
+          "Priya Raman",
+          71,
+          10
+        ]
+      ]
+    },
+    {
+      "name": "POC",
+      "dot": "orange",
+      "prob": 15,
+      "total": 108000,
+      "deals": [
+        [
+          "Verde Mobility",
+          "Production sprint",
+          67000,
+          "2026-10-11",
+          "Youssef Amari",
+          47,
+          19
+        ],
+        [
+          "Oasis Dental Group",
+          "Production sprint",
+          41000,
+          "2026-11-29",
+          "Maya Chen",
+          30,
+          16
+        ]
+      ]
+    }
+  ],
+  "calendar": {
+    "7": [
+      [
+        "16:00",
+        "Company all-hands",
+        "internal",
+        "done"
+      ]
+    ],
+    "8": [
+      [
+        "10:00",
+        "Incident review: sync outage",
+        "internal",
+        "done"
+      ]
+    ],
+    "9": [
+      [
+        "15:00",
+        "Meridian Logistics intro",
+        "external",
+        "done"
+      ]
+    ],
+    "10": [
+      [
+        "11:00",
+        "Sales pipeline sync",
+        "internal",
+        "cxl"
+      ]
+    ],
+    "11": [
+      [
+        "12:00",
+        "Vendor demo: rostering API",
+        "external",
+        "failed"
+      ]
+    ],
+    "12": [
+      [
+        "13:00",
+        "Q1 roadmap planning",
+        "internal",
+        "done"
+      ]
+    ],
+    "13": [
+      [
+        "09:30",
+        "Engineering standup",
+        "internal",
+        "done"
+      ],
+      [
+        "14:00",
+        "BrightPath integration kickoff",
+        "external",
+        "done"
+      ]
+    ],
+    "14": [
+      [
+        "11:00",
+        "Q4 pricing review with Halcyon Health",
+        "external",
+        "done",
+        "sel"
+      ],
+      [
+        "16:00",
+        "Backend hiring debrief",
+        "internal",
+        "done"
+      ]
+    ],
+    "15": [
+      [
+        "09:30",
+        "Engineering standup",
+        "internal",
+        "done"
+      ]
+    ],
+    "16": [
+      [
+        "10:00",
+        "Product weekly",
+        "internal",
+        "join"
+      ],
+      [
+        "14:30",
+        "Meridian Logistics discovery call",
+        "external",
+        "join"
+      ]
+    ],
+    "17": [
+      [
+        "11:00",
+        "Design review: scheduling screens",
+        "internal",
+        "skip"
+      ]
+    ],
+    "20": [
+      [
+        "15:00",
+        "Halcyon Health contract redline",
+        "external",
+        "join"
+      ]
+    ],
+    "21": [
+      [
+        "09:30",
+        "BrightPath partnership check-in",
+        "external",
+        "join"
+      ]
+    ],
+    "22": [
+      [
+        "16:00",
+        "Priya / Marcus 1:1",
+        "personal",
+        "join",
+        "lock"
+      ]
+    ]
+  },
+  "versions": [
+    [
+      5,
+      "2026-10-30T15:11",
+      "30 Oct 15:11",
+      "objections: weekly refresh to 30 Oct, two new quotes and the counts per source"
+    ],
+    [
+      4,
+      "2026-10-27T07:55",
+      "27 Oct 07:55",
+      "objections: refresh to 27 Oct, with every quote checked against its call transcript, a summary mark on each paraphrase, the in-house theme split by company size and a follow-up question beside each theme"
+    ],
+    [
+      3,
+      "2026-10-05T20:48",
+      "5 Oct 20:48",
+      "objections: refresh to 5 Oct; summaries are marked as such"
+    ],
+    [
+      2,
+      "2026-10-01T21:19",
+      "1 Oct 21:19",
+      "objections: refresh to 1 Oct, with the not-now theme split from in-house"
+    ],
+    [
+      1,
+      "2026-09-25T08:27",
+      "25 Sep 08:27",
+      "objections: first import of the running list, from meetings, calls and lead notes"
+    ]
+  ],
+  "callEvents": [
+    [
+      -7,
+      "Call routed",
+      "Support line queue",
+      "11:21:02"
+    ],
+    [
+      0,
+      "Recording started",
+      null,
+      "11:21:09"
+    ],
+    [
+      4,
+      "Joined the call",
+      "Priya Shah",
+      "11:21:13",
+      "Agent"
+    ],
+    [
+      151,
+      "Hold confirmed",
+      "Agent's hold",
+      "11:23:40",
+      "Customer"
+    ],
+    [
+      192,
+      "Resume confirmed",
+      "Agent's hold",
+      "11:24:21",
+      "Customer"
+    ],
+    [
+      367,
+      "Agent hung up",
+      "Priya Shah",
+      "11:27:16",
+      "Agent"
+    ],
+    [
+      374,
+      "Call ended",
+      null,
+      "11:27:23"
+    ],
+    [
+      null,
+      "Recording imported",
+      "Two channels, 6:14",
+      "11:27:58"
+    ],
+    [
+      null,
+      "Wrap-up recorded",
+      "Resolved · Priya Shah",
+      "11:28:30"
+    ]
+  ],
+  "utterances": [
+    [
+      6,
+      "priya",
+      "Northwind Outdoor, this is Priya. How can I help?"
+    ],
+    [
+      11,
+      "caller",
+      "Hi, I chatted with someone earlier. My order was meant to arrive Tuesday and the tracking hasn't moved since Monday."
+    ],
+    [
+      24,
+      "priya",
+      "I'm sorry about that. I can see your chat from this morning. Can I take the order number?"
+    ],
+    [
+      101,
+      "caller",
+      "It's NW-48177. The boots, and a pack cover."
+    ],
+    [
+      118,
+      "priya",
+      "Thanks. It's at the Daventry hub after a sorting delay. Let me check with the courier, one moment."
+    ],
+    [
+      196,
+      "priya",
+      "Good news: they'll deliver Friday. The ticket is DPD-99120 if you need it."
+    ]
+  ],
+  "signers": [
+    {
+      "n": "Priya Raman",
+      "idx": 1,
+      "steps": [
+        [
+          "Sent",
+          "11:42"
+        ],
+        [
+          "Viewed",
+          "11:42"
+        ],
+        [
+          "Signed",
+          "11:42"
+        ]
+      ],
+      "note": "Typed signature · 2 fields filled · from 192.0.2.2"
+    },
+    {
+      "n": "Marcus Ellery",
+      "idx": 2,
+      "steps": [
+        [
+          "Sent",
+          "11:42"
+        ],
+        [
+          "Viewed",
+          "11:43"
+        ],
+        [
+          "Signed",
+          null
+        ]
+      ],
+      "note": "Invite sent, no delivery receipt yet",
+      "wait": true
+    }
+  ],
+  "audit": [
+    [
+      "eye",
+      "info",
+      "<b>Marcus Ellery</b> opened the link and viewed it",
+      "From 192.0.2.224",
+      "11:43:33"
+    ],
+    [
+      "signature",
+      "ok",
+      "<b>Priya Raman</b> signed",
+      "Typed signature, signature and date fields, by email link",
+      "11:42:56"
+    ],
+    [
+      "badge-check",
+      "",
+      "<b>Priya Raman</b> accepted the e-signature consent",
+      "Consent text version 1",
+      "11:42:55"
+    ],
+    [
+      "eye",
+      "",
+      "<b>Priya Raman</b> opened the link and viewed it",
+      "From 192.0.2.2",
+      "11:42:55"
+    ],
+    [
+      "send",
+      "",
+      "Sent to <b>Priya Raman</b> and <b>Marcus Ellery</b>",
+      "By Dana Whitfield",
+      "11:42:52"
+    ],
+    [
+      "file-plus-2",
+      "",
+      "Created by <b>Dana Whitfield</b>",
+      "2 pages, 4 fields",
+      "11:42:50"
+    ]
+  ]
+}

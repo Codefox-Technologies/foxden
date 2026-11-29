@@ -1,0 +1,2081 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* Brand tokens — @codefox/brand (packages/brand), the single source of truth,
+   reached through the committed packages/brand symlink. Fennec is a DEN
+   product wearing its own theme (Dorian): an indigo accent over
+   cool neutrals, with status colours, categorical tags and chart steps —
+   `--brand-fennec-*`, from the `theme` in tokens/products.json. Never
+   hand-type a hex below — derive every value from the --brand-* tokens.
+   Loaded before the token blocks so their var() references resolve. */
+@import "../../packages/brand/dist/core.css";
+@import "../../packages/brand/dist/product-fennec.css";
+/* The den chassis and the suite's control layer: `Button`, `Input`, `Field`,
+   `Card`, `Badge` in components/ui.tsx are @codefox/brand's react/controls,
+   drawn with the `fx-*` classes, as are the feedback surfaces (page head,
+   empty state, stat tile, skeleton: react/feedback.tsx and Skeleton.tsx). The
+   chassis' paper and ink are re-pointed at Fennec's cool neutrals in :root
+   below; the accent roles follow product-fennec.css on their own. */
+@import "../../packages/brand/css/den.css";
+@import "../../packages/brand/css/ui.css";
+/* The suite's bug-report button and dialog. Every colour in it is
+   `var(--fx-*, <brand token>)`, so it now wears the chassis above. Every class
+   name is `fxbug-*`. */
+@import "../../packages/brand/css/bug-report.css";
+/* The suite's "updated to version" notice (react/Updates.tsx). */
+@import "../../packages/brand/css/updates.css";
+/* The suite shell: Fennec's rail is the shared `Rail`
+   (packages/brand/react/Rail.tsx), drawn by shell.css in chassis vars only.
+   The chassis and control layer it reads — and the suite's overlays
+   (`react/Dialog.tsx`, `react/Popover.tsx`) wear — are imported above. */
+@import "../../packages/brand/css/shell.css";
+/* The suite's `ico-*` icon-motion keyframes, shared with the den chassis and
+   the other products that mirror the rail-hover block below. Only the
+   keyframes are shared — the preamble, the hover floor and every per-icon
+   rule stay here, because the nth-child indices are read from Fennec's own
+   installed lucide and are not portable between products. */
+@import "../../packages/brand/css/icon-motion.css";
+/* The suite's ⌘K palette and shortcut sheet, on the chassis above: indigo on
+   Fennec's neutrals with no mapping. Only the dark theme (a `.dark` class here, not the
+   media query den-dark.css answers) is re-pointed, at the end of this file. */
+@import "../../packages/brand/css/palette.css";
+/* Den canon v9 (locked),
+   after everything above, in the order den-v9.css documents: the v9 tokens,
+   den-v9.css (which re-points the --fx-* roles at them and restyles the
+   chassis' classes), then the den library's kit (css/kit.css), whose families
+   read those roles. Every v9 rule is scoped under :root[data-den="v9"], and
+   the canon is light only, so the pre-paint script and lib/theme.ts set the
+   attribute only while Fennec draws light. The dark theme keeps its look. */
+@import "../../packages/brand/dist/v9/core.css";
+@import "../../packages/brand/dist/v9/product-fennec.css";
+@import "../../packages/brand/css/den-v9.css";
+@import "../../packages/brand/css/kit.css";
+
+@custom-variant dark (&:is(.dark *));
+/* `v9:` is a rule for den canon v9 alone, which the dark theme never wears
+   (data-den is on only while Fennec draws light). */
+@custom-variant v9 (&:is([data-den="v9"] *));
+
+:root {
+  color-scheme: light;
+
+  /* Fennec's theme, light: white surfaces on a very light cool grey, near-black
+     ink, two reading greys and light hairlines (--brand-fennec-*), with the
+     indigo accent from product-fennec.css. */
+  --background: var(--brand-fennec-ground-light);
+  --foreground: var(--brand-fennec-ink-light);
+  --card: var(--brand-fennec-surface-light);
+  --card-foreground: var(--brand-fennec-ink-light);
+  --popover: var(--brand-fennec-surface-light);
+  --popover-foreground: var(--brand-fennec-ink-light);
+  /* White on the indigo fill (6.00:1), the same in both themes. */
+  --primary: var(--brand-accent-fill);
+  --primary-foreground: var(--brand-machine-foreground);
+  --secondary: var(--brand-fennec-surface2-light);
+  --secondary-foreground: var(--brand-fennec-ink-light);
+  --muted: var(--brand-fennec-surface2-light);
+  /* The reading grey: 6.24:1 on the ground, 5.91:1 on surface-2. It was a
+     56% mix of ink at 3.8:1. */
+  --muted-foreground: var(--brand-fennec-muted-light);
+  --accent: color-mix(in srgb, var(--brand-accent) 12%, var(--brand-fennec-surface-light));
+  --accent-foreground: var(--brand-accent-ink);
+  --destructive: var(--brand-fennec-danger-light);
+  --border: var(--brand-fennec-line-light);
+  --input: var(--brand-fennec-line-strong-light);
+  --ring: var(--brand-accent-ink);
+  /* The chart kit's status marks (components/charts.tsx: warning, good,
+     neutral, serious; --chart-1 stays shadcn's accent role) and the Reports'
+     pictures (reports/viz.tsx: focus, rest, good, bad). Green and red are a
+     win and a loss, amber a warning: never a second series. Run through the
+     dataviz validator, all pairs, as focus/good/bad on the white card: CVD
+     dE 11.4, normal-vision dE 27.1; on the dark card: CVD dE 11.4,
+     normal-vision dE 24.3. The grey sits below 3:1 on purpose and never
+     carries a number without a label; the warning mark (2.36:1 on white)
+     always comes with its label. `--viz-focus` is the pipeline's hue until a
+     card names its family (data-viz, below). */
+  --chart-1: var(--brand-accent);
+  --chart-2: var(--brand-fennec-viz-warn-light);
+  --chart-3: var(--brand-fennec-viz-good-light);
+  --chart-4: color-mix(in srgb, var(--brand-fennec-ink-light) 52%, var(--brand-fennec-ground-light));
+  --chart-5: var(--brand-fennec-viz-bad-light);
+  --viz-focus: var(--viz-pipeline);
+  --viz-rest: var(--brand-fennec-viz-rest-light);
+  --viz-good: var(--brand-fennec-viz-good-light);
+  --viz-bad: var(--brand-fennec-viz-bad-light);
+  /* The categorical set, for a chart whose parts are separate things (a
+     reason, a source) rather than one thing and the rest. Used in this order
+     and never cycled: indigo, teal, orange, pink, yellow, blue, green, purple.
+     Validated (dataviz validate_palette.js, adjacent pairs) on the white card:
+     CVD dE 14.4, normal-vision dE 17.8, all 8 at 3:1 or more; on the dark
+     card #14161B: CVD dE 14.5, normal-vision dE 16.7, all at 3:1 or more. The
+     first three hold as all pairs too (light CVD 14.4 / normal 26.0, dark
+     14.5 / 20.4), so a scatter or a map takes three at most. */
+  --viz-cat-1: var(--brand-fennec-chart-1-light);
+  --viz-cat-2: var(--brand-fennec-chart-2-light);
+  --viz-cat-3: var(--brand-fennec-chart-3-light);
+  --viz-cat-4: var(--brand-fennec-chart-4-light);
+  --viz-cat-5: var(--brand-fennec-chart-5-light);
+  --viz-cat-6: var(--brand-fennec-chart-6-light);
+  --viz-cat-7: var(--brand-fennec-chart-7-light);
+  --viz-cat-8: var(--brand-fennec-chart-8-light);
+  /* The chart families (common/tones.ts VIZ_FAMILIES, Dorian): each
+     thing a chart measures wears one slot of the set above wherever it is
+     drawn. Every pairing that shares a chart passes the validator in both
+     themes (adjacent pairs, worst): outreach and pipeline CVD dE 32.5 /
+     normal 38.2 (dark 29.4 / 31.0); leads and pipeline 21.2 / 26.0
+     (16.4 / 20.4); pipeline, AI, won 11.1 / 20.7 (dark the same); leads
+     and a loss 14.1 / 29.3; partners and a clawback 25.8 / 25.7
+     (24.4 / 24.5); email and a completed sequence 14.2 / 15.1. Green is
+     no family: it would stand beside a win's green. */
+  --viz-pipeline: var(--brand-fennec-chart-1-light);
+  --viz-leads: var(--brand-fennec-chart-2-light);
+  --viz-outreach: var(--brand-fennec-chart-3-light);
+  --viz-meetings: var(--brand-fennec-chart-4-light);
+  --viz-ai: var(--brand-fennec-chart-5-light);
+  --viz-emails: var(--brand-fennec-chart-6-light);
+  --viz-partners: var(--brand-fennec-chart-8-light);
+  --radius: 0.75rem;
+  /* shadcn's sidebar roles: no utility reads them (the rail is the suite's
+     shell.css, on the chassis vars below); kept on the theme for any that does. */
+  --sidebar: var(--brand-fennec-surface-light);
+  --sidebar-foreground: var(--brand-fennec-ink-light);
+  --sidebar-primary: var(--brand-accent-fill);
+  --sidebar-primary-foreground: var(--brand-machine-foreground);
+  --sidebar-accent: var(--brand-fennec-surface2-light);
+  --sidebar-accent-foreground: var(--brand-fennec-ink-light);
+  --sidebar-border: var(--brand-fennec-line-light);
+  --sidebar-ring: var(--brand-accent-ink);
+
+  /* The faces. den-v9.css and the kit's families name them by brand family
+     ("Source Sans 3", "Sora"); Fennec self-hosts them under its own variables
+     (app/layout.tsx), so a family name is a face this app never loads, and a
+     kit button drew in the system sans in both themes. Point the roles at the
+     faces that are here. */
+  --fx-font-body: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+  --fx-font-display: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+
+  /* Brand extras */
+  --ink: var(--brand-fennec-ink-light);
+  /* Signal = THE Codefox orange (brand machine accent): the "by Codefox"
+     byline on the sign-in screen, which is the parent's colour by canon. */
+  --signal: var(--brand-machine-accent);
+
+  /* The den chassis, re-pointed at Fennec's neutrals and status colours (the
+     accent roles already follow product-fennec.css). Fennec only: the other
+     den products keep the paper den.css draws. Contrast, light:
+     ink 16.84:1 on the ground; --fx-muted 6.24 / 6.57 / 5.91:1 and
+     --fx-muted-soft 4.91 / 5.17 / 4.65:1 on ground / surface / surface-2;
+     success 5.39, warning 5.17, danger 5.50:1 on the ground. */
+  --fx-ground: var(--brand-fennec-ground-light);
+  --fx-surface: var(--brand-fennec-surface-light);
+  --fx-surface-2: var(--brand-fennec-surface2-light);
+  --fx-ink: var(--brand-fennec-ink-light);
+  --fx-line: var(--brand-fennec-line-light);
+  --fx-line-soft: var(--brand-fennec-line-soft-light);
+  --fx-line-strong: var(--brand-fennec-line-strong-light);
+  --fx-muted: var(--brand-fennec-muted-light);
+  --fx-muted-soft: var(--brand-fennec-muted-soft-light);
+  --fx-danger: var(--brand-fennec-danger-light);
+  --fx-danger-soft: var(--brand-fennec-danger-soft-light);
+  --fx-danger-fill: var(--brand-fennec-danger-fill-light);
+  --fx-success: var(--brand-fennec-success-light);
+  --fx-warn: var(--brand-fennec-warning-light);
+  --fx-info: var(--brand-fennec-info-light);
+}
+
+/* Den canon v9, light only (Fennec's theme yields
+   where it overlaps). den-v9.css re-points the chassis' --fx-* roles; this
+   block points Fennec's own vocabulary (shadcn's roles, the Tailwind ramps,
+   the chart steps and the tags) at those roles, so every utility on every
+   page wears the canon with the shared controls. No hex here: each value is a
+   role or a v9 token (dist/v9/), mixed where a ramp needs a stop between two.
+   Ruled out by .dark, which never carries data-den. */
+:root[data-den="v9"] {
+  --background: var(--fx-ground);
+  --foreground: var(--fx-ink);
+  --card: var(--fx-surface);
+  --card-foreground: var(--fx-ink);
+  --popover: var(--fx-surface);
+  --popover-foreground: var(--fx-ink);
+  /* The fill is the accent in every den product under v9: white on it 6.99. */
+  --primary: var(--fx-accent-fill);
+  --primary-foreground: var(--fx-accent-fill-ink);
+  --secondary: var(--fx-surface-2);
+  --secondary-foreground: var(--fx-ink);
+  --muted: var(--fx-surface-2);
+  --muted-foreground: var(--fx-muted);
+  --accent: var(--fx-accent-soft);
+  --accent-foreground: var(--fx-accent-ink);
+  --destructive: var(--fx-danger);
+  --border: var(--fx-line);
+  --input: var(--fx-control-line);
+  --ring: var(--fx-focus);
+  --ink: var(--fx-ink);
+  --sidebar: var(--fx-rail);
+  --sidebar-foreground: var(--fx-rail-ink);
+  --sidebar-primary: var(--fx-accent-fill);
+  --sidebar-primary-foreground: var(--fx-accent-fill-ink);
+  --sidebar-accent: var(--fx-rail-hover);
+  --sidebar-accent-foreground: var(--fx-rail-ink);
+  --sidebar-border: var(--fx-rail-line);
+  --sidebar-ring: var(--fx-rail-mark);
+  /* den-v9.css names the body face by family again here; the same fix as
+     :root's, said at its specificity. */
+  --fx-font-body: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+
+  /* The accent ramp keeps its stop names (pages use accent-50 to 950): the
+     washes and the edge are the canon's own, 500 and 600 the accent, and the
+     dark end steps toward the species' deep (the page title's colour). */
+  --color-accent-50: var(--fx-accent-soft);
+  --color-accent-100: var(--fx-accent-soft-2);
+  --color-accent-200: color-mix(in srgb, var(--fx-accent-line) 45%, var(--fx-accent-soft-2));
+  --color-accent-300: var(--fx-accent-line);
+  --color-accent-400: color-mix(in srgb, var(--fx-accent) 60%, var(--fx-accent-line));
+  --color-accent-500: var(--fx-accent);
+  --color-accent-600: var(--fx-accent-ink);
+  --color-accent-700: color-mix(in srgb, var(--fx-accent-ink) 78%, var(--fx-accent-deep));
+  --color-accent-800: color-mix(in srgb, var(--fx-accent-ink) 52%, var(--fx-accent-deep));
+  --color-accent-900: color-mix(in srgb, var(--fx-accent-ink) 26%, var(--fx-accent-deep));
+  --color-accent-950: var(--fx-accent-deep);
+
+  /* The statuses are the canon's (§12): emerald, amber, ruby and cerulean.
+     50 is a whisper of the ink, 100 the canon's soft, 500 the ink (a text
+     colour on white), and the dark end steps toward the page's ink. */
+  --color-success-50: color-mix(in srgb, var(--fx-success) 5%, var(--fx-surface));
+  --color-success-100: var(--fx-success-soft);
+  --color-success-200: color-mix(in srgb, var(--fx-success) 28%, var(--fx-surface));
+  --color-success-300: color-mix(in srgb, var(--fx-success) 52%, var(--fx-surface));
+  --color-success-400: var(--fx-success-solid);
+  --color-success-500: var(--fx-success);
+  --color-success-600: color-mix(in srgb, var(--fx-success) 88%, var(--fx-ink));
+  --color-success-700: color-mix(in srgb, var(--fx-success) 74%, var(--fx-ink));
+  --color-success-800: color-mix(in srgb, var(--fx-success) 58%, var(--fx-ink));
+  --color-success-900: color-mix(in srgb, var(--fx-success) 44%, var(--fx-ink));
+  --color-success-950: color-mix(in srgb, var(--fx-success) 30%, var(--fx-ink));
+  --color-warning-50: color-mix(in srgb, var(--fx-warn) 5%, var(--fx-surface));
+  --color-warning-100: var(--fx-warn-soft);
+  --color-warning-200: color-mix(in srgb, var(--fx-warn) 28%, var(--fx-surface));
+  --color-warning-300: color-mix(in srgb, var(--fx-warn) 52%, var(--fx-surface));
+  --color-warning-400: var(--fx-warn-solid);
+  --color-warning-500: var(--fx-warn);
+  --color-warning-600: color-mix(in srgb, var(--fx-warn) 88%, var(--fx-ink));
+  --color-warning-700: color-mix(in srgb, var(--fx-warn) 74%, var(--fx-ink));
+  --color-warning-800: color-mix(in srgb, var(--fx-warn) 58%, var(--fx-ink));
+  --color-warning-900: color-mix(in srgb, var(--fx-warn) 44%, var(--fx-ink));
+  --color-warning-950: color-mix(in srgb, var(--fx-warn) 30%, var(--fx-ink));
+  --color-danger-50: color-mix(in srgb, var(--fx-danger) 5%, var(--fx-surface));
+  --color-danger-100: var(--fx-danger-soft);
+  --color-danger-200: color-mix(in srgb, var(--fx-danger) 28%, var(--fx-surface));
+  --color-danger-300: color-mix(in srgb, var(--fx-danger) 52%, var(--fx-surface));
+  --color-danger-400: var(--fx-danger-solid);
+  --color-danger-500: var(--fx-danger);
+  --color-danger-600: color-mix(in srgb, var(--fx-danger) 88%, var(--fx-ink));
+  --color-danger-700: color-mix(in srgb, var(--fx-danger) 74%, var(--fx-ink));
+  --color-danger-800: color-mix(in srgb, var(--fx-danger) 58%, var(--fx-ink));
+  --color-danger-900: color-mix(in srgb, var(--fx-danger) 44%, var(--fx-ink));
+  --color-danger-950: color-mix(in srgb, var(--fx-danger) 30%, var(--fx-ink));
+  --color-info-50: color-mix(in srgb, var(--fx-info) 5%, var(--fx-surface));
+  --color-info-100: var(--fx-info-soft);
+  --color-info-200: color-mix(in srgb, var(--fx-info) 28%, var(--fx-surface));
+  --color-info-300: color-mix(in srgb, var(--fx-info) 52%, var(--fx-surface));
+  --color-info-400: var(--fx-info-solid);
+  --color-info-500: var(--fx-info);
+  --color-info-600: color-mix(in srgb, var(--fx-info) 88%, var(--fx-ink));
+  --color-info-700: color-mix(in srgb, var(--fx-info) 74%, var(--fx-ink));
+  --color-info-800: color-mix(in srgb, var(--fx-info) 58%, var(--fx-ink));
+  --color-info-900: color-mix(in srgb, var(--fx-info) 44%, var(--fx-ink));
+  --color-info-950: color-mix(in srgb, var(--fx-info) 30%, var(--fx-ink));
+
+  /* Charts. A single measure is the accent (§6); a win, a warning and a loss
+     are the status solids; the rest is the grey mark. The categorical set
+     keeps Fennec's order and families (common/tones.ts VIZ_FAMILIES) in the
+     canon's jewel cuts: the first is the accent, the next seven the tag
+     marks of the same hues. */
+  --chart-1: var(--fx-accent);
+  --chart-2: var(--fx-warn-solid);
+  --chart-3: var(--fx-success-solid);
+  --chart-4: var(--fx-grey-mark);
+  --chart-5: var(--fx-danger-solid);
+  --viz-rest: var(--fx-line-strong);
+  --viz-good: var(--fx-success-solid);
+  --viz-bad: var(--fx-danger-solid);
+  --viz-cat-1: var(--fx-series-1);
+  --viz-cat-2: var(--fx-tag-teal-mark);
+  --viz-cat-3: var(--fx-tag-orange-mark);
+  --viz-cat-4: var(--fx-tag-pink-mark);
+  --viz-cat-5: var(--fx-tag-yellow-mark);
+  --viz-cat-6: var(--fx-tag-blue-mark);
+  --viz-cat-7: var(--fx-tag-green-mark);
+  --viz-cat-8: var(--fx-tag-purple-mark);
+  --viz-pipeline: var(--viz-cat-1);
+  --viz-leads: var(--viz-cat-2);
+  --viz-outreach: var(--viz-cat-3);
+  --viz-meetings: var(--viz-cat-4);
+  --viz-ai: var(--viz-cat-5);
+  --viz-emails: var(--viz-cat-6);
+  --viz-partners: var(--viz-cat-8);
+}
+
+/* The v9 rail head (canon 4.2): the lockup at 26px (den-v9.css's own
+   --fx-lockup-h) with "by Codefox" under it at 13px. Outside v9 (the dark
+   theme) the rail's byline is hidden and the lockup keeps its 28px. Unlayered
+   on purpose, so it outranks den-v9.css' layered sizing and Tailwind's
+   utilities alike. Never the dark cut: an unground byline (the sign-in card's)
+   is a light and a dark pair, v9 draws light only, and this rule outranks the
+   brand's layered hide of the dark one, so it must leave that one alone or
+   "by Codefox" shows twice. The hide is the rail's alone: on the sign-in card
+   the pair follows the theme (shell.css), so the dark theme shows its dark cut
+   instead of no byline at all. */
+.fx-rail-lockup .fx-rail-byline { display: none; }
+:root[data-den="v9"] .fx-rail-byline:not(.fx-cut-dark) { display: block; }
+
+/* Labels are Source Sans 3, 12px, 600, sentence case under den canon v9
+   (owner, canon 9 and 12 retire the uppercase micro-label). Fennec
+   set a few dozen with Tailwind's `uppercase` and a tracking step, in its
+   dialogs, record activity days, partner and paper cards and settings
+   tables; under v9 they read as the label register says. The printed quote
+   (app/quotes) is paper, not product UI, and is left alone. */
+:root[data-den="v9"] :is(.fennec-main, .fx-dialog, .fx-popover, .fx-rail) .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* The rail's G letters are a v9 look (canon 4.2, shown only while "go to"
+   is armed); the dark theme keeps today's rail, so it draws none. */
+:root:not([data-den="v9"]) .fx-rail-key { display: none; }
+
+/* Fennec drew an accent rule along the top of its figure strips and stat
+   cards. Under den canon v9 the accent is never a surface's or a card's mark
+   (canon 6): the card keeps its own hairline. */
+:root[data-den="v9"] .border-t-\[var\(--fx-accent\)\] {
+  border-top-width: 1px;
+  border-top-color: var(--fx-line);
+}
+
+/* den.css' more-contrast rule, said again after the re-pointing above. */
+@media (prefers-contrast: more) {
+  :root {
+    --fx-muted-soft: var(--fx-muted);
+  }
+}
+
+.dark {
+  /* Fennec's theme, dark: its own steps, not a flip. Ink 16.65:1 on the
+     ground; --fx-muted 9.30 / 8.73 / 8.03:1 and --fx-muted-soft 6.43 / 6.04 /
+     5.56:1 on ground / surface / surface-2; the accent text 8.15:1. */
+  --background: var(--brand-fennec-ground-dark);
+  --foreground: var(--brand-fennec-ink-dark);
+  --card: var(--brand-fennec-surface-dark);
+  --card-foreground: var(--brand-fennec-ink-dark);
+  --popover: var(--brand-fennec-surface-dark);
+  --popover-foreground: var(--brand-fennec-ink-dark);
+  /* The fill is the light indigo in both themes, so white always reads on it. */
+  --primary: var(--brand-accent-fill);
+  --primary-foreground: var(--brand-machine-foreground);
+  --secondary: var(--brand-fennec-surface2-dark);
+  --secondary-foreground: var(--brand-fennec-ink-dark);
+  --muted: var(--brand-fennec-surface2-dark);
+  --muted-foreground: var(--brand-fennec-muted-dark);
+  --accent: color-mix(in srgb, var(--brand-accent-dark) 16%, var(--brand-fennec-surface-dark));
+  --accent-foreground: var(--brand-accent-dark);
+  --destructive: var(--brand-fennec-danger-dark);
+  --border: var(--brand-fennec-line-dark);
+  --input: var(--brand-fennec-line-strong-dark);
+  --ring: var(--brand-accent-dark);
+  --chart-1: var(--brand-fennec-chart-1-dark);
+  --chart-2: var(--brand-fennec-viz-warn-dark);
+  --chart-3: var(--brand-fennec-viz-good-dark);
+  --chart-4: color-mix(in srgb, var(--brand-fennec-ink-dark) 52%, var(--brand-fennec-ground-dark));
+  --chart-5: var(--brand-fennec-viz-bad-dark);
+  --viz-focus: var(--viz-pipeline);
+  --viz-rest: var(--brand-fennec-viz-rest-dark);
+  --viz-good: var(--brand-fennec-viz-good-dark);
+  --viz-bad: var(--brand-fennec-viz-bad-dark);
+  --viz-cat-1: var(--brand-fennec-chart-1-dark);
+  --viz-cat-2: var(--brand-fennec-chart-2-dark);
+  --viz-cat-3: var(--brand-fennec-chart-3-dark);
+  --viz-cat-4: var(--brand-fennec-chart-4-dark);
+  --viz-cat-5: var(--brand-fennec-chart-5-dark);
+  --viz-cat-6: var(--brand-fennec-chart-6-dark);
+  --viz-cat-7: var(--brand-fennec-chart-7-dark);
+  --viz-cat-8: var(--brand-fennec-chart-8-dark);
+  --viz-pipeline: var(--brand-fennec-chart-1-dark);
+  --viz-leads: var(--brand-fennec-chart-2-dark);
+  --viz-outreach: var(--brand-fennec-chart-3-dark);
+  --viz-meetings: var(--brand-fennec-chart-4-dark);
+  --viz-ai: var(--brand-fennec-chart-5-dark);
+  --viz-emails: var(--brand-fennec-chart-6-dark);
+  --viz-partners: var(--brand-fennec-chart-8-dark);
+  --sidebar: var(--brand-fennec-surface-dark);
+  --sidebar-foreground: var(--brand-fennec-ink-dark);
+  --sidebar-primary: var(--brand-accent-fill);
+  --sidebar-primary-foreground: var(--brand-machine-foreground);
+  --sidebar-accent: var(--brand-fennec-surface2-dark);
+  --sidebar-accent-foreground: var(--brand-fennec-ink-dark);
+  --sidebar-border: var(--brand-fennec-line-dark);
+  --sidebar-ring: var(--brand-accent-dark);
+
+  --ink: var(--brand-fennec-ink-dark);
+  --signal: var(--brand-machine-accent);
+}
+
+@theme inline {
+  /* Fleet stack (@codefox/brand): Source Sans 3 body / Fragment Mono / Sora display. */
+  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-fragment-mono), ui-monospace, "SF Mono", monospace;
+  --font-heading: var(--font-sora), ui-sans-serif, system-ui, sans-serif;
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-ink: var(--ink);
+  --color-signal: var(--signal);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  /* A bare `transition-colors` / `transition-opacity` moves in the chassis'
+     own time and curve rather than Tailwind's 150ms stock ease — and, because
+     --fx-motion collapses under reduced motion, stills with the rest. */
+  --default-transition-duration: var(--fx-motion);
+  --default-transition-timing-function: var(--fx-ease);
+}
+
+@theme {
+  /*
+   * The reading end of the scale, moved up one step — the same values Pulse
+   * uses (`products/pulse/apps/web/src/styles.css`), so the fleet shares one
+   * scale. The two copies are one ruling and move together.
+   *
+   * **This corrects the type ruling, it does not overrule it.** The
+   * type-lab ruling swapped the body face from Inter to Source Sans 3 and
+   * kept every pixel size. Measured off the shipped TTFs in
+   * `packages/brand/scripts/fonts`, Source Sans 3's x-height is **14.2%
+   * smaller** than Inter's (0.4780 vs 0.5459 em). Apparent size is x-height,
+   * not font-size, so every word of body copy shrank by 14% the day the faces
+   * landed and nothing in the diff said so.
+   *
+   * 12px of Inter needs 13.70px of Source Sans 3 to read the same; 14px needs
+   * 15.99px; 16px needs 18.27px. Each step moves up one notch and lands on
+   * the next round number.
+   *
+   * `2xl` and up are untouched: they are Sora, within 2% of Inter, and they
+   * never shrank. Line heights move with the sizes — left on the stock
+   * 16/20/24 they would tighten the leading at every step.
+   *
+   * Fennec drew this scale at 90% for one day; Corwin set it
+   * back to 100%, so text-sm is 16px again, as in Pulse. The test
+   * holds the two copies to one shape and Fennec to no root size of its own.
+   */
+  --text-xs: 0.875rem; /* 12 -> 14px */
+  --text-xs--line-height: calc(1.25 / 0.875); /* 20px */
+  --text-sm: 1rem; /* 14 -> 16px */
+  --text-sm--line-height: calc(1.5 / 1); /* 24px */
+  --text-base: 1.125rem; /* 16 -> 18px */
+  --text-base--line-height: calc(1.6875 / 1.125); /* 27px */
+  --text-lg: 1.25rem; /* 18 -> 20px */
+  --text-lg--line-height: calc(1.875 / 1.25); /* 30px */
+  --text-xl: 1.375rem; /* 20 -> 22px */
+  --text-xl--line-height: calc(1.875 / 1.375); /* 30px */
+
+  /*
+   * Fennec's indigo accent ramp. Pages reference accent-50…950 utility classes
+   * throughout, so the ramp keeps its stop names; every stop is DERIVED from
+   * the brand tokens (--brand-accent / --brand-accent-ink, mixed toward
+   * Fennec's ground and ink), never a hand-typed hex. Links are
+   * text-accent-700 (8.94:1 on white, 8.04:1 on surface-2); 500 is the accent
+   * itself (6.00:1) and 600 its text cut (7.44:1).
+   * ponytail: color-mix ramp off the base; if one stop misses a contrast
+   * gate in actual use, hand-tune that single stop (not the whole ramp).
+   */
+  --color-accent-50: color-mix(in srgb, var(--brand-accent) 8%, var(--brand-fennec-ground-light));
+  --color-accent-100: color-mix(in srgb, var(--brand-accent) 16%, var(--brand-fennec-ground-light));
+  --color-accent-200: color-mix(in srgb, var(--brand-accent) 34%, var(--brand-fennec-ground-light));
+  --color-accent-300: color-mix(in srgb, var(--brand-accent) 58%, var(--brand-fennec-ground-light));
+  --color-accent-400: color-mix(in srgb, var(--brand-accent) 82%, var(--brand-fennec-ground-light));
+  --color-accent-500: var(--brand-accent);
+  --color-accent-600: var(--brand-accent-ink);
+  --color-accent-700: color-mix(in srgb, var(--brand-accent-ink) 82%, var(--brand-fennec-ink-light));
+  --color-accent-800: color-mix(in srgb, var(--brand-accent-ink) 64%, var(--brand-fennec-ink-light));
+  --color-accent-900: color-mix(in srgb, var(--brand-accent-ink) 48%, var(--brand-fennec-ink-light));
+  --color-accent-950: color-mix(in srgb, var(--brand-accent-ink) 32%, var(--brand-fennec-ink-light));
+
+  /*
+   * Status ramps — Fennec's success, warning, danger and info as Tailwind
+   * ramps, derived so the app needs no framework palette (emerald/rose/amber).
+   * 500 is the token, which is already a text colour at 4.5:1 or more on every
+   * light ground; 600 and up only darken it. The suite chip reads the same
+   * tokens through --fx-success / --fx-warn / --fx-danger, re-pointed in :root.
+   */
+  --color-success-50: color-mix(in srgb, var(--brand-fennec-success-light) 8%, var(--brand-fennec-ground-light));
+  --color-success-100: var(--brand-fennec-success-soft-light);
+  --color-success-200: color-mix(in srgb, var(--brand-fennec-success-light) 34%, var(--brand-fennec-ground-light));
+  --color-success-300: color-mix(in srgb, var(--brand-fennec-success-light) 58%, var(--brand-fennec-ground-light));
+  --color-success-400: color-mix(in srgb, var(--brand-fennec-success-light) 80%, var(--brand-fennec-ground-light));
+  --color-success-500: var(--brand-fennec-success-light);
+  --color-success-600: color-mix(in srgb, var(--brand-fennec-success-light) 86%, var(--brand-fennec-ink-light));
+  --color-success-700: color-mix(in srgb, var(--brand-fennec-success-light) 70%, var(--brand-fennec-ink-light));
+  --color-success-800: color-mix(in srgb, var(--brand-fennec-success-light) 56%, var(--brand-fennec-ink-light));
+  --color-success-900: color-mix(in srgb, var(--brand-fennec-success-light) 44%, var(--brand-fennec-ink-light));
+  --color-success-950: color-mix(in srgb, var(--brand-fennec-success-light) 30%, var(--brand-fennec-ink-light));
+
+  /* Warning had no ramp, so the pages' text-warning-700 and bg-warning-50
+     drew nothing at all; they now read the warning token. */
+  --color-warning-50: color-mix(in srgb, var(--brand-fennec-warning-light) 8%, var(--brand-fennec-ground-light));
+  --color-warning-100: var(--brand-fennec-warning-soft-light);
+  --color-warning-200: color-mix(in srgb, var(--brand-fennec-warning-light) 34%, var(--brand-fennec-ground-light));
+  --color-warning-300: color-mix(in srgb, var(--brand-fennec-warning-light) 58%, var(--brand-fennec-ground-light));
+  --color-warning-400: color-mix(in srgb, var(--brand-fennec-warning-light) 80%, var(--brand-fennec-ground-light));
+  --color-warning-500: var(--brand-fennec-warning-light);
+  --color-warning-600: color-mix(in srgb, var(--brand-fennec-warning-light) 86%, var(--brand-fennec-ink-light));
+  --color-warning-700: color-mix(in srgb, var(--brand-fennec-warning-light) 70%, var(--brand-fennec-ink-light));
+  --color-warning-800: color-mix(in srgb, var(--brand-fennec-warning-light) 56%, var(--brand-fennec-ink-light));
+  --color-warning-900: color-mix(in srgb, var(--brand-fennec-warning-light) 44%, var(--brand-fennec-ink-light));
+  --color-warning-950: color-mix(in srgb, var(--brand-fennec-warning-light) 30%, var(--brand-fennec-ink-light));
+
+  --color-danger-50: color-mix(in srgb, var(--brand-fennec-danger-light) 8%, var(--brand-fennec-ground-light));
+  --color-danger-100: var(--brand-fennec-danger-soft-light);
+  --color-danger-200: color-mix(in srgb, var(--brand-fennec-danger-light) 34%, var(--brand-fennec-ground-light));
+  --color-danger-300: color-mix(in srgb, var(--brand-fennec-danger-light) 58%, var(--brand-fennec-ground-light));
+  --color-danger-400: color-mix(in srgb, var(--brand-fennec-danger-light) 80%, var(--brand-fennec-ground-light));
+  --color-danger-500: var(--brand-fennec-danger-light);
+  --color-danger-600: color-mix(in srgb, var(--brand-fennec-danger-light) 88%, var(--brand-fennec-ink-light));
+  --color-danger-700: color-mix(in srgb, var(--brand-fennec-danger-light) 72%, var(--brand-fennec-ink-light));
+  --color-danger-800: color-mix(in srgb, var(--brand-fennec-danger-light) 56%, var(--brand-fennec-ink-light));
+  --color-danger-900: color-mix(in srgb, var(--brand-fennec-danger-light) 44%, var(--brand-fennec-ink-light));
+  --color-danger-950: color-mix(in srgb, var(--brand-fennec-danger-light) 30%, var(--brand-fennec-ink-light));
+
+  /* Info — neutral "in progress" states (transcribing, analysing) that are
+     not the accent: a sky blue, 50° off the indigo. */
+  --color-info-50: color-mix(in srgb, var(--brand-fennec-info-light) 8%, var(--brand-fennec-ground-light));
+  --color-info-100: var(--brand-fennec-info-soft-light);
+  --color-info-200: color-mix(in srgb, var(--brand-fennec-info-light) 34%, var(--brand-fennec-ground-light));
+  --color-info-300: color-mix(in srgb, var(--brand-fennec-info-light) 58%, var(--brand-fennec-ground-light));
+  --color-info-400: color-mix(in srgb, var(--brand-fennec-info-light) 80%, var(--brand-fennec-ground-light));
+  --color-info-500: var(--brand-fennec-info-light);
+  --color-info-600: color-mix(in srgb, var(--brand-fennec-info-light) 88%, var(--brand-fennec-ink-light));
+  --color-info-700: color-mix(in srgb, var(--brand-fennec-info-light) 74%, var(--brand-fennec-ink-light));
+  --color-info-800: color-mix(in srgb, var(--brand-fennec-info-light) 58%, var(--brand-fennec-ink-light));
+  --color-info-900: color-mix(in srgb, var(--brand-fennec-info-light) 46%, var(--brand-fennec-ink-light));
+  --color-info-950: color-mix(in srgb, var(--brand-fennec-info-light) 32%, var(--brand-fennec-ink-light));
+}
+
+html,
+body {
+  height: 100%;
+}
+
+/* Density: the root is the browser's own size (100%). Dorian's call put
+   it at 90% from 640px up; Corwin set it back ("I think it was
+   better"). postcss-rem.cjs still turns every px this stylesheet draws into
+   rem, so at 100% nothing moves, and a density change stays one root
+   font-size here. */
+
+/* An icon sized by its attributes (lucide's `size={14}`, the rail's own marks)
+   is a length no stylesheet sees, so it is restated here, where the rem pass
+   reaches it. Zero specificity in the base layer: a `size-*` class still wins. */
+@layer base {
+  :where(svg[width="11"][height="11"]) { width: 11px; height: 11px; }
+  :where(svg[width="12"][height="12"]) { width: 12px; height: 12px; }
+  :where(svg[width="13"][height="13"]) { width: 13px; height: 13px; }
+  :where(svg[width="14"][height="14"]) { width: 14px; height: 14px; }
+  :where(svg[width="15"][height="15"]) { width: 15px; height: 15px; }
+  :where(svg[width="16"][height="16"]) { width: 16px; height: 16px; }
+  :where(svg[width="18"][height="18"]) { width: 18px; height: 18px; }
+  :where(svg[width="20"][height="20"]) { width: 20px; height: 20px; }
+  :where(svg[width="24"][height="24"]) { width: 24px; height: 24px; }
+}
+
+/* The page head: one compact line on every page (Dorian: "the header
+   is taking a lot of vertical space in most of the pages"). The title with its
+   muted meta (the date, the team, a count) beside it on one baseline, and the
+   page's actions at the right on the same line, at the controls' height. It is
+   the suite's PageHeader markup (`fx-page-head`, `-head-text`, `-title`,
+   `-desc`, `-actions`), which Fennec's hand-built heads now wear too, drawn
+   tighter here for Fennec only. A back link, an eyebrow or anything else in
+   the text column keeps a line of its own. */
+.fx-page-head {
+  align-items: center;
+  gap: 8px 16px;
+  min-height: var(--fx-control-h);
+  margin-bottom: 16px;
+}
+/* The one-line head is the dark theme's. Under den canon v9 the head is the
+   canon's (4.4): the title, then the sentence under it, in a head band. */
+:root:not([data-den="v9"]) .fx-page-head-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+:root:not([data-den="v9"]) .fx-page-head-text > :not(.fx-page-title, .fx-page-desc) {
+  flex-basis: 100%;
+}
+:root:not([data-den="v9"]) .fx-page-title {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+:root:not([data-den="v9"]) .fx-page-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+/* The suite's loading head (SkeletonHeader) draws the same one line. */
+.fx-page-head > .fx-skel-stack {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* The head band (the library's HeadBand, canon 4.1): the species' palest
+   wash over a hairline, edge to edge of the main area, its content on the
+   page's own column. A page sits in a centred column inside the shell's
+   padded `fennec-main`, so the band bleeds out by the column's margin plus
+   the shell's gutter (the gutter is --fx-page-px at every width) and pads
+   back in by the same, and lifts over the shell's 16px top padding. In the
+   dark theme, which keeps today's look, the band is not drawn. */
+.fennec-main {
+  container: fennec-main / inline-size;
+}
+.fennec-main .fx-head-band {
+  --fennec-bleed: calc((100cqi - 100%) / 2 + var(--fx-page-px));
+  margin-inline: calc(-1 * var(--fennec-bleed));
+  margin-top: -16px;
+  padding-inline: var(--fennec-bleed);
+}
+:root:not([data-den="v9"]) .fennec-main .fx-head-band {
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+  background: none;
+}
+:root:not([data-den="v9"]) .fennec-main .fx-head-band .fx-page-head {
+  margin-bottom: 16px;
+}
+/* A line that leads into the band from outside the page (a report's way back
+   to Reports, reporting-nav.tsx) is the top of the band: on the wash, edge to
+   edge, with the band closing up under it. */
+:root[data-den="v9"] .fennec-main .fennec-band-lead {
+  margin: -16px calc(-1 * var(--fx-page-px)) 0;
+  padding: 16px var(--fx-page-px) 0;
+  background: var(--fx-wash);
+}
+:root[data-den="v9"] .fennec-main:has(.fennec-band-lead) .fx-head-band {
+  margin-top: 0;
+  padding-top: 12px;
+}
+/* What follows the band starts clear of its hairline (a page whose column
+   spaces its own children keeps its own gap: the margins collapse). */
+:root[data-den="v9"] .fennec-main .fx-head-band {
+  margin-bottom: 16px;
+}
+
+/* A dialog is a native <dialog> drawn where its button is, so it took on the
+   text around it: a pencil in a right-aligned value (a task's SLA, a quote's
+   number) or a column's bold head opened a right-aligned or bold dialog. A
+   dialog starts from the page's own text instead (polish pass). */
+.fx-dialog {
+  text-align: start;
+  font-weight: normal;
+  font-style: normal;
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* A button's label is one line: "Move to Negotiation / Decision" broke in
+   two inside its button, at the line height of one. */
+.fx-btn {
+  white-space: nowrap;
+}
+
+/* One table style (Dorian: "the tables / lists should be consistent in
+   style"). Every list is the suite's `.fx-table`; Fennec draws its head the way
+   the redesigned Leads list did, and the way Twenty does: the label as
+   written, in the body face at the small size, not the mono caps, which took
+   half as much room again and stacked "Name / Company Region" onto two lines.
+   A column's second label (`<small>`, the sub-line's name) follows its first
+   on the same line. A heading never wraps: what does not fit is cut. */
+.fx-table th {
+  font-family: inherit;
+  font-size: var(--fx-text-sm);
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fx-table th small {
+  margin-left: 6px;
+  font-size: inherit;
+  font-weight: 400;
+}
+.fx-table th small::before {
+  content: "· ";
+}
+.fx-table th small > * + * {
+  margin-left: 8px;
+}
+/* A cell edited in place (Corwin, components/cell-edit.tsx): the value
+   is a button the width of its line, ringed on hover and focus so the cell
+   reads as editable. Lifted over the row's link by the rule further down
+   (it is a button). Below 640px it is not an editor: the tap goes through to
+   the row, which opens the record as it always did. */
+.fx-cell-edit {
+  display: block;
+  width: 100%;
+  min-height: 1.25rem;
+  margin: -2px -6px;
+  padding: 2px 6px;
+  box-sizing: content-box;
+  border-radius: 6px;
+  text-align: inherit;
+  cursor: text;
+}
+.fx-cell-edit:hover {
+  box-shadow: inset 0 0 0 1px var(--fx-line);
+  background: var(--fx-surface);
+}
+.fx-cell-edit:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--fx-focus, var(--color-ring));
+}
+.fx-cell-editing {
+  display: block;
+  position: relative;
+  z-index: 2;
+}
+@media (max-width: 639px) {
+  .fx-cell-edit {
+    pointer-events: none;
+  }
+  .fx-cell-edit:not(:focus-visible) {
+    box-shadow: none;
+  }
+}
+/* The totals under a list (Corwin, Twenty's Calculate): one line per
+   column, "Calculate" on hover where nothing is chosen yet. */
+.fx-table tfoot td {
+  height: auto;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  border-top: 1px solid var(--fx-line);
+  border-bottom: 0;
+  background: var(--fx-surface-tint);
+  font-size: var(--fx-text-xs, 12px);
+}
+.fx-total {
+  display: block;
+  width: 100%;
+  min-height: 1.25rem;
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin: 0 -6px;
+  text-align: left;
+}
+.fx-total:hover,
+.fx-total[aria-expanded="true"] {
+  background: var(--color-secondary);
+}
+.fx-total-hint {
+  color: var(--fx-muted);
+  opacity: 0;
+}
+.fx-table tfoot tr:hover .fx-total-hint,
+.fx-total:focus-visible .fx-total-hint,
+.fx-total[aria-expanded="true"] .fx-total-hint {
+  opacity: 1;
+}
+@media (hover: none) {
+  .fx-total-hint {
+    opacity: 1;
+  }
+}
+@media (max-width: 639px) {
+  .fx-table-stack tfoot {
+    display: none;
+  }
+}
+/* A column heading's ⋯ (Corwin, Twenty's column menu): over the
+   heading's end, on the heading's own ground, there on hover, on focus and
+   while its menu is open, so it takes no room from the label. */
+.fx-col-menu {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  translate: 0 -50%;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--fx-muted);
+  background: var(--fx-surface-tint);
+  box-shadow: -8px 0 8px var(--fx-surface-tint);
+  opacity: 0;
+  transition: opacity var(--fx-motion);
+}
+.fx-table th:hover .fx-col-menu,
+.fx-col-menu:focus-visible,
+.fx-col-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+.fx-col-menu:hover {
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+}
+@media (hover: none) {
+  .fx-col-menu {
+    opacity: 1;
+  }
+}
+/* A heading moved and resized from itself (Corwin, as Twenty's are):
+   the edge is a strip over the heading's right border, drawn only on hover
+   and while dragged, so nothing moves when the pointer arrives; a heading
+   dragged over another marks the side it lands on with an inset line. */
+.fx-col-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+.fx-col-edge::after {
+  content: "";
+  position: absolute;
+  inset: 6px 0 6px 4px;
+  border-radius: 1px;
+  background: var(--fx-accent);
+  opacity: 0;
+  transition: opacity var(--fx-motion);
+}
+.fx-table th:hover .fx-col-edge::after,
+.fx-col-edge[data-resizing]::after {
+  opacity: 0.6;
+}
+.fx-table th[draggable="true"] {
+  cursor: grab;
+}
+.fx-table th[data-dragging] {
+  opacity: 0.5;
+}
+.fx-table th[data-drop="before"] {
+  box-shadow: inset 2px 0 0 var(--fx-accent);
+}
+.fx-table th[data-drop="after"] {
+  box-shadow: inset -2px 0 0 var(--fx-accent);
+}
+@media (max-width: 639px) {
+  .fx-col-edge {
+    display: none;
+  }
+}
+/* A field's ⋯ on a record's Fields card, an admin's: in the card's right
+   gutter, there on hover, on focus and while its menu is open. */
+.fx-field-menu {
+  position: absolute;
+  top: 50%;
+  right: -19px;
+  translate: 0 -50%;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 22px;
+  border-radius: 5px;
+  color: var(--fx-muted);
+  opacity: 0;
+  transition: opacity var(--fx-motion);
+}
+[data-field-line]:hover .fx-field-menu,
+.fx-field-menu:focus-visible,
+.fx-field-menu[aria-expanded="true"] {
+  opacity: 1;
+}
+.fx-field-menu:hover {
+  background: var(--fx-surface-2);
+  color: var(--fx-ink);
+}
+@media (hover: none) {
+  .fx-field-menu {
+    opacity: 1;
+  }
+}
+/* A row of the list's Options menu: a panel entry, a column, a layout. */
+.fx-options-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-size: var(--fx-text-sm);
+}
+.fx-options-row:hover {
+  background: var(--color-secondary);
+}
+/* The sort mark, one size in every list. */
+.sort-mark {
+  font-size: 10px;
+  line-height: 1;
+}
+/* A value that is one thing never breaks across lines: a number, a date, a
+   status. A name too long for its column is cut with an ellipsis (its link
+   carries the whole name as a title), so every row keeps one height. */
+.fx-table :is(.fx-num, .tabular-nums, time) {
+  white-space: nowrap;
+}
+.fx-table td .fx-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A chip of words alone ends in an ellipsis rather than a clean cut when its
+   column is narrow (the Copilot open beside a list): a flex box cuts, a line
+   box ellipsises. A chip with an icon keeps its flex layout and its gap. */
+.fx-table td .fx-chip:not(:has(svg)) {
+  display: inline-block;
+  line-height: 20px;
+  vertical-align: middle;
+}
+.fx-table td .fx-chip-dot:not(:has(svg))::before {
+  display: inline-block;
+  vertical-align: middle;
+  translate: 0 -1px;
+}
+/* A pill keeps its ground on a hovered or selected row. The accent chip is
+   drawn on the accent wash the row takes under the pointer, so "Contacted"
+   lost its pill into the row (Dorian); there it sits on the card. */
+:root:not([data-den="v9"]) .fx-table tbody tr:is(:hover, [data-selected], [aria-selected="true"], :has(> td > input[type="checkbox"]:checked)) .fx-chip-accent {
+  background: var(--fx-surface);
+}
+
+dialog:not([open]) {
+  display: none;
+}
+
+/* `html body`, not `body`: Next's built-in 404, which every unmatched URL
+   gets (`/portal/...` too), sets its body colours from prefers-color-scheme in
+   a later inline style, so a stored Light or Dark never reached it. One more
+   element outranks it, the remedy Next's own docs give. */
+/* The dotted paper (--fx-texture, den.css) is the body's too, so a screen
+   outside the shell (sign-in, the partner portal, a quote's desk, a 404) sits
+   on it like every page inside. */
+html body {
+  @apply text-foreground antialiased;
+  font-feature-settings: "cv11", "ss01";
+  background:
+    var(--fx-texture, none),
+    radial-gradient(circle at 78% -10%, color-mix(in srgb, var(--brand-accent) 6%, transparent), transparent 28rem) fixed,
+    linear-gradient(color-mix(in srgb, var(--card) 28%, transparent), transparent) fixed,
+    var(--background);
+}
+/* The same page's divider, 30% of its text colour as Next draws it. */
+html .next-error-h1 {
+  border-right-color: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+/**
+ * A record's field list: as many columns as the container can hold, never a
+ * fixed count.
+ *
+ * Every detail page pinned its `<dl>` to two columns — Contacts to one — and
+ * then rendered it inside a `1fr 360px` grid, so the same list of short
+ * labelled values was two 560px columns on a monitor and two 150px columns in
+ * the aside. The wide case is the one that hurts: a lead's fifteen fields
+ * became a column of air beside a column of text, and the page it belongs to
+ * got twice as tall as it needed to be for no information at all.
+ *
+ * `auto-fill` over a 240px floor reads the container instead, so the same
+ * markup is one column in the aside, two in a laptop's main column and four
+ * on a wide monitor. 240px is the width of the longest value these lists
+ * actually carry — an email address at 14px — so a column is never narrow
+ * enough to wrap one.
+ *
+ * Row gap is the generous one and column gap the tight one on purpose: rows
+ * are separate facts, columns are the same fact's label and value read
+ * across.
+ */
+@utility fx-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  column-gap: 1rem;
+  row-gap: 0.75rem;
+  /* An email address has no break opportunity, so a 240px track broke one
+     mid-word — "contact139@vantageanalytics.c" / "o.za" — and left the copy
+     button floating beside the first line. Break on the punctuation instead. */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    text-rendering: optimizeLegibility;
+  }
+  /* Headings speak the display face — Sora 600, never bold (brand type scale). */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  /* Tailwind v4 Preflight no longer sets cursor:pointer on native controls; restore it. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  [role="button"][aria-disabled="true"],
+  select:disabled {
+    cursor: not-allowed;
+  }
+  /* A tap is a tap: no double-tap-zoom wait, and a long press on a button
+     does not select its label. Layered, so a utility can still say otherwise. */
+  button,
+  [role="button"],
+  summary {
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Below 16px iOS zooms the page on focus and leaves it zoomed. The chassis'
+   fields are 13–14px, so on a touch screen every text field reads at 16.
+   Unlayered on purpose: it has to outrank .fx-input-sm and the text-* utilities. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+:focus-visible {
+  scroll-margin: 6rem;
+}
+
+/* Scrollbars. Everything that scrolls inside itself (a list's table, the
+   Activity card, a board column, a menu) shows a slim bar in the chassis
+   greys whenever its content overflows, so the scroll is seen rather than
+   discovered (Dorian). A styled bar is never an overlay bar, so
+   Chromium and Safari keep it drawn on a Mac as well. Chromium ignores
+   ::-webkit-scrollbar wherever `scrollbar-color` is set, and the chassis sets
+   it on :root, so it steps aside here; Firefox takes the standard pair, in
+   the base layer so a utility can still hide a bar. */
+@supports selector(::-webkit-scrollbar) {
+  :root {
+    scrollbar-color: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--fx-line-strong) padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--fx-muted-soft);
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+}
+@supports not selector(::-webkit-scrollbar) {
+  @layer base {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--fx-line-strong) transparent;
+    }
+  }
+}
+
+/* Drag & drop affordances */
+.drag-over {
+  @apply bg-accent-50 ring-2 ring-accent-400 ring-inset;
+}
+.dragging {
+  @apply rotate-1 opacity-60;
+}
+/* A board card lifts under the pointer and its grip wakes, in the chassis'
+   own motion (so reduced motion stills both). */
+.board-card {
+  transition:
+    transform var(--fx-motion) var(--fx-ease),
+    border-color var(--fx-motion) var(--fx-ease),
+    box-shadow var(--fx-motion) var(--fx-ease);
+}
+.board-grip {
+  transition: color var(--fx-motion) var(--fx-ease);
+}
+/* While a row is dragged by its grip (components/sortable.tsx) the grabbing
+   hand holds wherever the pointer goes, and nothing is selected on the way.
+   The shell's `[data-resizing]` is the same idea, but forces col-resize. */
+[data-sorting],
+[data-sorting] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+/* The Overview's cards while one is dragged (Corwin: dragging "hangs"):
+   each body is set aside and its name drawn in its place, at the size it last
+   had, so a card passing another lays out a few boxes rather than the whole
+   page. Dropped, they are drawn again. */
+[data-overview-place] {
+  contain-intrinsic-size: auto 240px;
+}
+[data-sorting] [data-overview-place] {
+  content-visibility: hidden;
+}
+[data-overview-drag-name] {
+  display: none;
+}
+[data-sorting] [data-overview-drag-name] {
+  display: grid;
+}
+/* Where a dragged card lands (components/edit-mode.tsx): it fades in at each
+   new place rather than blinking there. */
+[data-drop-indicator] {
+  animation: edit-drop-in var(--fx-motion) var(--fx-ease);
+}
+@keyframes edit-drop-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-drop-indicator] {
+    animation: none;
+  }
+}
+/* A column sized to its content (a checkbox, an owner, a date), so the
+   title column takes the slack and nothing floats mid-row in empty space. */
+.fx-table .col-fit {
+  width: 1%;
+  white-space: nowrap;
+}
+/* Every row of a list the same height, whatever its record holds (Dorian,
+   a company with a vertical under its name was a taller row than one
+   without), and a name without its second line on the row's centre line like
+   every other cell (the empty line used to keep its space, which drew
+   "Roar Africa" at the top of its row beside a centred logo). A cell's second
+   line is `fx-cell-sub`: one line cut with an ellipsis, and none at all when
+   it is empty. The row height is the cell's, not its content's: once any row
+   has a second line, every row is the two-line height, and a lone name is
+   centred in it. A table whose cells carry two second lines sets its own
+   height (Leads, Opportunities). `:where` keeps this rule's weight at a bare
+   `td`, so such a table's module can. From 640px: below it a stacked row
+   sizes to itself. */
+@media (min-width: 640px) {
+  .fx-table .fx-cell-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* 16px, so the two-line row below holds a name with a chip on its line. */
+    line-height: 16px;
+  }
+  .fx-table .fx-cell-sub:empty {
+    display: none;
+  }
+  :where(.fx-table:has(tbody .fx-cell-sub:not(:empty))) td {
+    /* The chassis' 56px plus 2: a name with a chip on its line (22px), this
+       line (2 + 16), the cell's 8px above and below and its 1px rule are 57,
+       and a row a pixel over the rest is the unevenness this is here to stop. */
+    height: calc(var(--fx-row-h-tall) + 2px);
+  }
+}
+/* A group heading inside a list (Tasks' due-date runs): the same tinted
+   ground as a table head, solid rather than a blur over the rows. */
+.list-group-head {
+  background: var(--fx-surface-tint);
+}
+/* A disclosure's chevron turns a quarter as its <details> opens. */
+.disclosure-chevron {
+  transition: transform var(--fx-motion) var(--fx-ease);
+}
+details[open] > summary .disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+::selection {
+  background-color: color-mix(in srgb, var(--fx-accent) 28%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  main > * {
+    animation: page-in var(--fx-motion-slow) var(--fx-ease) both;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/*
+ * The quote document (`/quotes/[id]`) is the one page in this app meant to
+ * leave it on paper. It renders outside the (crm) route group so it carries no
+ * navigation; what is left to do here is drop the on-screen controls, give the
+ * sheet real margins with its page count at the foot, and force the ink:
+ * Chrome drops background colours from print by default, which would take the
+ * total's band with it. The sheet's own print rules are in its
+ * `quote.module.css`.
+ */
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 16mm 18mm;
+
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      color: var(--fx-muted);
+      font-family: var(--font-fragment-mono), ui-monospace, monospace;
+      font-size: 8pt;
+    }
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  /* Paper carries no dotted screen ground: with background graphics on, it printed under every quote. */
+  :root {
+    --fx-texture: none;
+  }
+
+  .quote-doc {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* Keep a line and its amount on the same page as each other. */
+  .quote-doc tr {
+    break-inside: avoid;
+  }
+
+  .quote-doc thead {
+    display: table-header-group;
+  }
+}
+
+/* ── Rail icons act out what they do on hover ───────────────────────────────
+ *
+ * Pointed at, a sidebar mark performs its errand: the bar chart grows its
+ * columns, the radar needle sweeps a full turn, the letter drops into the
+ * inbox, the gear turns, the numbered list draws its rules and blinks its
+ * numerals in sequence. An icon with no entry below simply pops, so nothing in
+ * the sidebar is inert.
+ *
+ * A lucide SVG's parts are plain children, so a rule reaches one by position.
+ * These positions were read from Fennec's OWN installed lucide-react (1.25) —
+ * the suite runs six different versions and the indices are not portable
+ * between them. Two of this sidebar's imports are ALIASES and render under
+ * their target's class, not the name in the import: `BarChart3` is
+ * `.lucide-chart-column` and `CheckSquare` is `.lucide-square-check-big`.
+ * `packages/brand/tests/icon-motion.test.mjs` is what says so out loud when an
+ * upgrade moves any of this, rather than letting a rule quietly stop matching.
+ *
+ * Fennec does not import the den chassis, so the rules below mirror the block
+ * in `packages/brand/css/shell.css` — same curves, same gating — as Pulse and
+ * Arctic also carry. The keyframes themselves are no longer copied: they come
+ * from `packages/brand/css/icon-motion.css`, imported at the top of this file. Touch fires a false hover on tap and reduced
+ * motion asks for none of it, so the whole thing sits behind both.
+ */
+/* Each part turns about its own centre, not the 24×24 viewBox's. */
+[data-icon-motion] svg.lucide > * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* The floor: anything with no entry of its own still answers the pointer.
+     The section chevron already rotates for open/closed and a spinning icon is
+     already busy, so both are left out. */
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide:not(.lucide-chevron-down, .animate-spin) {
+    animation: ico-pop 450ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-chart-column:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-chart-column:not(.animate-spin) > :nth-child(2) {
+    transform-origin: bottom center; animation: ico-grow-y 420ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-chart-column:not(.animate-spin) > :nth-child(3) {
+    transform-origin: bottom center; animation: ico-grow-y 420ms cubic-bezier(0.23, 1, 0.32, 1) 90ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-chart-column:not(.animate-spin) > :nth-child(4) {
+    transform-origin: bottom center; animation: ico-grow-y 420ms cubic-bezier(0.23, 1, 0.32, 1) 180ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-building-complex:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-building-complex:not(.animate-spin) > :nth-child(1) {
+    --ico-dy: -1.5px; animation: ico-nudge-y 600ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-building-complex:not(.animate-spin) > :nth-child(3) {
+    animation: ico-blink 700ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-building-complex:not(.animate-spin) > :nth-child(4) {
+    animation: ico-blink 700ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-square-check-big:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-square-check-big:not(.animate-spin) > :nth-child(1) {
+    --ico-peak: 1.06; animation: ico-pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-square-check-big:not(.animate-spin) > :nth-child(2) {
+    --ico-len: 12; stroke-dasharray: var(--ico-len); animation: ico-draw 460ms cubic-bezier(0.65, 0, 0.35, 1) 120ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-gauge:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-gauge:not(.animate-spin) > :nth-child(1) {
+    animation: ico-wiggle 620ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-gauge:not(.animate-spin) > :nth-child(2) {
+    --ico-peak: 1.06; animation: ico-pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-handshake:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-handshake:not(.animate-spin) > :nth-child(1) {
+    --ico-dx: 1.5px; animation: ico-nudge-x 620ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-handshake:not(.animate-spin) > :nth-child(2) {
+    --ico-dx: -1.5px; animation: ico-nudge-x 620ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-handshake:not(.animate-spin) > :nth-child(3) {
+    --ico-peak: 1.08; animation: ico-pop 560ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-heart-handshake:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-heart-handshake:not(.animate-spin) > :nth-child(1) {
+    --ico-peak: 1.16; animation: ico-pop 560ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-inbox:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-inbox:not(.animate-spin) > :nth-child(1) {
+    --ico-dy: 3px; animation: ico-nudge-y 600ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-inbox:not(.animate-spin) > :nth-child(2) {
+    transform-origin: center bottom; animation: ico-squash 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-kanban:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-kanban:not(.animate-spin) > :nth-child(1) {
+    transform-origin: top center; animation: ico-grow-y 420ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-kanban:not(.animate-spin) > :nth-child(2) {
+    transform-origin: top center; animation: ico-grow-y 420ms cubic-bezier(0.23, 1, 0.32, 1) 90ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-kanban:not(.animate-spin) > :nth-child(3) {
+    transform-origin: top center; animation: ico-grow-y 420ms cubic-bezier(0.23, 1, 0.32, 1) 180ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-layout-dashboard:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-layout-dashboard:not(.animate-spin) > :nth-child(1) {
+    --ico-peak: 1.16; animation: ico-pop 460ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-layout-dashboard:not(.animate-spin) > :nth-child(2) {
+    --ico-peak: 1.16; animation: ico-pop 460ms cubic-bezier(0.23, 1, 0.32, 1) 70ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-layout-dashboard:not(.animate-spin) > :nth-child(3) {
+    --ico-peak: 1.16; animation: ico-pop 460ms cubic-bezier(0.23, 1, 0.32, 1) 140ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-layout-dashboard:not(.animate-spin) > :nth-child(4) {
+    --ico-peak: 1.16; animation: ico-pop 460ms cubic-bezier(0.23, 1, 0.32, 1) 210ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-list-ordered:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-list-ordered:not(.animate-spin) > :nth-child(1) {
+    transform-origin: left center; animation: ico-grow-x 400ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-list-ordered:not(.animate-spin) > :nth-child(2) {
+    transform-origin: left center; animation: ico-grow-x 400ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-list-ordered:not(.animate-spin) > :nth-child(3) {
+    transform-origin: left center; animation: ico-grow-x 400ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-list-ordered:not(.animate-spin) > :nth-child(4) {
+    animation: ico-blink 560ms cubic-bezier(0.23, 1, 0.32, 1) 40ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-list-ordered:not(.animate-spin) > :nth-child(5) {
+    animation: ico-blink 560ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-list-ordered:not(.animate-spin) > :nth-child(6) {
+    animation: ico-blink 560ms cubic-bezier(0.23, 1, 0.32, 1) 200ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-log-out:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-log-out:not(.animate-spin) > :nth-child(2) {
+    --ico-dx: 3px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-log-out:not(.animate-spin) > :nth-child(3) {
+    --ico-dx: 2px; animation: ico-nudge-x 600ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) > :nth-child(1) {
+    transform-origin: left center; animation: ico-grow-x 380ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) > :nth-child(2) {
+    transform-origin: left center; animation: ico-grow-x 380ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-menu:not(.animate-spin) > :nth-child(3) {
+    transform-origin: left center; animation: ico-grow-x 380ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-radar:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-radar:not(.animate-spin) > :nth-child(8) {
+    animation: ico-sweep 900ms cubic-bezier(0.65, 0, 0.35, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-radar:not(.animate-spin) > :nth-child(7) {
+    --ico-peak: 1.3; animation: ico-pop 520ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-rotate-ccw:not(.animate-spin) {
+    animation: ico-spin-ccw 700ms cubic-bezier(0.65, 0, 0.35, 1) both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-settings:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-settings:not(.animate-spin) > :nth-child(1) {
+    animation: ico-sweep 900ms cubic-bezier(0.65, 0, 0.35, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-settings:not(.animate-spin) > :nth-child(2) {
+    --ico-peak: 1.25; animation: ico-pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-users:not(.animate-spin) {
+    animation: none;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-users:not(.animate-spin) > :nth-child(1) {
+    --ico-dy: -1px; animation: ico-nudge-y 560ms cubic-bezier(0.23, 1, 0.32, 1) 40ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-users:not(.animate-spin) > :nth-child(4) {
+    --ico-peak: 1.14; animation: ico-pop 500ms cubic-bezier(0.23, 1, 0.32, 1) 0ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-users:not(.animate-spin) > :nth-child(2) {
+    --ico-dx: 1.5px; animation: ico-nudge-x 560ms cubic-bezier(0.23, 1, 0.32, 1) 120ms both;
+  }
+  [data-icon-motion] :is(a, button):not(:disabled):hover svg.lucide.lucide-users:not(.animate-spin) > :nth-child(3) {
+    --ico-dx: 1.5px; animation: ico-nudge-x 560ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both;
+  }
+}
+
+/* The ⌘K palette in Fennec's dark theme: den.css only knows the media query,
+   and Fennec's dark is a class, so the palette's variables follow the class. */
+.dark :is(.fx-palette, .fx-shortcuts) {
+  --fx-surface: var(--popover);
+  --fx-surface-2: var(--secondary);
+  --fx-ink: var(--foreground);
+  --fx-muted: var(--muted-foreground);
+  --fx-line: var(--border);
+  --fx-line-soft: var(--border);
+  --fx-line-strong: var(--border);
+  --fx-accent-ink: var(--ring);
+  --fx-accent-soft: var(--accent);
+}
+
+/* A list row that opens its record opens it from anywhere on the row, and
+   says so before the press: the accent wash and a pointer under the cursor.
+   The record's own link (the name) wears `row-link`, and its ::after is
+   stretched over the row, so the row stays one real link — middle-click,
+   ⌘-click and the status bar all work — with nothing to hydrate. Every other
+   control in the row (the company link, a checkbox, a copy button, a hover
+   title) is lifted above the stretch so it keeps doing its own job.
+   A card does the same by wearing `row-host` (the deals board).
+   Unlayered on purpose: the table's own hover ground is a utility, and this
+   has to outrank it. */
+:is(tbody tr, .row-host):has(.row-link) {
+  position: relative;
+}
+
+tbody tr:has(.row-link) {
+  cursor: pointer;
+}
+
+/* Pointer only: a tap fires a hover that then sticks to the row. */
+@media (hover: hover) and (pointer: fine) {
+  tbody tr:has(.row-link):hover {
+    background: var(--fx-accent-soft);
+  }
+}
+
+/* A row ticked for a bulk action stays washed, so the selection is seen
+   down the whole list and not only in a 16px box. */
+.fx-table tbody tr:has(> td > input[type="checkbox"]:checked) {
+  background: var(--fx-accent-soft);
+}
+
+/* A list page fits the screen and its table scrolls, not the page (Dorian,
+   "fit within 100vh minus the top bar"), and the list's card is one
+   height whatever it holds (Dorian: "the container of the table / list
+   should always have a fixed height even if the table only has 1 or 2 line
+   items to minimize layout shift"). `fit-view` is the page column, exactly the
+   viewport less the main area's own padding (layout.tsx's pt-4 and pb-4);
+   `fit-fill` is a list's own wrapper inside it. The card (the table, its
+   empty state, or the past-the-end notice) takes every pixel the head, the
+   toolbar and the tabs leave, so one row, two or none draw the same card and
+   switching a tab, a filter or a page moves nothing. The pager is the card's
+   foot (`Table`'s `footer`). Only from the 900px shell breakpoint: a phone
+   keeps one page scroll. */
+@media (min-width: 900px) {
+  .fit-view {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 2rem);
+    min-height: 32rem;
+  }
+  .fit-view > *,
+  .fit-fill > * {
+    flex-shrink: 0;
+  }
+  .fit-view > .fit-fill {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+  }
+  :is(.fit-view, .fit-fill) > :is(.fx-table-card, .fx-table-wrap, .fx-empty) {
+    flex: 1 1 0;
+    min-height: 12rem;
+  }
+  /* The list's loading shape takes the same card, so it arrives in place. */
+  .fit-view > .fx-skel-table {
+    flex: 1 1 0;
+    min-height: 12rem;
+    overflow: hidden;
+  }
+  /* A list under a tall summary (Opportunities): the table alone is the
+     screen's height, so once it is scrolled to, its rows scroll under its head. */
+  .fit-screen > :is(.fx-table-card, .fx-table-wrap) {
+    height: calc(100dvh - 2rem);
+  }
+}
+
+/* A table in a record page or a card is never shorter than its head and
+   three rows, so one that is loading, nearly empty or down to one row does
+   not jump the card under it (Dorian). */
+.fx-table-wrap {
+  min-height: calc(var(--fx-head-h) + 3 * var(--fx-row-h));
+}
+
+/* A table whose pager is its foot (`Table`'s `footer`): the card is the frame,
+   the rows scroll inside it, and the pager sits under them on the card. A list
+   of one page renders no pager and the foot folds away. */
+.fx-table-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+  box-shadow: var(--fx-shadow-card);
+}
+.fx-table-card > .fx-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.fx-table-foot {
+  padding: 6px var(--fx-cell-px);
+  border-top: 1px solid var(--fx-line-soft);
+}
+.fx-table-foot:empty {
+  display: none;
+}
+
+/* A wide list (Corwin, `Table`'s `wide`): rather than cut every value
+   to nothing, the table keeps a working width (900px, then 150px for each of
+   the team's own columns) and scrolls sideways inside its frame. The head
+   stays on top (the suite's sticky th); the tick (`fx-col-tick`) and the name
+   (`fx-col-name`) stay on the left, on the row's own ground. Not on a phone,
+   where the rows stack. */
+@media (min-width: 640px) {
+  .fx-table-wide {
+    min-width: calc(900px + var(--wide-cols, 0) * 150px);
+  }
+  .fx-table-wide :is(td, th):is(.fx-col-tick, .fx-col-name) {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background-color: var(--fx-surface);
+  }
+  .fx-table-wide .fx-col-tick ~ .fx-col-name {
+    left: 2.25rem;
+  }
+  .fx-table-wide :is(td, th).fx-col-name {
+    box-shadow: inset -1px 0 var(--fx-line-soft);
+  }
+  .fx-table-wide thead th {
+    z-index: 4;
+  }
+  .fx-table-wide thead th:is(.fx-col-tick, .fx-col-name) {
+    z-index: 5;
+    background-color: var(--fx-surface-tint);
+  }
+  .fx-table-wide tbody tr:is(:hover, :has(> td > input[type="checkbox"]:checked)) > td:is(.fx-col-tick, .fx-col-name) {
+    background-color: var(--fx-accent-soft);
+  }
+  /* The row of totals keeps its own ground under the pinned cells. */
+  .fx-table-wide tfoot td:is(.fx-col-tick, .fx-col-name) {
+    background-color: var(--fx-surface-tint);
+  }
+}
+
+/* components/nav-progress.tsx: the bar is the den library's (.fx-nav-progress,
+   kit/feedback.css); the pointer waits with it. */
+html[data-navigating] body {
+  cursor: progress;
+}
+
+.row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+/* `:not(.row-link)` on the whole list, not just on `a`: the record's link
+   often carries a `title` (the full name behind a truncation), and lifting it
+   made its ::after stretch over the link alone, so a deal card, row or tile
+   opened only from its name (Dorian). */
+:is(tbody tr, .row-host):has(.row-link) :is(a, button, input, label, select, summary, [title], [role="button"]):not(.row-link) {
+  position: relative;
+  z-index: 2;
+}
+
+/* The table's sticky head stays over those lifted controls: at the shared
+   z-index 1 a scrolled list's websites, counts and dates showed through it. */
+.fx-table th {
+  z-index: 3;
+}
+
+/* The CRM Copilot open beside the page (copilot.tsx sets the attribute): on a
+   wide screen the main column gives the panel its 440px instead of sitting
+   under it. Narrower screens keep the panel over the page. */
+@media (min-width: 1280px) {
+  html[data-copilot="open"] .fx-shell-main {
+    margin-right: 440px;
+  }
+}
+
+/* The class-based theme maps every shared surface to Fennec's dark palette. */
+.dark {
+  color-scheme: dark;
+  --fx-ground: var(--background);
+  --fx-surface: var(--card);
+  --fx-surface-2: var(--secondary);
+  --fx-ink: var(--foreground);
+  --fx-muted: var(--brand-fennec-muted-dark);
+  --fx-muted-soft: var(--brand-fennec-muted-soft-dark);
+  --muted-foreground: var(--fx-muted);
+  --fx-line: var(--border);
+  --fx-line-soft: var(--brand-fennec-line-soft-dark);
+  --fx-line-strong: var(--brand-fennec-line-strong-dark);
+  --fx-accent: var(--brand-accent-dark);
+  --fx-accent-ink: var(--brand-accent-dark);
+  --fx-accent-soft: color-mix(in srgb, var(--brand-accent-dark) 16%, var(--card));
+  --fx-accent-fill-hover: color-mix(in srgb, var(--brand-accent-fill) 85%, var(--foreground));
+  --fx-danger: var(--destructive);
+  --fx-danger-soft: var(--brand-fennec-danger-soft-dark);
+  --fx-success: var(--brand-fennec-success-dark);
+  --fx-warn: var(--brand-fennec-warning-dark);
+  --fx-info: var(--brand-fennec-info-dark);
+  --fx-focus: var(--brand-accent-dark);
+  --fx-shadow-ink: var(--background);
+  --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--fx-shadow-ink) 40%, transparent);
+  --fx-shadow-md: 0 4px 16px color-mix(in srgb, var(--fx-shadow-ink) 55%, transparent);
+  --fx-shadow-lg: 0 12px 40px color-mix(in srgb, var(--fx-shadow-ink) 70%, transparent);
+  --fx-scrim: color-mix(in srgb, var(--fx-shadow-ink) 72%, transparent);
+  --fx-material: color-mix(in srgb, var(--card) 86%, transparent);
+  --fx-material-thick: color-mix(in srgb, var(--card) 95%, transparent);
+  --fx-material-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --fx-shadow-card: var(--fx-shadow-sm), var(--fx-shadow-md);
+  --fx-surface-tint: color-mix(in srgb, var(--brand-accent-dark) 7%, var(--secondary));
+  --fx-avatar-ink-l: 0.86;
+  --fx-avatar-ink-c: 0.07;
+  --fx-avatar-wash-l: 0.36;
+  --fx-avatar-wash-c: 0.05;
+}
+
+.dark {
+  --color-accent-50: color-mix(in srgb,var(--fx-accent) 8%,var(--fx-ground));
+  --color-accent-100: color-mix(in srgb,var(--fx-accent) 16%,var(--fx-ground));
+  --color-success-50: color-mix(in srgb,var(--fx-success) 8%,var(--fx-ground));
+  --color-success-100: color-mix(in srgb,var(--fx-success) 16%,var(--fx-ground));
+  --color-danger-50: color-mix(in srgb,var(--fx-danger) 8%,var(--fx-ground));
+  --color-danger-100: color-mix(in srgb,var(--fx-danger) 16%,var(--fx-ground));
+  /* The rule around a notice or a refusal (`border-danger-200 bg-danger-50`):
+     the light stop is a pale line meant for paper, loud on ink. */
+  --color-success-200: color-mix(in srgb,var(--fx-success) 34%,var(--fx-ground));
+  --color-danger-200: color-mix(in srgb,var(--fx-danger) 34%,var(--fx-ground));
+  --color-warning-50: color-mix(in srgb,var(--fx-warn) 8%,var(--fx-ground));
+  --color-warning-100: color-mix(in srgb,var(--fx-warn) 16%,var(--fx-ground));
+  --color-warning-200: color-mix(in srgb,var(--fx-warn) 34%,var(--fx-ground));
+  --color-warning-300: color-mix(in srgb,var(--fx-warn) 50%,var(--fx-ground));
+  --color-info-50: color-mix(in srgb,var(--fx-info) 8%,var(--fx-ground));
+  --color-info-100: color-mix(in srgb,var(--fx-info) 16%,var(--fx-ground));
+}
+.dark :is(.text-accent-600,.text-accent-700,.text-accent-800) { color:var(--fx-accent-ink); }
+.dark :is(.text-success-600,.text-success-700,.text-success-800) { color:var(--fx-success); }
+.dark :is(.text-danger-600,.text-danger-700,.text-danger-800) { color:var(--fx-danger); }
+.dark :is(.text-warning-600,.text-warning-700,.text-warning-800) { color:var(--fx-warn); }
+.dark :is(.text-info-600,.text-info-700,.text-info-800) { color:var(--fx-info); }
+
+/* Categorical tags (Dorian: "an entire color palette, not just a
+   single bland color"): a soft ground and its ink per hue, Twenty-style, for
+   a value that is one of several kinds of thing — a lead's stage, an
+   opportunity's stage, a source. `Badge tone="blue"` draws one
+   (components/ui.tsx). Every ink reads on its own ground at 6.29:1 or more in
+   the light theme and 9.00:1 or more in the dark (packages/brand
+   tests/contrast.test.mjs). Unlayered, over the suite chip's own colours. */
+.tag {
+  border-color: transparent;
+  background: var(--tag-bg);
+  color: var(--tag-ink);
+}
+.tag-blue { --tag-bg: var(--brand-fennec-tag-blue-bg-light); --tag-ink: var(--brand-fennec-tag-blue-ink-light); }
+.tag-teal { --tag-bg: var(--brand-fennec-tag-teal-bg-light); --tag-ink: var(--brand-fennec-tag-teal-ink-light); }
+.tag-green { --tag-bg: var(--brand-fennec-tag-green-bg-light); --tag-ink: var(--brand-fennec-tag-green-ink-light); }
+.tag-yellow { --tag-bg: var(--brand-fennec-tag-yellow-bg-light); --tag-ink: var(--brand-fennec-tag-yellow-ink-light); }
+.tag-orange { --tag-bg: var(--brand-fennec-tag-orange-bg-light); --tag-ink: var(--brand-fennec-tag-orange-ink-light); }
+.tag-red { --tag-bg: var(--brand-fennec-tag-red-bg-light); --tag-ink: var(--brand-fennec-tag-red-ink-light); }
+.tag-pink { --tag-bg: var(--brand-fennec-tag-pink-bg-light); --tag-ink: var(--brand-fennec-tag-pink-ink-light); }
+.tag-purple { --tag-bg: var(--brand-fennec-tag-purple-bg-light); --tag-ink: var(--brand-fennec-tag-purple-ink-light); }
+.tag-gray { --tag-bg: var(--brand-fennec-tag-gray-bg-light); --tag-ink: var(--brand-fennec-tag-gray-ink-light); }
+/* Under v9 the tags are the canon's jewel family (§7.3), the same hues. */
+:root[data-den="v9"] .tag-blue { --tag-bg: var(--fx-tag-blue-soft); --tag-ink: var(--fx-tag-blue-ink); }
+:root[data-den="v9"] .tag-teal { --tag-bg: var(--fx-tag-teal-soft); --tag-ink: var(--fx-tag-teal-ink); }
+:root[data-den="v9"] .tag-green { --tag-bg: var(--fx-tag-green-soft); --tag-ink: var(--fx-tag-green-ink); }
+:root[data-den="v9"] .tag-yellow { --tag-bg: var(--fx-tag-yellow-soft); --tag-ink: var(--fx-tag-yellow-ink); }
+:root[data-den="v9"] .tag-orange { --tag-bg: var(--fx-tag-orange-soft); --tag-ink: var(--fx-tag-orange-ink); }
+:root[data-den="v9"] .tag-red { --tag-bg: var(--fx-tag-red-soft); --tag-ink: var(--fx-tag-red-ink); }
+:root[data-den="v9"] .tag-pink { --tag-bg: var(--fx-tag-pink-soft); --tag-ink: var(--fx-tag-pink-ink); }
+:root[data-den="v9"] .tag-purple { --tag-bg: var(--fx-tag-purple-soft); --tag-ink: var(--fx-tag-purple-ink); }
+:root[data-den="v9"] .tag-gray { --tag-bg: var(--fx-tag-grey-soft); --tag-ink: var(--fx-tag-grey-ink); }
+.dark .tag-blue { --tag-bg: var(--brand-fennec-tag-blue-bg-dark); --tag-ink: var(--brand-fennec-tag-blue-ink-dark); }
+.dark .tag-teal { --tag-bg: var(--brand-fennec-tag-teal-bg-dark); --tag-ink: var(--brand-fennec-tag-teal-ink-dark); }
+.dark .tag-green { --tag-bg: var(--brand-fennec-tag-green-bg-dark); --tag-ink: var(--brand-fennec-tag-green-ink-dark); }
+.dark .tag-yellow { --tag-bg: var(--brand-fennec-tag-yellow-bg-dark); --tag-ink: var(--brand-fennec-tag-yellow-ink-dark); }
+.dark .tag-orange { --tag-bg: var(--brand-fennec-tag-orange-bg-dark); --tag-ink: var(--brand-fennec-tag-orange-ink-dark); }
+.dark .tag-red { --tag-bg: var(--brand-fennec-tag-red-bg-dark); --tag-ink: var(--brand-fennec-tag-red-ink-dark); }
+.dark .tag-pink { --tag-bg: var(--brand-fennec-tag-pink-bg-dark); --tag-ink: var(--brand-fennec-tag-pink-ink-dark); }
+.dark .tag-purple { --tag-bg: var(--brand-fennec-tag-purple-bg-dark); --tag-ink: var(--brand-fennec-tag-purple-ink-dark); }
+.dark .tag-gray { --tag-bg: var(--brand-fennec-tag-gray-bg-dark); --tag-ink: var(--brand-fennec-tag-gray-ink-dark); }
+
+/* A card's chart family (common/tones.ts): the main mark of every chart in
+   it (--viz-focus), and on the Overview and the dashboards the card's top rule
+   and its figures' icons, wear the family's hue. One rule serves both themes,
+   since --viz-<family> already has its dark step on .dark. */
+[data-viz="pipeline"] { --viz-focus: var(--viz-pipeline); }
+[data-viz="leads"] { --viz-focus: var(--viz-leads); }
+[data-viz="outreach"] { --viz-focus: var(--viz-outreach); }
+[data-viz="meetings"] { --viz-focus: var(--viz-meetings); }
+[data-viz="ai"] { --viz-focus: var(--viz-ai); }
+[data-viz="emails"] { --viz-focus: var(--viz-emails); }
+[data-viz="partners"] { --viz-focus: var(--viz-partners); }
+
+/* Brand's fluid charts (react/FluidCharts.tsx) read --fx-chart-* roles; these
+   point them at Fennec's viz roles. The focus pair is declared on :root and on
+   every card that names a family, so it re-resolves against that card's own
+   --viz-focus; the rest are the theme's, one value for the whole page. */
+:root,
+[data-viz] { --fx-chart-focus: var(--viz-focus); }
+/* Fennec's own type scale runs two pixels larger (--text-*), and a chart's words wear it. */
+.fx-fchart-rows,
+.fx-fchart-legend,
+.fx-fchart-gauge {
+  --fx-text-ui: var(--text-sm);
+  --fx-text-xs: var(--text-xs);
+}
+:root {
+  --fx-chart-success: var(--chart-3);
+  --fx-chart-warning: var(--chart-2);
+  --fx-chart-danger: var(--chart-5);
+  --fx-chart-neutral: var(--chart-4);
+  --fx-chart-pipeline: var(--viz-pipeline);
+  --fx-chart-leads: var(--viz-leads);
+  --fx-chart-outreach: var(--viz-outreach);
+  --fx-chart-meetings: var(--viz-meetings);
+  --fx-chart-ai: var(--viz-ai);
+  --fx-chart-emails: var(--viz-emails);
+  --fx-chart-partners: var(--viz-partners);
+}
+
+/* Popovers are solid in Fennec. The chassis draws them in --fx-material (78%
+   of the surface, 86% in the dark) for a backdrop blur this app does not get,
+   so a select's list, a filter panel or a menu showed the rows behind it
+   through its own options. */
+.fx-popover {
+  background: var(--fx-surface);
+}
+
+/* ── Fennec's rail (components/sidebar.tsx) ───────────────────────────────────
+   The suite's rail, grouped by a rep's day. shell.css sets each group off with
+   a rule above it, which suits two groups; down six it draws a stack of
+   boxes, so here the headings do that work and one rule is left, over
+   Settings, held at the foot of the nav. Unlayered, so these win over
+   shell.css's components layer without a specificity contest, and in this
+   app only: the other products keep the suite's rail as it is. */
+.fx-rail-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block: 12px;
+}
+/* The v9 rail's labels sit a line of their own in sentence case, so its six
+   groups pack closer: at 900px high the last row (Settings) stays on the
+   rail rather than past its scroll (canon 13 leaves the density open). */
+:root[data-den="v9"] .fx-rail-nav {
+  gap: 2px;
+  padding-block: 8px;
+}
+.fx-rail-group-label {
+  padding-bottom: 4px;
+}
+.fx-rail-group + .fx-rail-group {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.fx-rail-nav > .fx-rail-group:last-child {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--fx-line-soft);
+}
+:root[data-den="v9"] .fx-rail-nav > .fx-rail-group:last-child {
+  border-top-color: var(--fx-rail-line);
+}
+/* The heading of the group you are in inks with its row: where you are, and
+   in which part of the day. */
+:root:not([data-den="v9"]) .fx-rail-group:has(.fx-rail-link-active) > .fx-rail-group-label {
+  color: var(--fx-ink);
+}
+/* The icon column has no room for a heading, so a short rule sets each group
+   off instead, and the column keeps its rows on a laptop screen. */
+.fx-rail-collapsed .fx-rail-nav {
+  gap: 4px;
+  padding-block: 8px;
+}
+.fx-rail-collapsed .fx-rail-group-label {
+  display: none;
+}
+.fx-rail-collapsed .fx-rail-group + .fx-rail-group {
+  padding-top: 4px;
+  border-top: 1px solid var(--fx-line-soft);
+}
+:root[data-den="v9"] .fx-rail-collapsed .fx-rail-group + .fx-rail-group {
+  border-top-color: var(--fx-rail-line);
+}
+/* Colour in the rail is where you are (Dorian: Twenty's clarity): the
+   marks rest in the reading grey, and the current row takes the accent's soft
+   ground, its mark and the bar in the accent, its label in ink. Pointed at, a
+   mark wakes in the accent. Not under den canon v9: there the rail is the
+   species' deep and den-v9.css draws the current row as the fill with its
+   side marker, so these give way to it (canon 4.2). */
+:root:not([data-den="v9"]) .fx-rail-icon {
+  color: var(--fx-muted);
+}
+:root:not([data-den="v9"]) .fx-rail-link-active {
+  background: var(--fx-accent-soft);
+}
+:root:not([data-den="v9"]) .fx-rail-link-active .fx-rail-icon,
+:root:not([data-den="v9"]) .fx-rail-link:hover .fx-rail-icon {
+  color: var(--fx-accent-ink);
+}
+/* "More" holds what nobody uses: grey marks, not the accent, until pointed at. */
+:root:not([data-den="v9"]) .fx-rail-link .rail-quiet {
+  color: var(--fx-muted-soft);
+}
+.fx-rail-link:is(:hover, .fx-rail-link-active) .rail-quiet {
+  color: inherit;
+}
+/* A pinned saved view, under its list (Corwin): indented past the
+   list's icon and a step smaller, and left out of the icon column, where it
+   would be one more star nobody can tell apart. */
+.fx-rail-link:has(.rail-view) {
+  padding-block: 5px;
+  padding-inline-start: 24px;
+  font-size: 0.8125rem;
+}
+.fx-rail-collapsed :is(.fx-rail-row, .fx-rail-link):has(.rail-view) {
+  display: none;
+}
+/* Favourites (Corwin): starred records under the search, before the
+   pages. A long list scrolls in its own space rather than pushing the pages
+   off the rail; the grip sits beside the ×, both shown on hover as a pin is. */
+.rail-favourites {
+  margin-top: 12px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+.rail-favourites .fx-rail-row .fx-rail-link {
+  padding-right: 60px;
+}
+.rail-favourites .rail-favourite-grip {
+  right: 30px;
+  cursor: grab;
+}
+.rail-favourites [data-dragging] .fx-rail-link {
+  background: var(--fx-surface-2);
+}
+.fx-drawer .rail-favourites .fx-rail-row .fx-rail-link {
+  padding-right: 12px;
+}
+/* Fennec's own tools in the suite's foot (ProductRail puts them after Report a
+   bug and Help): the Copilot across, then the alerts, the sidebar's own
+   layout and Appearance as icons beside each other. The foot and the account
+   block are the suite's, unchanged. Stacked in the 72px icon column. */
+.rail-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.rail-tools > :first-child:has([data-copilot-launcher]) {
+  flex-basis: 100%;
+}
+.fx-rail-collapsed .rail-tools {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.fx-rail-collapsed .rail-tools > :first-child:has([data-copilot-launcher]) {
+  flex-basis: auto;
+  align-self: stretch;
+}
+/* Your overdue tasks beside Tasks: a number in the danger ink, no pill. */
+.rail-overdue {
+  font-weight: 600;
+  color: var(--fx-danger);
+}
+/* Ruby is 2.3:1 on the v9 rail, so there the count is the rail ink tinted
+   toward ruby: still read as the late one, and AA on the rail and its hover. */
+:root[data-den="v9"] .rail-overdue {
+  color: color-mix(in oklab, var(--fx-danger-solid) 30%, var(--fx-rail-ink));
+}
+/* The phone's drawer is solid for the reason popovers are: drawn in the thick
+   material for a blur this app does not get, it showed the page through its
+   own rows. */
+/* Not under v9, where the drawer is the rail's deep (den-v9.css). */
+:root:not([data-den="v9"]) .fx-drawer {
+  background: var(--fx-surface);
+}
+
+/* The signed-out screens wear `auth-screen` on their <main>: the staff
+   sign-in, the partner portal's card (sign in, reset, set password, its error
+   and 404) and the MCP consent and error pages, the first screens a
+   stranger sees. Muted text is the reading grey, as everywhere since the
+   palette (6.24:1 on the ground). The line round a field is 1.5:1 on
+   the ground, an empty field with no edge to find; here it is the hover line
+   softened a fifth toward the ground, 3.3:1 on the light ground and 4.2:1 on
+   the dark card, and hover still firms it up. */
+.auth-screen {
+  --muted-foreground: var(--fx-muted);
+  --fx-line-strong: color-mix(in srgb, var(--fx-muted-soft) 80%, var(--fx-ground));
+}
+
+/* Touch: a list's Options rows and a heading's ⋯ answer a finger (40px), not
+   only a pointer; a mouse keeps the 34px rows and the 22px ⋯ it had. */
+@media (pointer: coarse) {
+  .fx-options-row {
+    min-height: 40px;
+  }
+  .fx-col-menu::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+}
+/* Where nothing hovers the heading's ⋯ is always drawn (above), so the
+   heading keeps room for it rather than the ⋯ covering its label's end
+   ("Time in", "Weighted" read "Time i", "Weig" on a tablet). */
+@media (hover: none) {
+  .fx-table th:has(.fx-col-menu) {
+    padding-right: 32px;
+  }
+}
+
+/* Touch: a Fields card line's ⋯ answers a finger (40px around it) while it
+   keeps its 18×22 look in the card's gutter; a mouse keeps the small target. */
+@media (pointer: coarse) {
+  .fx-field-menu::after {
+    content: "";
+    position: absolute;
+    inset: -9px -11px;
+  }
+}
+
+/* A finger needs a 40px row, and a keyboard chord means nothing without a keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  .fx-menu-item { min-height: 2.5rem; }
+  .fx-palette-key, .fx-palette-footer { display: none; }
+}

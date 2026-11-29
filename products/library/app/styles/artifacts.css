@@ -1,0 +1,57 @@
+/* Artifacts (design §10; components/artifacts/). An artifact is a page of its own making, so its page is
+   wider than prose, and its frame is as tall as its content (the page scrolls, not the frame) unless its
+   content follows the frame's height, when it gets a fixed one and scrolls within it. */
+
+.lib-page.lib-page-view:has(.lib-artifact-page) { max-width: calc(1200px + 2 * var(--fx-page-px)); }
+
+.lib-artifact-page, .lib-artifact-view { display: grid; gap: var(--fx-space-4); min-width: 0; }
+.lib-artifact-tools { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
+.lib-artifact { min-width: 0; }
+.lib-artifact-frame {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 70vh;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface);
+}
+.lib-artifact-frame[data-scrolls] { height: min(80vh, 900px); }
+/* An app (a page that says data-frame="window") gets the screen under wherever its frame stands, on any page that
+   shows one: ArtifactFrame measures that place once (--lib-frame-top) and the frame scrolls within itself. Never so
+   short that a frame low on a page is a slot. */
+.lib-artifact-frame[data-window] { height: max(480px, calc(100dvh - var(--lib-frame-top, 0px))); }
+.lib-artifact-wait { height: 50vh; border-radius: var(--fx-radius); background: var(--fx-surface-2); }
+
+.lib-artifact-edit { display: grid; gap: var(--fx-space-4); min-width: 0; }
+.lib-artifact-pane { display: grid; gap: var(--fx-space-2); align-content: start; min-width: 0; }
+.lib-artifact-source {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60vh;
+  font-family: var(--brand-font-mono), ui-monospace, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  tab-size: 2;
+  white-space: pre;
+  resize: vertical;
+}
+@media (min-width: 1100px) {
+  .lib-artifact-edit { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+}
+
+.lib-artifact-notes { display: grid; gap: var(--fx-space-2); }
+.lib-artifact-notes :is(p, ul) { margin: 0; }
+.lib-artifact-notes ul { padding-left: 1.2em; }
+.lib-artifact-notes code { overflow-wrap: anywhere; }
+.lib-artifact-notes summary { cursor: pointer; }
+
+/* A new interactive page: what one is, and the ways to make it, side by side. */
+.lib-artifact-start { display: grid; gap: var(--fx-space-3); padding: var(--fx-space-6) 0 var(--fx-space-5); max-width: 920px; }
+.lib-artifact-start > h2 { margin: 0; }
+.lib-artifact-start > p { margin: 0; max-width: 62ch; color: var(--fx-muted); }
+.lib-artifact-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--fx-space-3); margin: var(--fx-space-2) 0 0; padding: 0; list-style: none; }
+.lib-artifact-ways > li { display: grid; gap: var(--fx-space-2); align-content: start; justify-items: start; padding: var(--fx-space-4); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); }
+.lib-artifact-ways > li > span:not(.lib-artifact-way-icon) { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-artifact-ways > li > .fx-btn { margin-top: var(--fx-space-1); }
+.lib-artifact-way-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--fx-radius); background: var(--fx-accent-soft); color: var(--fx-accent-ink); }

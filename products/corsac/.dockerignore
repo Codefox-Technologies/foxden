@@ -1,0 +1,11 @@
+# Host node_modules must never reach the image: the host is glibc, the image
+# is musl — native bindings (@node-rs/argon2) differ. npm ci runs in-image.
+node_modules
+# The materialized packages/shared carries its own node_modules; the image
+# resolves shared's `zod` from /app/node_modules, never from a copied tree.
+packages/shared/node_modules
+.next
+data
+*.tsbuildinfo
+.env
+.env.*

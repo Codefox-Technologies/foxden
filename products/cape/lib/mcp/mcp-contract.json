@@ -1,0 +1,1664 @@
+{
+  "acknowledge_alert": {
+    "params": [
+      "eventId"
+    ],
+    "required": [
+      "eventId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "add_do_not_call": {
+    "params": [
+      "number",
+      "reason"
+    ],
+    "required": [
+      "number"
+    ],
+    "role": "admin",
+    "screen": "/admin/do-not-call"
+  },
+  "add_existing_customer": {
+    "params": [
+      "clientId",
+      "number",
+      "reference"
+    ],
+    "required": [
+      "number",
+      "reference"
+    ],
+    "role": "admin",
+    "screen": "/admin/calling"
+  },
+  "add_never_send_number": {
+    "params": [
+      "e164",
+      "reason"
+    ],
+    "required": [
+      "e164"
+    ],
+    "role": "admin",
+    "screen": "/admin/ai"
+  },
+  "add_transfer_destination": {
+    "params": [
+      "e164",
+      "label",
+      "maxMinutes"
+    ],
+    "required": [
+      "e164",
+      "label"
+    ],
+    "role": "admin",
+    "screen": "/admin/transfers"
+  },
+  "archive_call_list": {
+    "params": [
+      "confirm",
+      "listId"
+    ],
+    "required": [
+      "confirm",
+      "listId"
+    ],
+    "role": "admin",
+    "screen": "/admin/lists"
+  },
+  "assign_waiting_caller": {
+    "params": [
+      "userId",
+      "visitId"
+    ],
+    "required": [
+      "userId",
+      "visitId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "attach_provider_number": {
+    "params": [
+      "clientId",
+      "move",
+      "phoneNumberId"
+    ],
+    "required": [
+      "phoneNumberId"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "attach_twilio_number": {
+    "params": [
+      "clientId",
+      "move",
+      "sid"
+    ],
+    "required": [
+      "sid"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "claim_worklist_item": {
+    "params": [
+      "itemId"
+    ],
+    "required": [
+      "itemId"
+    ],
+    "role": "agent",
+    "screen": "/worklist"
+  },
+  "clear_my_notifications": {
+    "params": [
+      "confirm",
+      "ids",
+      "scope"
+    ],
+    "required": [
+      "confirm",
+      "scope"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "come_back_from_away": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "complete_callback": {
+    "params": [
+      "callbackId"
+    ],
+    "required": [
+      "callbackId"
+    ],
+    "role": "agent",
+    "screen": "/worklist"
+  },
+  "complete_worklist_item": {
+    "params": [
+      "itemId",
+      "note"
+    ],
+    "required": [
+      "itemId"
+    ],
+    "role": "agent",
+    "screen": "/worklist"
+  },
+  "control_power_run": {
+    "params": [
+      "action"
+    ],
+    "required": [
+      "action"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "create_campaign": {
+    "params": [
+      "caps",
+      "clientId",
+      "dialMode",
+      "name",
+      "numberId",
+      "outcomeSetId",
+      "powerGapSeconds",
+      "purpose",
+      "retryRules",
+      "ringSeconds",
+      "windowProfile"
+    ],
+    "required": [
+      "clientId",
+      "name",
+      "purpose"
+    ],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "create_outcome_set": {
+    "params": [
+      "definition",
+      "fromSetId",
+      "name"
+    ],
+    "required": [
+      "name"
+    ],
+    "role": "admin",
+    "screen": "/admin/outcome-sets"
+  },
+  "create_prompt": {
+    "params": [
+      "name",
+      "source",
+      "text",
+      "voice"
+    ],
+    "required": [
+      "name",
+      "text"
+    ],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "create_provider_resource": {
+    "params": [
+      "key"
+    ],
+    "required": [
+      "key"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "decline_offer": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "delete_hours_day": {
+    "params": [
+      "confirm",
+      "dayId"
+    ],
+    "required": [
+      "confirm",
+      "dayId"
+    ],
+    "role": "admin",
+    "screen": "/admin/hours"
+  },
+  "delete_prompt": {
+    "params": [
+      "confirm",
+      "promptId"
+    ],
+    "required": [
+      "confirm",
+      "promptId"
+    ],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "end_supervision": {
+    "params": [
+      "supervisionId"
+    ],
+    "required": [
+      "supervisionId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "export_report_csv": {
+    "params": [
+      "agent",
+      "campaign",
+      "from",
+      "line",
+      "queue",
+      "range",
+      "section",
+      "to"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/reports"
+  },
+  "finish_consult": {
+    "params": [
+      "action",
+      "consultId"
+    ],
+    "required": [
+      "action",
+      "consultId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "force_agent_offline": {
+    "params": [
+      "confirm",
+      "reason",
+      "userId"
+    ],
+    "required": [
+      "confirm",
+      "reason",
+      "userId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "get_access_log": {
+    "params": [
+      "before",
+      "limit"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/access-log"
+  },
+  "get_ai_policy": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/ai"
+  },
+  "get_call": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/calls/[id]"
+  },
+  "get_call_consent": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_call_list": {
+    "params": [
+      "listId"
+    ],
+    "required": [
+      "listId"
+    ],
+    "role": "admin",
+    "screen": "/admin/lists"
+  },
+  "get_call_list_rejected_csv": {
+    "params": [
+      "listId"
+    ],
+    "required": [
+      "listId"
+    ],
+    "role": "admin",
+    "screen": "/admin/lists"
+  },
+  "get_call_list_rows": {
+    "params": [
+      "filter",
+      "listId",
+      "page",
+      "reason"
+    ],
+    "required": [
+      "listId"
+    ],
+    "role": "admin",
+    "screen": "/admin/lists"
+  },
+  "get_call_outcome_set": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_call_quality": {
+    "params": [
+      "days"
+    ],
+    "required": [],
+    "role": "lead",
+    "screen": "/reports"
+  },
+  "get_call_transcript": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/calls/[id]"
+  },
+  "get_callback_time_zone": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_caller_history": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/calls/[id]/caller"
+  },
+  "get_calling_settings": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/calling"
+  },
+  "get_campaign": {
+    "params": [
+      "campaignId"
+    ],
+    "required": [
+      "campaignId"
+    ],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "get_console_status": {
+    "params": [
+      "interactionId",
+      "wrapup"
+    ],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_dial_basis": {
+    "params": [
+      "fromNumberId",
+      "to"
+    ],
+    "required": [
+      "to"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_fennec_contact": {
+    "params": [
+      "contact",
+      "to"
+    ],
+    "required": [
+      "to"
+    ],
+    "role": "agent",
+    "screen": "/console/dial"
+  },
+  "get_fennec_link": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/fennec"
+  },
+  "get_hours": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/hours"
+  },
+  "get_monitoring_notices": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/recording"
+  },
+  "get_my_day": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_my_supervision": {
+    "params": [],
+    "required": [],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "get_next_call_to_label": {
+    "params": [],
+    "required": [],
+    "role": "lead",
+    "screen": "/lead/label"
+  },
+  "get_notification_choices": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_offer_caller_history": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_outbound_status": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin"
+  },
+  "get_outcome_set": {
+    "params": [
+      "outcomeSetId"
+    ],
+    "required": [
+      "outcomeSetId"
+    ],
+    "role": "admin",
+    "screen": "/admin/outcome-sets"
+  },
+  "get_placed_call": {
+    "params": [
+      "requestId"
+    ],
+    "required": [
+      "requestId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_power_dialing": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_preview_card": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "get_provider": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "get_provider_health": {
+    "params": [
+      "fresh"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "get_provider_inventory": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "get_queue": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/queue"
+  },
+  "get_recording_audio": {
+    "params": [
+      "segmentId"
+    ],
+    "required": [
+      "segmentId"
+    ],
+    "role": "agent",
+    "screen": "/calls/[id]"
+  },
+  "get_recording_policy": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/recording"
+  },
+  "get_recording_waveform": {
+    "params": [
+      "buckets",
+      "segmentId"
+    ],
+    "required": [
+      "segmentId"
+    ],
+    "role": "agent",
+    "screen": "/calls/[id]"
+  },
+  "get_report": {
+    "params": [
+      "agent",
+      "campaign",
+      "from",
+      "line",
+      "queue",
+      "range",
+      "section",
+      "to"
+    ],
+    "required": [],
+    "role": "lead",
+    "screen": "/reports"
+  },
+  "get_sign_in_setup": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin"
+  },
+  "get_twilio_fallback": {
+    "params": [
+      "hangupBinUrl"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "get_twilio_health": {
+    "params": [
+      "fresh"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "get_update_status": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/updates"
+  },
+  "hang_up_call": {
+    "params": [
+      "confirm",
+      "interactionId"
+    ],
+    "required": [
+      "confirm",
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "hold_call": {
+    "params": [
+      "hold",
+      "interactionId"
+    ],
+    "required": [
+      "hold",
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "install_update": {
+    "params": [
+      "confirm",
+      "tag"
+    ],
+    "required": [
+      "confirm",
+      "tag"
+    ],
+    "role": "admin",
+    "screen": "/admin/updates"
+  },
+  "invite_user": {
+    "params": [
+      "email",
+      "role"
+    ],
+    "required": [
+      "email",
+      "role"
+    ],
+    "role": "admin",
+    "screen": "/admin/users"
+  },
+  "label_call_outcome": {
+    "params": [
+      "interactionId",
+      "outcome",
+      "transcriptId"
+    ],
+    "required": [
+      "interactionId",
+      "outcome",
+      "transcriptId"
+    ],
+    "role": "lead",
+    "screen": "/lead/label"
+  },
+  "leave_call": {
+    "params": [
+      "interactionId"
+    ],
+    "required": [
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "list_ai_jobs": {
+    "params": [
+      "status"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/ai"
+  },
+  "list_alerts": {
+    "params": [],
+    "required": [],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "list_call_lists": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/lists"
+  },
+  "list_calls": {
+    "params": [
+      "limit",
+      "query"
+    ],
+    "required": [],
+    "role": "agent",
+    "screen": "/calls"
+  },
+  "list_campaign_leads": {
+    "params": [
+      "campaignId",
+      "page",
+      "state"
+    ],
+    "required": [
+      "campaignId"
+    ],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "list_campaigns": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "list_do_not_call": {
+    "params": [
+      "removed"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/do-not-call"
+  },
+  "list_my_callbacks": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/worklist"
+  },
+  "list_my_lines": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "list_my_notifications": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "list_my_offers": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "list_never_send_numbers": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/ai"
+  },
+  "list_number_orders": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "list_numbers": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "list_outcome_sets": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/outcome-sets"
+  },
+  "list_prompts": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "list_provider_numbers": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "list_provider_resources": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "list_team_agents": {
+    "params": [],
+    "required": [],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "list_team_callbacks": {
+    "params": [],
+    "required": [],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "list_transfer_destinations": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/transfers"
+  },
+  "list_transfer_targets": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "list_twilio_numbers": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "list_unresolved_executions": {
+    "params": [
+      "disposition",
+      "limit"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin"
+  },
+  "list_users": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/users"
+  },
+  "list_waiting_callers": {
+    "params": [],
+    "required": [],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "list_worklist": {
+    "params": [
+      "state"
+    ],
+    "required": [],
+    "role": "agent",
+    "screen": "/worklist"
+  },
+  "map_call_list": {
+    "params": [
+      "clientId",
+      "dedupe",
+      "importCustomers",
+      "listId",
+      "mapping",
+      "numberId",
+      "purpose",
+      "salesBasis",
+      "saveTemplate"
+    ],
+    "required": [
+      "clientId",
+      "dedupe",
+      "importCustomers",
+      "listId",
+      "mapping",
+      "purpose"
+    ],
+    "role": "admin",
+    "screen": "/admin/lists"
+  },
+  "mark_my_notifications_read": {
+    "params": [
+      "ids"
+    ],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "order_number": {
+    "params": [
+      "clientId",
+      "confirm",
+      "country",
+      "currency",
+      "e164",
+      "monthlyCost",
+      "upfrontCost"
+    ],
+    "required": [
+      "confirm",
+      "country",
+      "currency",
+      "e164",
+      "monthlyCost",
+      "upfrontCost"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "place_call": {
+    "params": [
+      "fennecContactId",
+      "fromNumberId",
+      "purpose",
+      "to"
+    ],
+    "required": [
+      "purpose",
+      "to"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "preview_prompt": {
+    "params": [
+      "text",
+      "voice"
+    ],
+    "required": [
+      "text",
+      "voice"
+    ],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "raise_provider_daily_limit": {
+    "params": [],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "reassign_callbacks": {
+    "params": [
+      "ids",
+      "to"
+    ],
+    "required": [
+      "ids",
+      "to"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "record_call_consent": {
+    "params": [
+      "interactionId",
+      "outcome"
+    ],
+    "required": [
+      "interactionId",
+      "outcome"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "reissue_invite": {
+    "params": [
+      "confirm",
+      "userId"
+    ],
+    "required": [
+      "confirm",
+      "userId"
+    ],
+    "role": "admin",
+    "screen": "/admin/users"
+  },
+  "release_recording_from_review": {
+    "params": [
+      "reason",
+      "segmentId"
+    ],
+    "required": [
+      "reason",
+      "segmentId"
+    ],
+    "role": "admin",
+    "screen": "/calls/[id]"
+  },
+  "release_worklist_item": {
+    "params": [
+      "itemId"
+    ],
+    "required": [
+      "itemId"
+    ],
+    "role": "agent",
+    "screen": "/worklist"
+  },
+  "remove_do_not_call": {
+    "params": [
+      "confirm",
+      "id",
+      "reason"
+    ],
+    "required": [
+      "confirm",
+      "id"
+    ],
+    "role": "admin",
+    "screen": "/admin/do-not-call"
+  },
+  "remove_never_send_number": {
+    "params": [
+      "confirm",
+      "entryId"
+    ],
+    "required": [
+      "confirm",
+      "entryId"
+    ],
+    "role": "admin",
+    "screen": "/admin/ai"
+  },
+  "remove_transfer_destination": {
+    "params": [
+      "confirm",
+      "destinationId"
+    ],
+    "required": [
+      "confirm",
+      "destinationId"
+    ],
+    "role": "admin",
+    "screen": "/admin/transfers"
+  },
+  "repair_provider_resource": {
+    "params": [
+      "key"
+    ],
+    "required": [
+      "key"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "report_problem": {
+    "params": [
+      "context",
+      "description",
+      "kind",
+      "screenshots",
+      "severity",
+      "steps"
+    ],
+    "required": [
+      "description"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "resend_fennec_delivery": {
+    "params": [
+      "deliveryId"
+    ],
+    "required": [
+      "deliveryId"
+    ],
+    "role": "admin",
+    "screen": "/admin/fennec"
+  },
+  "reset_agent_away": {
+    "params": [
+      "userId"
+    ],
+    "required": [
+      "userId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "retry_ai_job": {
+    "params": [
+      "jobId"
+    ],
+    "required": [
+      "jobId"
+    ],
+    "role": "admin",
+    "screen": "/admin/ai"
+  },
+  "save_provider_account": {
+    "params": [
+      "accountSid",
+      "apiKey",
+      "connectionId",
+      "publicKey",
+      "texmlAppId"
+    ],
+    "required": [
+      "accountSid",
+      "connectionId",
+      "publicKey",
+      "texmlAppId"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "search_numbers_to_buy": {
+    "params": [
+      "areaCode",
+      "country"
+    ],
+    "required": [
+      "country"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "set_ai_policy": {
+    "params": [
+      "confirmRedactOff",
+      "redact",
+      "summarise",
+      "transcribe",
+      "vocabulary"
+    ],
+    "required": [
+      "redact",
+      "transcribe"
+    ],
+    "role": "admin",
+    "screen": "/admin/ai"
+  },
+  "set_campaign_lists": {
+    "params": [
+      "campaignId",
+      "listIds",
+      "version"
+    ],
+    "required": [
+      "campaignId",
+      "listIds",
+      "version"
+    ],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "set_campaign_state": {
+    "params": [
+      "campaignId",
+      "confirm",
+      "to",
+      "version"
+    ],
+    "required": [
+      "campaignId",
+      "confirm",
+      "to",
+      "version"
+    ],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "set_client_outbound_limits": {
+    "params": [
+      "budgetUsdPerDay",
+      "clientId",
+      "dialsPerDay",
+      "liveCalls"
+    ],
+    "required": [
+      "budgetUsdPerDay",
+      "clientId",
+      "dialsPerDay",
+      "liveCalls"
+    ],
+    "role": "admin",
+    "screen": "/admin/calling"
+  },
+  "set_fennec_link": {
+    "params": [
+      "clientId",
+      "enabled",
+      "orgId"
+    ],
+    "required": [
+      "clientId",
+      "enabled",
+      "orgId"
+    ],
+    "role": "admin",
+    "screen": "/admin/fennec"
+  },
+  "set_hours": {
+    "params": [
+      "holidaySet",
+      "timeZone",
+      "weekly"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/hours"
+  },
+  "set_hours_day": {
+    "params": [
+      "date",
+      "kind",
+      "reason"
+    ],
+    "required": [
+      "date",
+      "kind"
+    ],
+    "role": "admin",
+    "screen": "/admin/hours"
+  },
+  "set_monitoring_notice": {
+    "params": [
+      "clientId",
+      "confirmation",
+      "notice"
+    ],
+    "required": [
+      "clientId",
+      "notice"
+    ],
+    "role": "admin",
+    "screen": "/admin/recording"
+  },
+  "set_notification_choices": {
+    "params": [
+      "inbox"
+    ],
+    "required": [
+      "inbox"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "set_own_sales_calls": {
+    "params": [
+      "clientId",
+      "reason",
+      "state"
+    ],
+    "required": [
+      "reason",
+      "state"
+    ],
+    "role": "admin",
+    "screen": "/admin/calling"
+  },
+  "set_provider_daily_cap": {
+    "params": [
+      "usdPerDay"
+    ],
+    "required": [
+      "usdPerDay"
+    ],
+    "role": "admin",
+    "screen": "/admin/calling"
+  },
+  "set_provider_profile_bounds": {
+    "params": [
+      "concurrentCalls",
+      "countries",
+      "dailySpendLimitUsd",
+      "maxDestinationRate"
+    ],
+    "required": [
+      "concurrentCalls",
+      "countries",
+      "dailySpendLimitUsd",
+      "maxDestinationRate"
+    ],
+    "role": "admin",
+    "screen": "/admin/calling"
+  },
+  "set_recording_pause": {
+    "params": [
+      "action",
+      "interactionId"
+    ],
+    "required": [
+      "action",
+      "interactionId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "set_recording_policy": {
+    "params": [
+      "confirm",
+      "notice",
+      "noticeText",
+      "pauseLimitSeconds",
+      "recordCalls",
+      "retentionDays"
+    ],
+    "required": [
+      "confirm",
+      "recordCalls",
+      "retentionDays"
+    ],
+    "role": "admin",
+    "screen": "/admin/recording"
+  },
+  "set_supervision_mode": {
+    "params": [
+      "mode",
+      "supervisionId"
+    ],
+    "required": [
+      "mode",
+      "supervisionId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "set_twilio_fallback": {
+    "params": [
+      "hangupBinUrl",
+      "url"
+    ],
+    "required": [
+      "url"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "set_waiting_caller_priority": {
+    "params": [
+      "priority",
+      "visitId"
+    ],
+    "required": [
+      "priority",
+      "visitId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "skip_preview_lead": {
+    "params": [
+      "leadId"
+    ],
+    "required": [
+      "leadId"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "start_consult": {
+    "params": [
+      "interactionId",
+      "note",
+      "target"
+    ],
+    "required": [
+      "interactionId",
+      "target"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "take_next_preview_lead": {
+    "params": [
+      "listId"
+    ],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "take_waiting_caller": {
+    "params": [
+      "visitId"
+    ],
+    "required": [
+      "visitId"
+    ],
+    "role": "lead",
+    "screen": "/lead"
+  },
+  "test_fennec_link": {
+    "params": [
+      "clientId"
+    ],
+    "required": [
+      "clientId"
+    ],
+    "role": "admin",
+    "screen": "/admin/fennec"
+  },
+  "transfer_call": {
+    "params": [
+      "confirm",
+      "interactionId",
+      "note",
+      "target"
+    ],
+    "required": [
+      "confirm",
+      "interactionId",
+      "target"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "update_calling_settings": {
+    "params": [
+      "countries",
+      "defaultNumberId",
+      "homeCountry",
+      "maxCallMinutes",
+      "outcomeSetId",
+      "purposes",
+      "specialRateNumbers"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/calling"
+  },
+  "update_campaign": {
+    "params": [
+      "campaignId",
+      "caps",
+      "dialMode",
+      "name",
+      "numberId",
+      "outcomeSetId",
+      "powerGapSeconds",
+      "purpose",
+      "retryRules",
+      "ringSeconds",
+      "version",
+      "windowProfile"
+    ],
+    "required": [
+      "campaignId",
+      "version"
+    ],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "update_campaign_lead": {
+    "params": [
+      "callerNumberId",
+      "campaignId",
+      "leadId",
+      "release"
+    ],
+    "required": [
+      "campaignId",
+      "leadId"
+    ],
+    "role": "admin",
+    "screen": "/admin/campaigns"
+  },
+  "update_number": {
+    "params": [
+      "aiEnabled",
+      "callerIntro",
+      "greeting",
+      "label",
+      "menuSettings",
+      "menuTemplate",
+      "numberId",
+      "prompts",
+      "recordCalls"
+    ],
+    "required": [
+      "numberId"
+    ],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "update_outcome_set": {
+    "params": [
+      "archived",
+      "definition",
+      "name",
+      "outcomeSetId",
+      "version"
+    ],
+    "required": [
+      "outcomeSetId",
+      "version"
+    ],
+    "role": "admin",
+    "screen": "/admin/outcome-sets"
+  },
+  "update_prompt": {
+    "params": [
+      "name",
+      "promptId",
+      "source",
+      "text",
+      "voice"
+    ],
+    "required": [
+      "promptId"
+    ],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "update_queue": {
+    "params": [
+      "aiEnabled",
+      "maxWaitSeconds",
+      "missedOfferLimit",
+      "name",
+      "shortAbandonSeconds",
+      "slThresholdSeconds",
+      "voicemailMaxSeconds",
+      "wrapupSeconds"
+    ],
+    "required": [],
+    "role": "admin",
+    "screen": "/admin/queue"
+  },
+  "update_transfer_destination": {
+    "params": [
+      "destinationId",
+      "label",
+      "maxMinutes"
+    ],
+    "required": [
+      "destinationId"
+    ],
+    "role": "admin",
+    "screen": "/admin/transfers"
+  },
+  "update_user": {
+    "params": [
+      "active",
+      "confirm",
+      "role",
+      "userId"
+    ],
+    "required": [
+      "confirm",
+      "userId"
+    ],
+    "role": "admin",
+    "screen": "/admin/users"
+  },
+  "upload_call_list": {
+    "params": [
+      "csv",
+      "fileName",
+      "listName"
+    ],
+    "required": [
+      "csv"
+    ],
+    "role": "admin",
+    "screen": "/admin/lists"
+  },
+  "upload_prompt_audio": {
+    "params": [
+      "audioBase64",
+      "promptId"
+    ],
+    "required": [
+      "audioBase64",
+      "promptId"
+    ],
+    "role": "admin",
+    "screen": "/admin/numbers"
+  },
+  "verify_provider_account": {
+    "params": [
+      "accountSid",
+      "apiKey",
+      "publicKey"
+    ],
+    "required": [
+      "accountSid",
+      "publicKey"
+    ],
+    "role": "admin",
+    "screen": "/admin/provider"
+  },
+  "whoami": {
+    "params": [],
+    "required": [],
+    "role": "agent",
+    "screen": "/console"
+  },
+  "wrap_up_call": {
+    "params": [
+      "ai",
+      "callback",
+      "interactionId",
+      "markDone",
+      "note",
+      "optOut",
+      "outcome",
+      "outcomeSetId",
+      "outcomeSetVersion"
+    ],
+    "required": [
+      "interactionId",
+      "outcome"
+    ],
+    "role": "agent",
+    "screen": "/console"
+  }
+}

@@ -1,0 +1,90 @@
+[
+  {
+    "id": "contact",
+    "file": "contact.json",
+    "name": "Contact",
+    "description": "A direct contact form that routes enquiries by what someone needs.",
+    "badges": ["logic", "piping", "hidden-fields"],
+    "suggestedDestination": "fennec"
+  },
+  {
+    "id": "client-intake",
+    "file": "client-intake.json",
+    "name": "Client intake",
+    "description": "A structured professional-services intake covering context, goals, constraints and logistics.",
+    "badges": ["logic", "piping", "hidden-fields"],
+    "suggestedDestination": "email_notify"
+  },
+  {
+    "id": "event-rsvp",
+    "file": "event-rsvp.json",
+    "name": "Event RSVP",
+    "description": "Collect attendance decisions, meal choices and delivery addresses without showing irrelevant questions.",
+    "badges": ["logic", "piping", "hidden-fields"],
+    "suggestedDestination": "email_notify"
+  },
+  {
+    "id": "nps",
+    "file": "nps.json",
+    "name": "Net Promoter Score",
+    "description": "Measure recommendation intent on a 0–10 scale and collect the reason behind the score.",
+    "badges": ["logic", "piping", "hidden-fields"],
+    "suggestedDestination": "webhook"
+  },
+  {
+    "id": "job-application",
+    "file": "job-application.json",
+    "name": "Job application",
+    "description": "Collect candidate details, role context, work history, location and a CV.",
+    "badges": ["uploads"],
+    "suggestedDestination": "email_notify"
+  },
+  {
+    "id": "bug-report",
+    "file": "bug-report.json",
+    "name": "Bug report",
+    "description": "Capture severity, reproduction details, environment and an optional screenshot.",
+    "badges": ["logic", "uploads"],
+    "suggestedDestination": "webhook"
+  },
+  {
+    "id": "feedback",
+    "file": "feedback.json",
+    "name": "Feedback",
+    "description": "Pair a quick rating with focused follow-up questions when the experience missed the mark.",
+    "badges": ["logic", "piping"],
+    "suggestedDestination": "webhook"
+  },
+  {
+    "id": "order-form",
+    "file": "order-form.json",
+    "name": "Order form",
+    "description": "Take a simple product order and calculate a clear total before confirmation.",
+    "badges": ["logic", "piping", "hidden-fields"],
+    "suggestedDestination": "email_notify"
+  },
+  {
+    "id": "waitlist",
+    "file": "waitlist.json",
+    "name": "Waitlist",
+    "description": "A minimal three-question signup for early access and launch updates.",
+    "badges": ["piping"],
+    "suggestedDestination": "fennec"
+  },
+  {
+    "id": "onboarding",
+    "file": "onboarding.json",
+    "name": "Onboarding questionnaire",
+    "description": "Gather the people, priorities and working preferences needed to start a client engagement.",
+    "badges": ["logic", "piping", "hidden-fields", "addressed"],
+    "suggestedDestination": "email_notify"
+  },
+  {
+    "id": "consent",
+    "file": "consent.json",
+    "name": "Consent preferences",
+    "description": "Record separate, explicit choices for email updates, research invitations and partner offers.",
+    "badges": [],
+    "suggestedDestination": "email_notify"
+  }
+]

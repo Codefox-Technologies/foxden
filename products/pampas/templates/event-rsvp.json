@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "pages": [
+    { "id": "guest", "title": "Your details" },
+    { "id": "rsvp", "title": "RSVP" }
+  ],
+  "fields": [
+    { "id": "name", "key": "name", "type": "short_text", "label": "Your name", "pageId": "guest", "required": true, "autocomplete": "name", "validation": { "maxLength": 200 } },
+    { "id": "email", "key": "email", "type": "email", "label": "Email", "pageId": "guest", "required": true, "autocomplete": "email" },
+    { "id": "attending", "key": "attending", "type": "yes_no", "label": "Will you attend?", "pageId": "rsvp", "required": true },
+    { "id": "meal", "key": "meal", "type": "select", "label": "Choose a meal", "pageId": "rsvp", "hiddenByDefault": true, "options": [
+      { "id": "vegetarian", "label": "Vegetarian" }, { "id": "fish", "label": "Fish" }, { "id": "chicken", "label": "Chicken" }, { "id": "no_meal", "label": "No meal, thank you" }
+    ] },
+    { "id": "dietary_notes", "key": "dietary_notes", "type": "long_text", "label": "Dietary requirements or allergies", "pageId": "rsvp", "hiddenByDefault": true, "validation": { "maxLength": 1000 } },
+    { "id": "event_pack_address", "key": "event_pack_address", "type": "address", "label": "Where should we send your event pack?", "hint": "We use this address only for this event.", "pageId": "rsvp", "hiddenByDefault": true },
+    { "id": "guest_count", "key": "guest_count", "type": "number", "label": "How many guests are coming with you?", "pageId": "rsvp", "hiddenByDefault": true, "validation": { "min": 0, "max": 3 } },
+    { "id": "question", "key": "question", "type": "long_text", "label": "Anything you want the host to know?", "pageId": "rsvp", "validation": { "maxLength": 1500 } }
+  ],
+  "logic": [
+    { "id": "attending-details", "when": { "all": [{ "source": "field:attending", "operator": "is", "value": true }] }, "then": [
+      { "action": "show", "fieldId": "meal" }, { "action": "require", "fieldId": "meal" },
+      { "action": "show", "fieldId": "dietary_notes" },
+      { "action": "show", "fieldId": "event_pack_address" }, { "action": "require", "fieldId": "event_pack_address" },
+      { "action": "show", "fieldId": "guest_count" }, { "action": "require", "fieldId": "guest_count" }
+    ] }
+  ],
+  "variables": [],
+  "hiddenFields": ["campaign"],
+  "screens": {
+    "welcome": { "title": "You’re invited", "message": "Let us know whether you can join us. If you’re coming, we’ll collect the practical details next." },
+    "thankYou": { "title": "Thanks, @{field.name|there}.", "message": "Your RSVP is recorded. We’ll send any event updates to the email you provided." }
+  },
+  "layout": "focus",
+  "theme": { "presetId": "dark", "density": "regular" },
+  "settings": { "privacy": {}, "captureUtm": true, "locale": "en" }
+}

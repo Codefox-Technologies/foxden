@@ -1,0 +1,26 @@
+/* No background here: the chassis' .fx-shell paints the dotted paper (--fx-texture over the ground), and an unlayered
+   module rule would cover it. */
+.shell { color: var(--fx-ink); }
+/* Appearance and the calm switch, on one line in the rail and one above the other in its 72px column. */
+.prefs { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+:global(.fx-rail-collapsed) .prefs { flex-direction: column; gap: 6px; }
+.calm { font-size: var(--fx-text-sm); }
+
+/* The rail's readings (design pass Phase 7). Console's glyph: four bars in the accent, still — it says a call is live,
+   not how loud it is — and flat while the caller is held. Worklist's count: a mono figure on the accent's soft ground. */
+.railLive { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.railLive i { width: 3px; border-radius: 2px; background: var(--fx-accent); }
+.railLive i:nth-child(1) { height: 6px; }
+.railLive i:nth-child(2) { height: 11px; }
+.railLive i:nth-child(3) { height: 8px; }
+.railLive i:nth-child(4) { height: 12px; }
+.railLive[data-held] i { height: 3px; background: var(--fx-accent-ink); }
+.railCount { min-width: 20px; box-sizing: border-box; padding: 3px 6px; border-radius: var(--fx-radius-pill); background: var(--fx-accent-soft);
+  font: 500 11.5px/1 var(--brand-font-mono), monospace; font-variant-numeric: tabular-nums; text-align: center; color: var(--fx-ink); }
+:global(.fx-rail-collapsed) .railCount { min-width: 16px; padding: 2px 4px; font-size: 10px; }
+/* Plan 03 P5: a callback due fills the count with the accent — a promise made for now, not just a queue of returns. */
+.railCount[data-due] { background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+
+/* Calm display: the suite's toasts sit outside every calm-aware block, so the shell marks <html> while calm
+   is on and a toast appears and leaves without sliding. */
+:global(:root[data-calm] .fx-toast) { transition: none; }

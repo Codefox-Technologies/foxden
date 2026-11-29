@@ -1,0 +1,601 @@
+# Library (product id: library): the suite's wiki, versioned docs and data rooms.
+#
+# Sources of truth: products/library/docker-compose.deploy.yml (the production
+# compose, run from /opt/library) and products/library/.env.prod.example (the
+# env contract, pinned to this file by the drift test). Copied in shape from
+# cape.yaml.
+#
+# INSTALLED BY INIT since the build phase's release 6 (6 Nov 2026): `foxden init`
+# stages the compose file, the env example, the deploy scripts and the
+# renderer's seccomp profile (stack.files below), all from this binary. On its
+# own the install signs in with passwords: the setup token is generated, and
+# the hand-over prints the one link that makes the first admin. Beside Admin,
+# init pairs it like every product on Admin's feed (plan.ts `pairingFor`, from
+# the shared FEED_SUFFIX).
+
+id: library
+name: Vulpes
+installDir: /opt/library
+productPath: products/library
+envExample: products/library/.env.prod.example
+
+stack:
+  # `library`, the install directory's basename: the project name the volumes
+  # (library_library-pg, library_library-files) carry.
+  name: library
+  nameSource: manifest
+  composeFiles:
+    - docker-compose.deploy.yml
+  # The renderer's `security_opt: seccomp=./renderer/seccomp.json` reads it from
+  # the install directory, not the image.
+  files:
+    - renderer/seccomp.json
+  profiles:
+    - updater
+  overlays: []
+
+sizing:
+  # [ESTIMATE] nothing measured yet: app ~1 GB and collab ~0.5 GB at their compose
+  # limits, the extractor two 512 MB readers per CPU, Postgres and the updater,
+  # and the renderer's 1 GB limit (LIBRARY_RENDERER_MEMORY) while it prints; it
+  # idles at a Node process. Disk counts the images twice (the release and its
+  # rollback): the renderer's is [MEASURED] 786 MB unpacked, 212 MB pulled.
+  # Disk excludes the file store, which grows with what a
+  # team keeps (§15.4: a file up to 500 MB), and belongs on a volume or in a
+  # bucket.
+  tiers:
+    - id: baseline
+      vcpu: 2
+      ramGb: 5
+      diskGb: 42
+  headroomGb: 1.0
+
+# Loopback-only app (127.0.0.1:3480) and collab service (127.0.0.1:3481) behind
+# the host's web server.
+ports: []
+
+# ONE origin: library.<domain> serves the app, and live editing's WebSocket at
+# /collab on the same origin.
+ingress:
+  mode: shared
+  subdomain: library
+  upstreamPort: 3480
+  routes:
+    - pathPrefix: /collab
+      upstreamPort: 3481
+
+health:
+  # app/api/health: `version` is the image's GIT_SHA. The updater also waits on
+  # the collab service's own healthcheck (UPDATER_HEALTHY_SERVICES: collab).
+  url: http://127.0.0.1:3480/api/health
+  versionField: version
+
+images:
+  registryEnv: LIBRARY_REGISTRY
+  default: ghcr.io/codefox-technologies/foxden-suite
+  # The app's image runs four services (migrate, app, collab, extractor); the
+  # renderer is its own (products/library/renderer, Chromium). The updater is
+  # the suite's. All three are published at the same commit.
+  repos:
+    - codefox-library
+    - codefox-library-renderer
+    - codefox-updater
+
+backup:
+  # deploy/backup.sh: the database dump and a content-addressed copy of the
+  # file store, which only counts when every file the dump refers to is in the
+  # copy (§15.3). 01:55, after Culpeo's 01:50.
+  script: deploy/backup.sh
+  cron: "55 1 * * *"
+  # The nightly line keeps the uploaded files' copy on the box (backups/files)
+  # and copies it off only when LIBRARY_FILES_REMOTE, an rclone crypt remote,
+  # is set beside the off-site copy; until then `foxden backup` says so, as it
+  # does for Cape's recordings.
+  leavesOut:
+    what: uploaded files
+    needs: [BACKUP_RCLONE_REMOTE, LIBRARY_FILES_REMOTE]
+    fix: "set up an rclone crypt remote on the server (rclone config), then: foxden config set LIBRARY_FILES_REMOTE <remote> --product library"
+
+restore:
+  # deploy/restore.sh restores the database and the files the dump names,
+  # together. APP_SECRET signs sessions and collab tokens only, but a new one
+  # signs everybody out for nothing, so it moves with the box.
+  script: deploy/restore.sh
+  # LIBRARY_DB_APP_PASSWORD pairs the box with its own database only: restore.sh
+  # runs `migrate` after pg_restore, which sets it on library_app.
+  regenerateSecrets:
+    - UPDATER_SECRET
+    - LIBRARY_DB_APP_PASSWORD
+  providerHandoff:
+    - name: "GHCR pull token"
+      key: UPDATER_REGISTRY_TOKEN
+      note: "the pull token from Codefox: re-issue if the old host was shared or is being decommissioned."
+    - name: "Sign-in redirect URIs"
+      note: "Codefox Admin's `library` client (and Google or Microsoft, where used) must list https://library.<new-domain>/api/auth/<door>/callback."
+
+migrate:
+  service: migrate
+
+# The password first boot (/setup): the hand-over prints the link with the
+# generated LIBRARY_SETUP_TOKEN, which the page fills in. Once the first admin
+# exists the token opens nothing.
+setupLink:
+  tokenKey: LIBRARY_SETUP_TOKEN
+  path: /setup?token=
+
+updater:
+  container: updater
+  secretEnv: UPDATER_SECRET
+  appId: library-updater
+
+# Outbound email, optional: blank, Library sends nothing and offers nothing that
+# needs a verified address. `foxden email set` (and `foxden suite sync`) gives it
+# the box's one key and sender. Library refuses to boot holding one without the
+# other (lib/config/env.ts), so `paired` makes both writers hand over the two
+# together or neither. No backend switch: a blank EMAIL_BACKEND means Resend once
+# the key is set. Until 19 Nov 2026 this said `used: false`, so neither reached it.
+email:
+  used: true
+  optional: true
+  paired: true
+  sendingDomainEnv: LIBRARY_EMAIL_FROM
+  resendApiKeyEnv: RESEND_API_KEY
+  fromEnv: LIBRARY_EMAIL_FROM
+
+env:
+  # --- generated
+  - key: APP_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: POSTGRES_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  # The runtime login library_app's (app, collab, extractor); `migrate` makes it
+  # and sets this password on every run. Random, never derived from the box key.
+  - key: LIBRARY_DB_APP_PASSWORD
+    kind: generated
+    gen: hex32
+    secret: true
+  - key: UPDATER_SECRET
+    kind: generated
+    gen: hex32
+    secret: true
+  # The password first boot's token (/setup), 64 hex characters.
+  - key: LIBRARY_SETUP_TOKEN
+    kind: generated
+    gen: hex32
+    secret: true
+
+  # --- derived
+  - key: BASE_URL
+    kind: derived
+    from: domain
+    shape: https-url
+
+  # --- prompted
+  - key: UPDATER_REGISTRY_USERNAME
+    kind: prompted
+    prompt: "Registry username (from Codefox)"
+    answerKey: registryUsername
+    optional: true
+  - key: UPDATER_REGISTRY_TOKEN
+    kind: prompted
+    prompt: "Registry pull token"
+    answerKey: registryToken
+    secret: true
+    optional: true
+
+  # --- fixed
+  - key: COMPOSE_PROFILES
+    kind: fixed
+    value: "updater"
+
+  # --- optional
+  - key: TAG
+    kind: optional
+    shape: sha40-or-latest
+  - key: COMPOSE_FILE
+    kind: optional
+  # Compose interpolation only (never read by Library): the image's registry,
+  # and the two loopback ports. Blank: images.default, 3480, 3481.
+  - key: LIBRARY_REGISTRY
+    kind: optional
+  - key: LIBRARY_PORT
+    kind: optional
+    shape: port
+  - key: LIBRARY_COLLAB_PORT
+    kind: optional
+    shape: port
+  - key: UPDATER_MIN_FREE_GB
+    kind: optional
+    shape: whole-number
+  - key: CODEFOX_APEX
+    kind: optional
+    shape: domain
+  # The first admin: the installer's own first sign-in through Admin (when
+  # `init` pairs it) makes them the admin, with no password
+  # (@codefox/shared/auth/first-owner, Fennec's key and rule). Read only until
+  # Library has an admin, so it is seeded on a fresh install only
+  # (`initialOnly`): a box installed before it was seeded has its admin, and
+  # neither `foxden update` nor `doctor` asks for it there.
+  - key: SEED_OWNER_EMAIL
+    kind: derived
+    from: adminEmail
+    shape: email
+    initialOnly: true
+  # Who may sign in with Google or Microsoft while Library runs alone: the admin's own domain on a fresh box, as
+  # every other product seeds it (with Admin connected those doors are dark). Unmanaged until 18 Nov, it stayed blank
+  # while /etc/foxden/suite.env held it, so doctor's suite-env check warned on every fresh box. `init` keeps a list an
+  # operator has since edited.
+  - key: ALLOWED_EMAIL_DOMAINS
+    kind: derived
+    from: adminEmail
+    shape: email-domain
+  - key: ACCESS_ENFORCEMENT
+    kind: optional
+  - key: COLLAB_URL
+    kind: optional
+  # The limits on files and docs, and the file store's clean-up (§15.3, §15.4).
+  - key: LIBRARY_S3_REGION
+    kind: optional
+  - key: LIBRARY_MAX_FILE_MB
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_MAX_DOC_MB
+    kind: optional
+  - key: LIBRARY_EXTRACT_CONCURRENCY
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_BLOB_RETENTION_DAYS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_SPACE_QUOTA_MB
+    kind: optional
+    shape: whole-number
+  # Artifacts: what is inlined, how many files one holds, and how long its links work.
+  - key: LIBRARY_ARTIFACT_INLINE_KB
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ARTIFACT_MAX_FILES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_FRAME_TOKEN_SECONDS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_MEDIA_TOKEN_HOURS
+    kind: optional
+    shape: whole-number
+  # Housekeeping: the job queue's old events and finished jobs, and mirrors' delivery ids.
+  - key: LIBRARY_OUTBOX_RETENTION_DAYS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_MIRROR_DELIVERY_RETENTION_DAYS
+    kind: optional
+    shape: whole-number
+  # The graph: how many pages a view holds before it folds branches into clusters.
+  - key: LIBRARY_GRAPH_CLUSTER_AT
+    kind: optional
+    shape: whole-number
+  # The Suite guide (design §5.7): `on` in the example, so a new install has it.
+  - key: LIBRARY_SUITE_GUIDE
+    kind: optional
+  - key: BACKUP_KEEP_DAYS
+    kind: optional
+    shape: whole-number
+  # The thresholds on what is measured (§15.5, lib/ops/alerts.ts), and the
+  # backup's age, read by deploy/monitor.sh.
+  - key: MONITOR_BACKUP_MAX_AGE_HOURS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_ACK_P95_MS
+    kind: optional
+  - key: LIBRARY_ALERT_UPDATE_LOG_MB
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_UNCOMPACTED
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_CLASH_HOURS
+    kind: optional
+  - key: LIBRARY_ALERT_EXTRACT_WAIT_MINUTES
+    kind: optional
+  - key: LIBRARY_ALERT_EXTRACT_FAILURES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_NOT_SCANNED
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_CREDENTIAL_FLAGS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_OUTBOX_WAIT_MINUTES
+    kind: optional
+  - key: LIBRARY_ALERT_OUTBOX_FAILED
+    kind: optional
+    shape: whole-number
+  # Phase 2's delivery lane: how many times a delivery is tried before it is given up on.
+  - key: LIBRARY_DELIVERY_ATTEMPTS
+    kind: optional
+    shape: whole-number
+  # PDF export: a render's deadline, page cap and weight, the
+  # largest brand logo, and the alert on PDFs not made.
+  - key: LIBRARY_RENDER_TIMEOUT_SECONDS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_RENDER_MAX_PAGES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_RENDER_MAX_MB
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_BRAND_LOGO_KB
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_RENDER_FAILURES
+    kind: optional
+    shape: whole-number
+  # Compose interpolation only: the renderer's container limits. Blank: 1g of
+  # memory, 1 CPU, 512 processes, a 256 MB /tmp.
+  - key: LIBRARY_RENDERER_MEMORY
+    kind: optional
+  - key: LIBRARY_RENDERER_CPUS
+    kind: optional
+  - key: LIBRARY_RENDERER_PIDS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_RENDERER_TMP_MB
+    kind: optional
+    shape: whole-number
+  # Shares: a verification code's life and tries,
+  # the hourly limits on codes and wrong passwords, a reader's visit, and a new
+  # link's default expiry.
+  - key: LIBRARY_VERIFY_CODE_MINUTES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_VERIFY_CODE_TRIES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_VERIFY_CODES_PER_ADDRESS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_VERIFY_CODES_PER_LINK
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_SHARE_PASSWORD_TRIES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_SHARE_VISIT_HOURS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_SHARE_EXPIRY_DAYS
+    kind: optional
+    shape: whole-number
+  # Room visits and their alerts: when a visit
+  # counts as an open, "reading now", how often its inbox entry is rewritten,
+  # the calls and questions one link may make, how stale an alert may be, and
+  # the time zone alerts write in.
+  - key: LIBRARY_ROOM_ALERT_AFTER_SECONDS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ROOM_READING_NOW_SECONDS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ROOM_PROGRESS_MINUTES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ROOM_CALLS_PER_MINUTE
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ROOM_QUESTIONS_PER_HOUR
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ROOM_ALERT_STALE_HOURS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ROOM_TIME_ZONE
+    kind: optional
+  # The gate: how often a signing source is
+  # reconciled, how long it has to answer, and the alert on states it left
+  # unconfirmed.
+  - key: LIBRARY_GATE_RECONCILE_MINUTES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_GATE_RECONCILE_BUDGET_MS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ALERT_GATE_GAPS
+    kind: optional
+    shape: whole-number
+  # Working together: the longest comment and
+  # its mentions, open threads and suggestions per page, how long a closed
+  # suggestion's text is kept, the digest's hour and time zone until an admin
+  # sets them, how stale a notice's mail may be, the inbox's retention, the idle
+  # gap that ends an AI session, a revert's pages per call, and a template's
+  # pages. Each blank is its default; none switches anything on.
+  - key: LIBRARY_COMMENT_MAX_CHARS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_MENTIONS_PER_COMMENT
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_THREADS_PER_PAGE
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_OPEN_PROPOSALS_PER_PAGE
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_CLOSED_PROPOSAL_DAYS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_DIGEST_HOUR
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_DEFAULT_TIME_ZONE
+    kind: optional
+  - key: LIBRARY_NOTICE_STALE_HOURS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_INBOX_RETENTION_DAYS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_AI_SESSION_IDLE_MINUTES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_REVERT_PAGES_PER_CALL
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_TEMPLATE_MAX_PAGES
+    kind: optional
+    shape: whole-number
+  # The graph, Ask and the suite:
+  # Ask's limits (pages one answer reads, the longest passage and all of them,
+  # the answer's tokens, one person's asks a minute, the days its ids-only log
+  # is kept), and the suite graph's per-call deadline and per-view cap. Each
+  # blank is its default; none switches anything on.
+  - key: LIBRARY_ASK_PAGES
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ASK_PASSAGE_CHARS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ASK_CONTEXT_CHARS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ASK_ANSWER_TOKENS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ASK_PAGE_TOKENS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ASK_PER_MINUTE
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_ASK_LOG_DAYS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_SUITE_TIMEOUT_MS
+    kind: optional
+    shape: whole-number
+  - key: LIBRARY_SUITE_REFS_PER_VIEW
+    kind: optional
+    shape: whole-number
+  # Hybrid search (0052): how alike a page must be, by cosine similarity, to be
+  # found by meaning alone. Blank is 0.3; none switches anything on.
+  - key: LIBRARY_HYBRID_MIN_SIMILARITY
+    kind: optional
+  # Who manages Library's people: `admin` (Codefox Admin) or `library` (its own
+  # People page; blank means this). `admin` without the pairing keys and
+  # ACCESS_ENFORCEMENT=enforce is a Library that refuses to boot, which doctor warns of.
+  - key: PEOPLE_MANAGED_BY
+    kind: optional
+    shape: admin-or-library
+
+# Operator-set; the CLI writes none of these.
+unmanaged:
+  # Turns making new public links, off only on the public demo suite (products/cloud/playground): a normal install leaves it unset.
+  - LIBRARY_PUBLIC_LINKS
+  # Sign-in doors, standalone only: each a client registered elsewhere.
+  - GOOGLE_CLIENT_ID
+  - GOOGLE_CLIENT_SECRET
+  - ENTRA_CLIENT_ID
+  - ENTRA_CLIENT_SECRET
+  - ENTRA_ALLOWED_TENANTS
+  # Codefox Admin: sign-in through it, and its access feed (a secret minted
+  # there, FEED_SECRET_LIBRARY in Admin's .env).
+  - CODEFOX_AUTH_ISSUER
+  - CODEFOX_AUTH_ORIGIN
+  - CODEFOX_AUTH_FEED_SECRET
+  # The bug-report button: the secret Pulse verifies.
+  - PULSE_ORIGIN
+  - PULSE_BUG_INTAKE_SECRET
+  # A bucket for the file store, on any S3-compatible service.
+  - LIBRARY_S3_ENDPOINT
+  - LIBRARY_S3_BUCKET
+  - LIBRARY_S3_ACCESS_KEY_ID
+  - LIBRARY_S3_SECRET_ACCESS_KEY
+  # Backups, read on the box by deploy/backup.sh and deploy/restore-verify.sh.
+  - BACKUP_PASSPHRASE_FILE
+  - BACKUP_RCLONE_REMOTE
+  - LIBRARY_FILES_REMOTE
+  - BACKUP_FILES_SOURCE
+  # Alert and heartbeat commands, read on the box by deploy/backup.sh and deploy/monitor.sh.
+  - BACKUP_ALERT_CMD
+  - BACKUP_HEARTBEAT_CMD
+  - MONITOR_ALERT_CMD
+  - MONITOR_HEARTBEAT_CMD
+  # Phase 2 (design §10, §11, §14), each off until set: the rooms' own origin, the
+  # renderer, mail through Resend, and the Fennec and Corsac links (Corsac's key
+  # minted there). CODEFOX_APEX fills the two origins, never the secret or key.
+  - LIBRARY_ROOMS_ORIGIN
+  - LIBRARY_RENDERER_URL
+  - RESEND_API_KEY
+  - RESEND_WEBHOOK_SECRET
+  - LIBRARY_EMAIL_FROM
+  # Or mail by SMTP (nodemailer, which Library's image includes), and which of the
+  # two when both are set.
+  - SMTP_URL
+  - EMAIL_BACKEND
+  - FENNEC_ORIGIN
+  # The Fennec pair's secret, the same in Fennec: written from the box key with
+  # Fennec's by `foxden init` / `foxden link set` (fennec->library, links.ts); a
+  # value set here by hand is kept.
+  - LIBRARY_FENNEC_SECRET
+  # Written with Corsac's LIBRARY_SERVICE_KEY by `foxden init` / `foxden link set`
+  # (library->corsac): a key for Corsac's Vulpes Library agent. A key set here by hand is kept.
+  - CORSAC_ORIGIN
+  - CORSAC_API_KEY
+  # Written with Corsac's LIBRARY_WEBHOOK_SECRET (corsac-webhook->library): the secret of
+  # the webhook Corsac's worker keeps to /api/webhooks/corsac. A secret set here by hand is kept.
+  - CORSAC_WEBHOOK_SECRET
+  # The app switcher's remaining peers, address-only, each filled by the apex.
+  - PAMPAS_ORIGIN
+  - COMMUNICATIONS_ORIGIN
+  - CAPE_ORIGIN
+  # Slack for room alerts (a bot token minted in Slack), off until set.
+  - SLACK_BOT_TOKEN
+  # Link cards in Slack: the Slack app's signing secret, off until it and the
+  # bot token are both set.
+  - SLACK_SIGNING_SECRET
+  # Phase 4's suite: Arctic's origin (CODEFOX_APEX names meet.<apex>; links
+  # into it still need an admin's switch), and the Corsac door's pair secret
+  # (the same in Corsac; with Corsac on the box, written by `foxden init` /
+  # `foxden link set`, corsac->library), off until set.
+  - RECALL_ORIGIN
+  - LIBRARY_CORSAC_SECRET
+  # Which products are on this box, as init writes it (plan.ts suiteOps): only
+  # the Suite guide reads it, for whose docs it holds.
+  - CODEFOX_SUITE
+  # The brain's call notes: the Arctic pair's secret, the same in Arctic, off until set.
+  - LIBRARY_ARCTIC_SECRET
+  # The brain's phone calls (H14): the Cape pair's secret, the same in Cape, off until set.
+  - LIBRARY_CAPE_SECRET
+  # Every other product's files, kept here: one secret per product, the same as
+  # its LIBRARY_FILES_SECRET, written by `foxden link set`. Off until set.
+  - FILES_SECRET_CORSAC
+  - FILES_SECRET_PAMPAS
+  - FILES_SECRET_COMMUNICATIONS
+  - FILES_SECRET_FENNEC
+  # Admin's (management): the codefox gateway's files.
+  - FILES_SECRET_MANAGEMENT
+
+# The sovereignty matrix (R11/R13): AI is Admin's gateway when connected, else
+# off (@codefox/shared/ai/mode.ts).
+services:
+  - id: ai
+    label: AI (Ask)
+    doctorChecks: []
+    sovereignty:
+      # The feed secret is the gate, beside Admin's origin, which CODEFOX_APEX
+      # supplies on a suite box.
+      codefoxOperated:
+        available: true
+        when: "Codefox Admin's AI gateway, which chooses the model for each tier and holds the keys and limits"
+        envKeys: [CODEFOX_AUTH_FEED_SECRET]
+      none:
+        available: true
+        degrade: Ask is off and says so; pages, search, the graph and rooms work without it
+    dataLeavesBox:
+      codefoxOperated: the passages Ask reads reach the model through your own Admin install, and from there the vendor Admin routes to
+      none: nothing leaves the box

@@ -1,0 +1,21 @@
+/* Plan 03 P5: the wrap-up's "Call back later": a month grid for the day beside the time (twelve quick hours, a typed
+   time, two shortcuts), who calls back and "They asked for this time", under a caption saying whose time it is. The Me
+   | Team pair latches like the outcome keys. */
+.picker { margin: 0; padding: 10px 14px 12px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface-2); min-width: 0; }
+.legend { display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; font: 600 14px/1 var(--brand-font-body), sans-serif; color: var(--fx-ink); }
+.legend svg { color: var(--fx-muted); }
+.zone { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; font: 400 12px/1.3 var(--brand-font-mono), monospace; color: var(--fx-muted); }
+.row { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px 16px; }
+.row > :first-child { flex: 0 0 260px; }
+.side { display: flex; flex-direction: column; gap: 10px; flex: 1 1 300px; min-width: 0; }
+.slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; }
+.slots button { font-variant-numeric: tabular-nums; justify-content: center; }
+.line { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 14px; }
+.field { min-width: 0; width: 110px; }
+.field input { font-variant-numeric: tabular-nums; }
+.asked { min-height: var(--fx-control-h-sm); align-items: center; }
+.said { margin: 8px 0 0; }
+@media (max-width: 699px) {
+  .row > :first-child { flex: 1 1 100%; }
+  .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

@@ -1,0 +1,46 @@
+/* Reports (stage 4b): an overview built from the den library — the head band and its tiles, the figures bands, the
+   Charts family and the Table. What is left here is layout the library does not own. */
+/* The body under the head band, on the band's own column (HeadBand maxWidth = .cape-page's 1180). */
+.body { box-sizing: border-box; width: 100%; max-width: 1180px; margin: 0 auto; padding: var(--fx-page-py) var(--fx-page-px) 56px; overflow-wrap: anywhere; }
+.muted { margin: 0; color: var(--fx-muted); font-size: 13px; line-height: var(--fx-leading-body); }
+
+/* Freshness beside the head's actions. */
+.fresh { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+/* The custom range and the line choice in the toolbar band. */
+.custom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.custom label { display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--fx-muted); }
+.queue { display: inline-flex; }
+.lines { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+/* A choice in a toolbar band keeps its own width rather than the field's 100%. */
+.pick { width: auto; min-width: 12rem; max-width: 100%; min-height: var(--fx-control-h-sm); }
+
+/* Stale: the figures grey and an alert says why (never colour alone). */
+.board { display: grid; gap: 24px; transition: opacity var(--fx-motion-slow) var(--fx-ease), filter var(--fx-motion-slow) var(--fx-ease); }
+.board[data-stale], .summary[data-stale] { filter: grayscale(1); opacity: 0.55; }
+.body > [data-board-stale], .body > [data-queue-scope] { margin-bottom: 16px; }
+
+.bound { color: var(--fx-muted); font-size: 12px; white-space: nowrap; }
+/* A cell's honesty note sits under its figure, small and muted. */
+.note { display: block; margin-top: 3px; font-size: 12px; color: var(--fx-muted); }
+.outLine { margin: 12px 0; font-size: 13px; color: var(--fx-muted); }
+.outLine span { color: var(--fx-ink); font-weight: 600; }
+
+/* Definitions. */
+.footer { display: grid; gap: 10px; font-size: 13px; line-height: var(--fx-leading-body); color: var(--fx-muted); }
+.footer p { margin: 0; max-width: 92ch; }
+.footer strong { color: var(--fx-ink); font-weight: 600; }
+.defs summary { cursor: pointer; color: var(--fx-ink); font-weight: 600; width: fit-content; }
+.defs summary:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; border-radius: 3px; }
+.defs dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 18px; margin: 12px 0 0; }
+.defs dt { color: var(--fx-ink); font-weight: 600; }
+.defs dd { margin: 0; }
+.defs ul { margin: 0; padding-left: 18px; }
+
+@media (prefers-reduced-motion: reduce) { .board { transition: none; } }
+@media (max-width: 699px) {
+  .body { padding-bottom: 40px; }
+  .board { gap: 16px; }
+  .defs dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .defs dd { margin-bottom: 8px; }
+}

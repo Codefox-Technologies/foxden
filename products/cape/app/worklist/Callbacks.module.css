@@ -1,0 +1,15 @@
+/* Plan 03 P5: the Callbacks tab — the worklist's row grammar (Worklist.module.css) with a clock mark, the due time in
+   the callee's own time over its lateness in mono, and a quiet "Later" divider before the ones not yet due. */
+span.mark { border: 1.5px solid var(--fx-line-strong); color: var(--fx-ink); }
+/* Due is gold — needs doing (canon 6), never the accent. */
+span.mark[data-due] { border-color: var(--fx-attn-edge, var(--fx-warning)); background: var(--fx-warning-soft, var(--fx-surface-2)); color: var(--fx-ink); }
+.group { list-style: none; padding: 10px 24px 6px; border-top: 1px solid var(--fx-line-soft); font-size: 12px; font-weight: 600; line-height: 1; color: var(--fx-muted); background: var(--fx-panel, var(--fx-surface-2)); }
+.group + li { border-top: 0; }
+.note { margin: 6px 0 0; font-size: var(--fx-text-sm); color: var(--fx-muted); line-height: var(--fx-leading-body); }
+.due { display: inline-grid; justify-items: end; gap: 3px; white-space: nowrap; }
+.due b { font: 600 15px/1.1 var(--brand-font-body), sans-serif; font-variant-numeric: tabular-nums; }
+.due small { font: 400 12px/1 var(--brand-font-mono), monospace; color: var(--fx-muted); font-variant-numeric: tabular-nums; }
+.due small[data-late] { color: var(--fx-danger-ink, var(--fx-danger)); }
+.asked { white-space: nowrap; }
+@container (max-width: 799px) { .due { justify-items: start; margin-right: auto; } }
+@media (max-width: 699px) { .group { padding: 10px 16px 6px; } }

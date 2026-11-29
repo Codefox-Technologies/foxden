@@ -1,0 +1,26 @@
+{
+  "extensions": [
+    {
+      "id": "sidecar",
+      "legacyEnv": "ARCTIC_SIDECAR_ENABLED",
+      "schema": "features/sidecar/schema.pg.sql"
+    },
+    {
+      "id": "brand-moment",
+      "legacyEnv": "ARCTIC_BRAND_MOMENT_ENABLED",
+      "requires": "sidecar",
+      "managed": true,
+      "schema": "features/sidecar/brand-moment/schema.pg.sql"
+    },
+    {
+      "id": "agent-assist",
+      "legacyEnv": "ARCTIC_AGENT_ASSIST_ENABLED",
+      "requires": "sidecar",
+      "schema": "features/sidecar/agent-assist/schema.pg.sql"
+    },
+    {
+      "id": "agent-assist-jev",
+      "requires": "agent-assist"
+    }
+  ]
+}

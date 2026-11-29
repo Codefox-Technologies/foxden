@@ -1,0 +1,12 @@
+{
+  "detector": {
+    "ignoreRules": [
+      "tiny-text",
+      "undersized-ui-text",
+      "wide-tracking",
+      "kicker-above-heading",
+      "all-caps-body",
+      "overused-font"
+    ]
+  }
+}

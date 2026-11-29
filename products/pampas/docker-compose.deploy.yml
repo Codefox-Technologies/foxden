@@ -1,0 +1,221 @@
+# CI/CD deployment compose — mirrors compose.yaml but pulls the prebuilt image
+# from GHCR instead of building on the box. Used by pampas-deploy.yml:
+#   TAG=<sha> docker compose -f docker-compose.deploy.yml up -d
+# Run from /opt/pampas so the project name (and volume names) stay stable.
+#
+# The app binds 127.0.0.1 ONLY — nginx on the host is the sole public entry
+# (fleet rule). ONE origin: forms.codefox.ai serves dashboard and respondent
+# pages both (founder ruling 2026-08-28) — FORMS_ORIGIN stays unset in .env
+# and defaults to BASE_URL.
+#
+# Cap container logs so long-running services can't silently fill the 38G box
+# between deploys (the deploy prunes old images; json-file logs are the other
+# unbounded grower). 10M x 3 files ≈ 30M per service, worst case.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    # postgres:17-alpine, pinned by digest: this file is staged onto customer boxes
+    # by `foxden init`, so a mutable tag is somebody else's upgrade decision
+    # taken on our behalf. Re-pin deliberately. A new MAJOR reaches a box only
+    # through deploy/pg-major-upgrade.sh: the deploy refuses to ship this line
+    # while the box's data is on another major (.github/actions/pg-major-guard).
+    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: pampas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/pampas/.env}
+      POSTGRES_DB: pampas
+    volumes:
+      - pampas-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pampas -d pampas"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Migrations reach the database ONLY through this runner (the hard rule);
+  # app and worker wait for it, so every rollout is migrated before boot. It
+  # runs as the database's owner (`pampas`, POSTGRES_PASSWORD), then makes or
+  # narrows back the runtime login `pampas_app` (PAMPAS_DB_APP_PASSWORD,
+  # scripts/runtime-role.mjs), which owns nothing. With the database itself,
+  # the one service given the owner's password; the backups and the updater's
+  # snapshot reach the owner through `exec db`.
+  migrate:
+    image: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-pampas:${TAG:-latest}
+    command: ["npm", "run", "db:migrate"]
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgres://pampas:${POSTGRES_PASSWORD}@db:5432/pampas
+      PAMPAS_DB_APP_PASSWORD: ${PAMPAS_DB_APP_PASSWORD:?set in /opt/pampas/.env}
+      # lib/config/env.ts parses the full schema at import; these three keep
+      # the runner bootable without duplicating the app's env in two places.
+      APP_SECRET: ${APP_SECRET:?set in /opt/pampas/.env}
+      BASE_URL: ${BASE_URL:?set in /opt/pampas/.env}
+      ORG_NAME: ${ORG_NAME:-Codefox}
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-pampas:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:3410:3000"
+    # The keys of .env that app and worker are given, by name (a value-less key
+    # is read from .env; one .env leaves unset stays unset, exactly as
+    # env_file did). An allowlist, not `env_file: .env` (suite database plan
+    # §7.1): .env also holds the owner's password, the updater's secret and
+    # the registry token, and code running in either could otherwise connect
+    # as the owner and drop the database. This list follows .env.example
+    # and the keys lib/config/env.ts reads: a key
+    # added there must be added here, or named as the box's only.
+    environment: &runtime-env
+      APP_SECRET:
+      BASE_URL:
+      FORMS_ORIGIN:
+      ORG_NAME:
+      EMAIL_BACKEND:
+      SMTP_URL:
+      RESEND_API_KEY:
+      EMAIL_FROM:
+      PAMPAS_SETUP_TOKEN:
+      SEED_OWNER_EMAIL:
+      RESPONDENT_SESSION_TTL_MS:
+      CAPTCHA_PROVIDER:
+      CAPTCHA_SITE_KEY:
+      CAPTCHA_SECRET:
+      CODEFOX_APEX:
+      CODEFOX_AUTH_ORIGIN:
+      CODEFOX_AUTH_FEED_SECRET:
+      CODEFOX_AUTH_ISSUER:
+      ACCESS_ENFORCEMENT:
+      GOOGLE_CLIENT_ID:
+      GOOGLE_CLIENT_SECRET:
+      ENTRA_CLIENT_ID:
+      ENTRA_CLIENT_SECRET:
+      ENTRA_ALLOWED_TENANTS:
+      ALLOWED_EMAIL_DOMAINS:
+      PULSE_ORIGIN:
+      CODEFOX_SUITE:
+      RECALL_ORIGIN:
+      FENNEC_ORIGIN:
+      CORSAC_ORIGIN:
+      COMMUNICATIONS_ORIGIN:
+      CAPE_ORIGIN:
+      LIBRARY_ORIGIN:
+      # With LIBRARY_ORIGIN, every file is stored in Library. Blank = the volume.
+      LIBRARY_FILES_SECRET:
+      # Website leads: Fennec's WEBSITE_WEBHOOK_SECRET, an env pairing (`foxden link set`). Blank = pair in Settings.
+      FENNEC_WEBSITE_SECRET:
+      # Private hosts a delivery may reach (Fennec's own host is always one). Blank = public addresses only.
+      SUITE_EVENTS_PRIVATE_TARGETS:
+      PULSE_BUG_INTAKE_SECRET:
+      PEOPLE_MANAGED_BY:
+      # Read only so /api/healthz can answer `backup.offbox`.
+      BACKUP_RCLONE_REMOTE:
+      # Retired names (@codefox/shared/env/retired.ts), still passed so a line
+      # left in an old .env keeps doing what it did under env_file: named at
+      # boot. The suite's retired AI keys (`RETIRED_AI_KEYS`, 10 Nov 2026) are
+      # not among them: AI goes only through Admin's gateway, so a vendor key
+      # never reaches this container, and `foxden doctor` names a leftover.
+      PAMPAS_AI_MODEL:
+      OPENROUTER_API_KEY:
+      OPENROUTER_MODEL:
+      OPENROUTER_ZDR:
+      OPENROUTER_PROVIDER_ORDER:
+      OPENROUTER_ALLOW_FALLBACKS:
+      # Set by compose, never by .env: the runtime login and the uploads volume.
+      DATABASE_URL: postgres://pampas_app:${PAMPAS_DB_APP_PASSWORD:?set in /opt/pampas/.env}@db:5432/pampas
+      STORAGE_DIR: /data
+      # Central sign-in through Codefox Admin is BUILT but not enabled here: it
+      # was defaulted on, and every sign-in was refused because no identity held
+      # a `pampas` grant. Pampas signs in the same way Corsac does — its own
+      # Google client against ${BASE_URL}/api/auth/google/callback.
+      # To re-enable: set CODEFOX_AUTH_ISSUER=https://admin.example.com in the
+      # box's .env AND grant `pampas` in the admin console first, in that order.
+    volumes:
+      - pampas-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    image: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-pampas:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["npm", "run", "worker"]
+    # The app's allowlist, the same keys and the same runtime login.
+    environment: *runtime-env
+    volumes:
+      - pampas-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
+  # gate, and on a failed gate the dump goes back and the previous build comes
+  # up. `foxden update` drives it with a signed /apply; nothing else does.
+  #
+  # Behind the `updater` profile, so a stack that never asked for it does not
+  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
+  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
+  # The image is the updater at this same TAG — every Pampas build publishes
+  # one (.github/actions/build-updater).
+  #
+  # The product's constants are `environment:`, which env_file cannot override:
+  # which database, which health URL, which app id the /apply is signed for.
+  # What an operator sets — the secret, the pull pair, the disk floor — comes
+  # from .env.
+  updater:
+    image: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
+    profiles: ["updater"]
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env
+    environment:
+      # The files this install runs. Without it the sidecar reads
+      # docker-compose.yml, which /opt/pampas does not have; an operator's own
+      # COMPOSE_FILE in .env still wins through the interpolation.
+      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
+      UPDATER_APP_ID: pampas-updater
+      # POSTGRES_USER / POSTGRES_DB (both `pampas`) are read inside the db
+      # container, so nothing is restated here.
+      UPDATER_SNAPSHOT: pg:db
+      # In-network, past nginx. /api/healthz answers any Host (lib/proxy-rules.ts).
+      UPDATER_HEALTH_URL: http://app:3000/api/healthz
+      UPDATER_REGISTRY: ${PAMPAS_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
+      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
+      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
+      UPDATER_IMAGE: codefox-pampas
+    volumes:
+      # Root-equivalent access to the host's Docker daemon — what lets it pull
+      # and recreate its siblings. No ports: reachable only on this network.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/stack
+      - updater-state:/var/lib/updater
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  pampas-pg:
+  pampas-data:
+  updater-state:

@@ -1,0 +1,24 @@
+# foxden standalone-install overlay — applied by the foxden CLI on every
+# install, AFTER docker-compose.deploy.yml (see tools/foxden/manifests/
+# fennec.yaml, stack.composeFiles). Never used by the GitHub Actions deploy.
+#
+# Why it exists: the deploy compose file's `worker` joins the EXTERNAL
+# codefox-recall_default network to reach the recall stack's self-hosted
+# Whisper (recall-stt). On a box without Arctic that network does not exist
+# and `docker compose up` fails before starting anything. This overlay
+# redefines that network as a plain project-owned one, so the stack starts on
+# any box; on a standalone install AI_TRANSCRIBE_API_URL simply is not pointed at
+# recall-stt (it names Groq or another endpoint, or is unset = STT off), so nothing
+# ever routes over the stub.
+#
+# acquisition-worker is deliberately NOT disabled here: it needs only
+# ACQUISITION_WORKER_SECRET from .env and reaches the CRM over the project
+# network (CRM_ORIGIN=http://app:3000) — no Codefox-internal services.
+
+networks:
+  recall-stt:
+    # Override the base file's `external: true` + `name: codefox-recall_default`:
+    # compose creates this network itself, under a name that cannot collide
+    # with a real recall stack later installed on the same box.
+    external: false
+    name: codefox-crm_stt-stub

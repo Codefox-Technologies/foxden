@@ -1,0 +1,138 @@
+/*
+ * Links into Fennec, Arctic and Corsac inside a page (lib/suite/links.ts): a record the reader may see is a chip
+ * in the run of the text, as calm as a Notion page mention, with its product's two letters in the chassis' neutral
+ * (no product colour reaches the page); everything else is the author's text, or an ordinary link. Chassis
+ * variables only.
+ */
+
+.chip {
+  display: inline;
+  border-radius: var(--fx-radius);
+  color: var(--fx-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--fx-line-strong);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.chip:hover,
+.chip[aria-expanded="true"] {
+  background: var(--fx-surface-2);
+  text-decoration-color: var(--fx-muted);
+}
+
+.chip:focus-visible {
+  outline: var(--fx-focus-width) solid var(--fx-focus);
+  outline-offset: var(--fx-focus-offset);
+}
+
+/*
+ * The product's two letters, a small tile ahead of the title. Drawn from `data-mark` rather than as text, so a chip's
+ * visible text is its title alone and stays inside its accessible name ("Apex Rigging, in Fennec").
+ */
+.mark::before {
+  content: attr(data-mark);
+}
+
+.mark {
+  display: inline-block;
+  min-width: 1.75em;
+  margin-right: 0.3em;
+  padding: 0 0.25em;
+  border: 1px solid var(--fx-line);
+  border-radius: 4px;
+  background: var(--fx-surface-2);
+  color: var(--fx-muted);
+  font-size: 0.72em;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-decoration: none;
+  vertical-align: 0.12em;
+}
+
+/* A no, or no answer: the author's words, as plain as the sentence around them. */
+.text {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+  cursor: text;
+}
+
+/* Links not live: an ordinary link to the record's page in its product. */
+.out {
+  color: var(--fx-accent-ink, var(--fx-ink));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* "Choose the record", beside a name typed by hand, for editors only. */
+.choose {
+  margin-left: 0.35em;
+  vertical-align: 0.1em;
+}
+
+/* The card a chip opens. */
+.card {
+  display: grid;
+  gap: var(--fx-space-2);
+  width: min(320px, calc(100vw - 32px));
+  padding: var(--fx-space-4);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-2);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-xs);
+}
+
+.cardHead .mark {
+  margin-right: 0;
+  font-size: var(--fx-text-xs);
+  vertical-align: baseline;
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--fx-ink);
+  font-size: var(--fx-text-ui);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardDetail {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.cardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fx-space-2);
+  margin-top: var(--fx-space-1);
+}
+
+/* A record in the `[[` picker: its mark, its title, and its line. */
+.option {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.option .mark {
+  vertical-align: baseline;
+}
+
+.optionTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,280 @@
+# CI/CD deployment compose for Codefox Auth. Pulls a prebuilt image from GHCR:
+#   TAG=<sha> docker compose -f docker-compose.deploy.yml up -d
+# Run from /opt/codefox-auth so the project name (and pgdata volume) are stable.
+#
+# No build sections on purpose — the image is built from the REPO ROOT so it can
+# contain packages/shared:
+#   docker build -f apps/auth/Dockerfile -t $IMAGE .
+# See docs/decisions/2026-07-28-auth-source-of-truth.md.
+#
+# THIS STACK HAS ITS OWN POSTGRES, and that is not an oversight. The CRM's `db`
+# container publishes no port, so it is unreachable from another compose stack
+# on the same box; sharing it would mean either exposing it or merging the two
+# stacks. The identity database also has a different blast radius from the CRM's
+# and should be restorable on its own.
+#
+# Host port 3020: 3000, 3010 and 6080-6083 / 8787-8790 are already taken by
+# Arctic, the CRM and the bot service.
+#
+# Cap container logs so the long-running services can't silently fill the 38G
+# box between deploys — json-file defaults to no limit, so a chatty app over
+# months is a slow disk leak nothing rotates. 10M x 3 files ~ 30M per service,
+# worst case. The same policy the Fennec, Pampas, Pulse and Culpeo stacks carry;
+# this stack had none, and there is no daemon-wide default on the shared box to
+# fall back on.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Two logins (suite database plan §7.1). The database's owner (`auth`,
+# POSTGRES_PASSWORD) is used by `migrate`, the backups, the restore and the
+# updater's snapshot only. The console connects as `admin_app`
+# (ADMIN_DB_APP_PASSWORD), which owns nothing: it reads and writes rows (the
+# signing keyring included) but cannot drop or alter the schema or empty a
+# table. `migrate` makes it after the migrations (scripts/runtime-role.mjs).
+#
+# The keys of .env the app is given, by name (a value-less key is read from
+# .env; one .env leaves unset stays unset, exactly as env_file did). An
+# allowlist, not `env_file: .env`: .env also holds the owner's password, the
+# updater's secret and the registry token, and the identity provider's process
+# must hold none of them. This list matches the schema (src/config/env.ts) and
+# .env.example: a key is either the app's or the box's alone, never silently
+# dropped.
+x-app-env: &app-env
+  APP_SECRET:
+  APP_ORIGIN:
+  HOME_ORG_ID:
+  ORG_NAME:
+  GOOGLE_CLIENT_ID:
+  GOOGLE_CLIENT_SECRET:
+  # Retired names (issue #1009), still renamed at boot with a warning, so an
+  # old .env keeps signing in until the line is moved.
+  AUTH_GOOGLE_CLIENT_ID:
+  AUTH_GOOGLE_CLIENT_SECRET:
+  ENTRA_CLIENT_ID:
+  ENTRA_CLIENT_SECRET:
+  ENTRA_ALLOWED_TENANTS:
+  BOOTSTRAP_ADMIN_EMAIL:
+  ADMIN_SETUP_TOKEN:
+  RESEND_API_KEY:
+  RESEND_FROM_EMAIL:
+  SIGNIN_ALLOWED_DOMAINS:
+  FEED_SECRET_RECALL:
+  FEED_SECRET_FENNEC:
+  FEED_SECRET_CORSAC:
+  FEED_SECRET_PULSE:
+  FEED_SECRET_PAMPAS:
+  FEED_SECRET_COMMUNICATIONS:
+  FEED_SECRET_CAPE:
+  FEED_SECRET_LIBRARY:
+  RECALL_ORIGIN:
+  FENNEC_ORIGIN:
+  CORSAC_ORIGIN:
+  PAMPAS_ORIGIN:
+  COMMUNICATIONS_ORIGIN:
+  CAPE_ORIGIN:
+  LIBRARY_ORIGIN:
+  # Library is where the gateway's files live: with
+  # LIBRARY_ORIGIN above and this secret (`foxden link set` writes it, the same value as Library's
+  # FILES_SECRET_MANAGEMENT), every file is stored there. Blank = the `files` volume below.
+  LIBRARY_FILES_SECRET:
+  # Ask Codefox's agent (a Culpeo chat page). Blank = no Ask row in the palette.
+  PALETTE_ASK_URL:
+  PULSE_ORIGIN:
+  PULSE_BUG_INTAKE_SECRET:
+  # The suite's apex, and the box key / suite list the feed secrets may be
+  # derived from (@codefox/shared/env/suite.ts): read from the raw environment.
+  CODEFOX_APEX:
+  CODEFOX_BOX_KEY:
+  CODEFOX_SUITE:
+  FOXDEN_RELEASE_TOKEN:
+  ANTHROPIC_API_KEY:
+  ANTHROPIC_BASE_URL:
+  GROQ_API_KEY:
+  XAI_API_KEY:
+  GEMINI_API_KEY:
+  DEEPSEEK_API_KEY:
+  MOONSHOT_API_KEY:
+  OPENROUTER_API_KEY:
+  OPENAI_API_KEY:
+  VOYAGE_API_KEY:
+  TYPESAFE_API_KEY:
+  LLM_GATEWAY_DISABLED:
+  MCP_DISABLED:
+  SUITE_MCP_SCHEDULER_DISABLED:
+  MCP_TRUSTED_REDIRECT_ORIGINS:
+  SUITE_EVENTS_PRIVATE_TARGETS:
+  AGENT_KEY_TTL_DAYS:
+  AGENT_TOKEN_TTL_SECONDS:
+  HOSTED_NAMES_DOMAIN:
+  HOSTED_NAMES_DNS_ZONE:
+  GODADDY_PAT:
+  GODADDY_API_KEY:
+  GODADDY_API_SECRET:
+  HOSTED_NAMES_WEEKLY_CAP:
+  HOSTED_NAMES_LIVE_CAP:
+  # Server settings from the console. Written by
+  # `foxden console on` and by nothing else: the unix socket of the control service on this box,
+  # and the key each request to it is signed with. Both blank (every box until an operator turns
+  # it on) = the console shows server settings and changes none.
+  FOXDEN_CONTROL_SOCKET:
+  FOXDEN_CONTROL_KEY:
+  # Set by compose, never by .env: the runtime login, which owns nothing. Never
+  # the owner's (.env's own DATABASE_URL is for use outside Docker only).
+  DATABASE_URL: postgres://admin_app:${ADMIN_DB_APP_PASSWORD:?set in /opt/codefox-auth/.env (openssl rand -hex 32)}@db:5432/codefox_auth
+
+services:
+  db:
+    # postgres:17-alpine, pinned by digest — this file is staged onto customer boxes
+    # by `foxden init`, so a mutable tag is somebody else's upgrade decision
+    # taken on our behalf. Re-pin deliberately.
+    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/codefox-auth/.env}
+      POSTGRES_DB: codefox_auth
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auth -d codefox_auth"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Migrations reach the database only through this one-shot, as the owner;
+  # then it makes (or narrows back) the runtime login admin_app. The one
+  # service besides the database itself that is given the owner's password.
+  migrate:
+    image: ${ADMIN_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-auth:${TAG:-latest}
+    # Path is relative to the image WORKDIR (/repo). See the runner stage in
+    # Dockerfile for why this app's paths are repo-rooted rather than flat.
+    command: ["node", "apps/auth/scripts/db-migrate.mjs"]
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgres://auth:${POSTGRES_PASSWORD:?set in /opt/codefox-auth/.env}@db:5432/codefox_auth
+      ADMIN_DB_APP_PASSWORD: ${ADMIN_DB_APP_PASSWORD:?set in /opt/codefox-auth/.env (openssl rand -hex 32)}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: ${ADMIN_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-auth:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:3020:3000"
+    environment:
+      <<: *app-env
+      # REQUIRED for the healthcheck below to ever pass, and not obviously so.
+      # Next's standalone server binds to `process.env.HOSTNAME`, and Docker
+      # sets HOSTNAME to the container id for every container — so without this
+      # the server binds to `c7380a3b6920` rather than all interfaces. The
+      # published port still works (Docker forwards to the container's own
+      # interface), which is exactly what makes this easy to miss: the app is
+      # reachable through nginx while `127.0.0.1:3000` *inside* the container is
+      # refused, so the healthcheck fails forever and the container reports
+      # "unhealthy" while serving traffic normally.
+      HOSTNAME: "0.0.0.0"
+      # The updater sidecar's address. Its secret is not in the list above, on
+      # purpose: the sign-in service never holds the key that orders a
+      # root-level update (src/config/deploy-env.test.ts). Without it the app
+      # makes no call, and the server updates Admin like every other product.
+      UPDATER_URL: http://updater:9010/cgi-bin
+      # The gateway's files when the box does not link Admin to Library (standalone); on a linked
+      # box nothing is written here. Files written before the link are read from here until moved.
+      STORAGE_DIR: /data
+    volumes:
+      - files:/data
+      # The control service's socket lives in this directory on the host. Read-only, and empty
+      # (Docker makes it) on a box where `foxden console on` was never run: a mount, not a switch.
+      - /run/foxden:/run/foxden:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
+  # gate, and on a failed gate the dump goes back and the previous build comes
+  # up. `foxden update` drives it with a signed /apply; nothing else does.
+  #
+  # Behind the `updater` profile, so a stack that never asked for it does not
+  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
+  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
+  # The image is the updater at this same TAG — every Admin build publishes
+  # one (.github/actions/build-updater).
+  #
+  # The product's constants are `environment:`, which env_file cannot override:
+  # which files, which database, which health URL, which app id the /apply is
+  # signed for. What an operator sets — the secret, the pull pair, the disk
+  # floor — comes from .env.
+  # The server's control service: what lets the console change this
+  # server's settings and run its actions. Always on with Admin (product owner, 12 Nov 2026), so there is no step
+  # for an operator. It runs foxden's own commands on the host, from a fixed list, for requests signed with a key
+  # both sides derive from APP_SECRET; it is root on this box by design, which is why it needs the host's process
+  # namespace. FOXDEN_CONTROL=off in .env switches it off.
+  control:
+    image: ${ADMIN_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-control:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    privileged: true
+    pid: host
+    network_mode: none
+    environment:
+      APP_SECRET:
+      FOXDEN_CONTROL:
+
+  updater:
+    image: ${ADMIN_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
+    profiles: ["updater"]
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env
+    environment:
+      # The files this install runs. Without it the sidecar reads
+      # docker-compose.yml, which is not this stack; an operator's own
+      # COMPOSE_FILE in .env still wins through the interpolation.
+      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
+      UPDATER_APP_ID: admin-updater
+      # POSTGRES_USER `auth` / POSTGRES_DB `codefox_auth`, read inside the db container.
+      UPDATER_SNAPSHOT: pg:db
+      # In-network, past nginx.
+      UPDATER_HEALTH_URL: http://app:3000/api/health
+      UPDATER_REGISTRY: ${ADMIN_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
+      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
+      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
+      UPDATER_IMAGE: codefox-auth
+    volumes:
+      # Root-equivalent access to the host's Docker daemon — what lets it pull
+      # and recreate its siblings. No ports: reachable only on this network.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/stack
+      - updater-state:/var/lib/updater
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  pgdata:
+  updater-state:
+  # The gateway's files, standalone only (STORAGE_DIR above). Not in deploy/backup.sh: every file
+  # expires in seven days, and on a linked box Library's backup holds them.
+  files:

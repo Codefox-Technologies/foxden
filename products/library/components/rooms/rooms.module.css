@@ -1,0 +1,640 @@
+/* The rooms screens a member sees (design §11). Chassis roles only. */
+
+/* The rooms' screens sit in the same column as every other member screen (den canon v9, 4.1): the gutter,
+   full width, never centred, so the title stays where it is on every other screen. */
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--fx-page-py, 24px) var(--fx-page-px, 16px) var(--fx-space-10);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-5);
+  min-width: 0;
+}
+
+/* Rows on hairlines, never a card inside a card (den canon v9, 4.3). */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.list > .row {
+  padding-inline: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-3);
+  align-items: center;
+  padding: var(--fx-space-3) var(--fx-space-4);
+  min-height: 56px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.rowTitle {
+  font-weight: 600;
+  color: var(--fx-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.rowTitle:hover {
+  text-decoration: underline;
+}
+
+.meta {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-1);
+  align-items: center;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  min-width: 0;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  min-width: 0;
+}
+
+.section > .meta {
+  margin: 0;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  max-width: 640px;
+  min-width: 0;
+}
+
+/* A room's fields read in the UI register beside the 14px buttons on a desk, as Settings' do (app/styles/settings.css
+   says why it is said again); under a finger or below the rail's breakpoint they keep 16px, so a phone never zooms. */
+@media (min-width: 900px) and (pointer: fine) {
+  .form :global(:is(.fx-input, .fx-textarea, .fx-select, .fx-select-trigger)) {
+    font-size: var(--fx-text-ui);
+  }
+}
+
+.choice {
+  display: flex;
+  gap: var(--fx-space-3);
+  align-items: flex-start;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.choice input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.choiceText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.choiceLabel {
+  font-weight: 600;
+}
+
+/* A notice is a quiet note in the text's own colour, never a wash (the panel and the selection mean other things). */
+.notice {
+  margin: 0;
+  max-width: 76ch;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-3);
+}
+
+.swatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  font-size: var(--fx-text-sm);
+  min-width: 120px;
+}
+
+.swatchColour {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--fx-radius);
+  border: 1px solid var(--fx-line);
+  background: var(--fx-surface);
+}
+
+/* The accent as a rule (a 3px bar across the white). */
+.swatchMark > span {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.swatchText {
+  font-weight: 600;
+  font-size: var(--fx-text-ui);
+}
+
+/* The fill under the white text a visitor's button wears. */
+.swatchButton > span {
+  padding: 4px 12px;
+  border-radius: calc(var(--fx-radius) - 2px);
+  color: var(--fx-accent-fill-ink);
+  font-size: var(--fx-text-sm);
+  font-weight: 500;
+}
+
+.logoPreview {
+  max-height: 48px;
+  max-width: 200px;
+  object-fit: contain;
+  align-self: flex-start;
+}
+
+.empty {
+  padding: var(--fx-space-6) 0;
+}
+
+.fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+/* ---------- den canon v9 (the fix pass): a room as a record, its lists as one table each ---------- */
+
+/* The record's title with its state chip beside it (4.4: the object's name with its state). */
+.recordTitle {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.recordTitle :global(.fx-chip) {
+  font-family: var(--brand-font-body), sans-serif;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+.quietLink {
+  color: inherit;
+  text-decoration: none;
+}
+
+.quietLink:hover {
+  color: var(--fx-ink);
+  text-decoration: underline;
+}
+
+.note {
+  margin: 0;
+  max-width: 76ch;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  line-height: var(--fx-leading-body);
+}
+
+
+/* Below the rail's breakpoint the breadcrumbs open the page: they sit on the head band as on every other screen,
+   without the column's gap between them. */
+@media (max-width: 899px) {
+  :global(:root[data-den="v9"]) .page > :global(.lib-topcrumbs) + :global(.lib-head-band) {
+    margin-top: calc(-1 * var(--fx-space-5));
+  }
+}
+
+.formActions,
+.dialogFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-3);
+}
+
+/* The removal sits at the far end, never beside Save at equal weight. */
+.dialogFoot {
+  justify-content: space-between;
+}
+
+.builderCard {
+  min-width: 0;
+  scroll-margin-top: var(--fx-space-6);
+}
+
+/* One inner edge for every section: the card head's 20px. */
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  padding: 0 var(--fx-space-5) var(--fx-space-5);
+  min-width: 0;
+}
+
+.pickerBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+  align-items: center;
+}
+
+.pickerBar > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.pickerResults {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-4);
+  max-height: min(52vh, 480px);
+  overflow-y: auto;
+  min-height: 120px;
+  padding-right: var(--fx-space-1);
+}
+
+.pickerGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.pickerLegend {
+  padding: 0;
+  margin-bottom: var(--fx-space-1);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fx-muted);
+}
+
+.pickerAsk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+  align-items: center;
+}
+
+/* A dialog's body starts a step below its title and description. */
+.dialogBody {
+  margin-top: var(--fx-space-3);
+}
+
+.suggested {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+  align-items: center;
+}
+
+.recipients {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  min-width: 0;
+}
+
+.questionBody {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--fx-leading-body);
+}
+
+/* ── Sharing (the Share dialog) ─────────────────────────────────────────────────────────── */
+
+/* The checklist's last step: its words open the Share dialog. */
+.stepAction {
+  composes: fx-link from global;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Who has the room: a face, where their link stands, and what can be done with it. */
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--fx-space-2) var(--fx-space-4);
+  padding: var(--fx-space-3) 0;
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.people > .person:first-child {
+  border-top: 0;
+}
+
+.personMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-1);
+  min-width: 0;
+}
+
+.personState {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+  white-space: nowrap;
+}
+
+.personActions {
+  display: flex;
+  align-items: center;
+  gap: var(--fx-space-1);
+}
+
+@media (max-width: 640px) {
+  .person {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .personState {
+    grid-column: 1;
+    grid-row: 2;
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--fx-space-2);
+    padding-left: 40px;
+  }
+
+  .personActions {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+.cardPeople {
+  padding: 0 var(--fx-space-5) var(--fx-space-2);
+}
+
+.shareSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  min-width: 0;
+}
+
+/* Each section of the Share dialog after the first sits under a rule, as the share dialogs people know do. */
+.shareSection + .shareSection {
+  margin-top: var(--fx-space-5);
+  padding-top: var(--fx-space-5);
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+/* The invitation as its first person gets it: a quiet card, the mail's own subject, note and button. */
+.invitation {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+}
+
+.invitationHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--fx-space-2);
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.invitationCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--fx-space-2);
+  padding: var(--fx-space-4);
+  border: 1px solid var(--fx-line-soft);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface-tint);
+}
+
+.invitationSubject {
+  margin: 0;
+  font-weight: 600;
+}
+
+.invitationNote {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: var(--fx-leading-body);
+}
+
+.invitationCard > .meta {
+  margin: 0;
+}
+
+.invitationButton {
+  margin-top: var(--fx-space-1);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--fx-accent-fill);
+  color: var(--fx-accent-fill-ink);
+  font-size: var(--fx-text-sm);
+  font-weight: 600;
+}
+
+/* Prose at a reading measure, never the card's whole width (den canon v9, 4.4). */
+.builderCard :global(.fx-card-heading-sub),
+.builderCard .meta,
+.builderCard .notice {
+  max-width: 65ch;
+}
+
+/* Who can open it: the three ways in, then the room's link and Unpublish on one row. */
+.accessActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2);
+  margin-top: var(--fx-space-3);
+}
+
+.accessActions > :global(.fx-btn-ghost) {
+  margin-left: auto;
+}
+
+/* The three ways in read down the dialog, one a row, each with its sentence beside its name. */
+.accessCards > :global(.fx-choice-items) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fx-space-2);
+}
+
+.pickerPage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-2);
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.pickerPage > :first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+/* Who can open a published room, as it stands: one line, with its link and the way to change it. */
+/* The open link's hourly number, under the line that says anyone with the link can open it: the whole width of
+   the card, its choice, its own number when asked for, then what it is for. */
+.openJoins {
+  flex: 1 1 100%;
+  display: grid;
+  gap: var(--fx-space-2);
+  padding-top: var(--fx-space-3);
+  border-top: 1px solid var(--fx-line);
+}
+
+.openJoinsOwn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--fx-space-2);
+}
+
+.accessNow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fx-space-2) var(--fx-space-3);
+  padding: var(--fx-space-3);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  background: var(--fx-surface);
+}
+
+.accessNowIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--fx-radius);
+  background: var(--fx-surface-2);
+  color: var(--fx-muted);
+}
+
+.accessNowText {
+  flex: 1;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.accessNowText > span {
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
+
+.accessNowActions {
+  display: flex;
+  gap: var(--fx-space-1);
+}
+
+/* Sharing documents (ShareDocuments.tsx): the search over one list that scrolls inside the dialog, so the buttons under it are never cut off on a short screen. */
+.shareList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  min-width: 0;
+}
+
+.shareRows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+  max-height: clamp(132px, calc(100dvh - 520px), 320px);
+  overflow-y: auto;
+  padding: var(--fx-space-1) var(--fx-space-1) var(--fx-space-1) 0;
+}
+
+.shareRows > * {
+  flex: none;
+}
+
+/* The two other ways on, quiet, under a hairline. */
+.shareOther {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fx-space-1) var(--fx-space-2);
+  padding-top: var(--fx-space-3);
+  border-top: 1px solid var(--fx-line);
+}

@@ -1,0 +1,692 @@
+{
+  "accept_response": {
+    "params": [
+      "formId",
+      "responseId"
+    ],
+    "required": [
+      "formId",
+      "responseId"
+    ]
+  },
+  "add_recipients": {
+    "params": [
+      "authMode",
+      "expiresAt",
+      "formId",
+      "recipients",
+      "singleUse"
+    ],
+    "required": [
+      "authMode",
+      "formId",
+      "recipients"
+    ]
+  },
+  "apply_update": {
+    "params": [
+      "tag"
+    ],
+    "required": [
+      "tag"
+    ]
+  },
+  "attach_brief_to_fennec": {
+    "params": [
+      "formId",
+      "responseId"
+    ],
+    "required": [
+      "formId",
+      "responseId"
+    ]
+  },
+  "brief_response": {
+    "params": [
+      "formId",
+      "refresh",
+      "responseId"
+    ],
+    "required": [
+      "formId",
+      "responseId"
+    ]
+  },
+  "clear_captcha_keys": {
+    "params": [],
+    "required": []
+  },
+  "clear_notifications": {
+    "params": [
+      "confirm",
+      "notificationId"
+    ],
+    "required": [
+      "confirm",
+      "notificationId"
+    ]
+  },
+  "create_destination": {
+    "params": [
+      "config",
+      "formId"
+    ],
+    "required": [
+      "config",
+      "formId"
+    ]
+  },
+  "create_form": {
+    "params": [
+      "definition",
+      "key",
+      "name",
+      "templateId",
+      "testMode"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "delete_destination": {
+    "params": [
+      "confirm",
+      "destinationId",
+      "formId"
+    ],
+    "required": [
+      "confirm",
+      "destinationId",
+      "formId"
+    ]
+  },
+  "delete_form": {
+    "params": [
+      "confirm",
+      "formId"
+    ],
+    "required": [
+      "confirm",
+      "formId"
+    ]
+  },
+  "delete_recipient": {
+    "params": [
+      "confirm",
+      "formId",
+      "recipientId"
+    ],
+    "required": [
+      "confirm",
+      "formId",
+      "recipientId"
+    ]
+  },
+  "delete_response": {
+    "params": [
+      "confirm",
+      "formId",
+      "reason",
+      "responseId"
+    ],
+    "required": [
+      "confirm",
+      "formId",
+      "responseId"
+    ]
+  },
+  "delete_theme_preset": {
+    "params": [
+      "confirm",
+      "presetId"
+    ],
+    "required": [
+      "confirm",
+      "presetId"
+    ]
+  },
+  "download_file": {
+    "params": [
+      "exportId",
+      "fileId",
+      "formId",
+      "responseId"
+    ],
+    "required": []
+  },
+  "duplicate_form": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "export_responses": {
+    "params": [
+      "filter",
+      "formId",
+      "from",
+      "query",
+      "recipientId",
+      "to",
+      "verified"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "generate_definition": {
+    "params": [
+      "formId",
+      "prompt",
+      "templateId"
+    ],
+    "required": [
+      "formId",
+      "prompt"
+    ]
+  },
+  "generate_form": {
+    "params": [
+      "documentFile",
+      "documentText",
+      "documentUrl",
+      "key",
+      "name",
+      "prompt",
+      "templateId",
+      "testMode"
+    ],
+    "required": [
+      "name",
+      "prompt"
+    ]
+  },
+  "get_api_reference": {
+    "params": [],
+    "required": []
+  },
+  "get_delivery_log": {
+    "params": [
+      "cursor",
+      "destinationId",
+      "formId",
+      "includeBodies",
+      "limit"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "get_export": {
+    "params": [
+      "exportId"
+    ],
+    "required": [
+      "exportId"
+    ]
+  },
+  "get_form": {
+    "params": [
+      "formId",
+      "include"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "get_instance_settings": {
+    "params": [],
+    "required": []
+  },
+  "get_notification_preferences": {
+    "params": [],
+    "required": []
+  },
+  "get_publish_preview": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "get_respondent_link_template": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "get_response": {
+    "params": [
+      "formId",
+      "responseId"
+    ],
+    "required": [
+      "formId",
+      "responseId"
+    ]
+  },
+  "get_share_settings": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "get_summary": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "get_template": {
+    "params": [
+      "templateId"
+    ],
+    "required": [
+      "templateId"
+    ]
+  },
+  "get_update_status": {
+    "params": [],
+    "required": []
+  },
+  "install_font": {
+    "params": [
+      "catalogId"
+    ],
+    "required": [
+      "catalogId"
+    ]
+  },
+  "list_activity": {
+    "params": [
+      "filter",
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_api_keys": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_destinations": {
+    "params": [
+      "formId",
+      "limit",
+      "offset"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "list_fonts": {
+    "params": [
+      "includeCatalog",
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_forms": {
+    "params": [
+      "limit",
+      "offset",
+      "query",
+      "status"
+    ],
+    "required": []
+  },
+  "list_notifications": {
+    "params": [],
+    "required": []
+  },
+  "list_recipients": {
+    "params": [
+      "formId",
+      "limit",
+      "offset",
+      "status"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "list_responses": {
+    "params": [
+      "cursor",
+      "filter",
+      "formId",
+      "includeAnswers",
+      "limit",
+      "recipientId",
+      "verified"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "list_templates": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_theme_presets": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_versions": {
+    "params": [
+      "formId",
+      "limit",
+      "offset"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "mark_notifications_read": {
+    "params": [
+      "notificationIds"
+    ],
+    "required": []
+  },
+  "preview_form": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "publish_form": {
+    "params": [
+      "formId",
+      "retention",
+      "revision"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "remove_font": {
+    "params": [
+      "confirm",
+      "fontId"
+    ],
+    "required": [
+      "confirm",
+      "fontId"
+    ]
+  },
+  "rename_form": {
+    "params": [
+      "formId",
+      "name"
+    ],
+    "required": [
+      "formId",
+      "name"
+    ]
+  },
+  "reopen_form": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "replay_delivery": {
+    "params": [
+      "deliveryId",
+      "formId"
+    ],
+    "required": [
+      "deliveryId",
+      "formId"
+    ]
+  },
+  "report_bug": {
+    "params": [
+      "description",
+      "kind",
+      "pageUrl",
+      "screenshot",
+      "severity"
+    ],
+    "required": [
+      "description",
+      "kind",
+      "severity"
+    ]
+  },
+  "restore_response": {
+    "params": [
+      "formId",
+      "responseId"
+    ],
+    "required": [
+      "formId",
+      "responseId"
+    ]
+  },
+  "restore_version": {
+    "params": [
+      "formId",
+      "versionId"
+    ],
+    "required": [
+      "formId",
+      "versionId"
+    ]
+  },
+  "revoke_api_key": {
+    "params": [
+      "confirm",
+      "keyId"
+    ],
+    "required": [
+      "confirm",
+      "keyId"
+    ]
+  },
+  "save_theme_preset": {
+    "params": [
+      "name",
+      "theme"
+    ],
+    "required": [
+      "name",
+      "theme"
+    ]
+  },
+  "search_responses": {
+    "params": [
+      "formId",
+      "includeAnswers",
+      "q"
+    ],
+    "required": [
+      "formId",
+      "q"
+    ]
+  },
+  "send_invites": {
+    "params": [
+      "formId",
+      "recipientId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "send_reminders": {
+    "params": [
+      "formId"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "set_destination": {
+    "params": [
+      "destinationId",
+      "enabled",
+      "formId",
+      "mapping"
+    ],
+    "required": [
+      "destinationId",
+      "formId"
+    ]
+  },
+  "set_notification_preferences": {
+    "params": [
+      "choices",
+      "inbox"
+    ],
+    "required": []
+  },
+  "set_recipient_prefill": {
+    "params": [
+      "formId",
+      "prefill",
+      "recipientId"
+    ],
+    "required": [
+      "formId",
+      "prefill",
+      "recipientId"
+    ]
+  },
+  "set_respondent_link_template": {
+    "params": [
+      "formId",
+      "template"
+    ],
+    "required": [
+      "formId",
+      "template"
+    ]
+  },
+  "summarise_responses": {
+    "params": [
+      "filter",
+      "formId",
+      "recipientId",
+      "refresh",
+      "verified"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "test_destination": {
+    "params": [
+      "destinationId",
+      "formId"
+    ],
+    "required": [
+      "destinationId",
+      "formId"
+    ]
+  },
+  "unpublish_form": {
+    "params": [
+      "confirm",
+      "formId"
+    ],
+    "required": [
+      "confirm",
+      "formId"
+    ]
+  },
+  "update_destination": {
+    "params": [
+      "config",
+      "destinationId",
+      "formId"
+    ],
+    "required": [
+      "config",
+      "destinationId",
+      "formId"
+    ]
+  },
+  "update_form_definition": {
+    "params": [
+      "definition",
+      "formId",
+      "revision"
+    ],
+    "required": [
+      "definition",
+      "formId",
+      "revision"
+    ]
+  },
+  "update_instance_settings": {
+    "params": [
+      "operatorContact",
+      "orgName"
+    ],
+    "required": []
+  },
+  "update_share_settings": {
+    "params": [
+      "aiEnabled",
+      "allowedOrigins",
+      "captchaMode",
+      "formId",
+      "removePassword",
+      "socialPreview",
+      "testMode"
+    ],
+    "required": [
+      "formId"
+    ]
+  },
+  "upload_form_asset": {
+    "params": [
+      "file",
+      "formId"
+    ],
+    "required": [
+      "file",
+      "formId"
+    ]
+  },
+  "whoami": {
+    "params": [],
+    "required": []
+  },
+  "withdraw_version": {
+    "params": [
+      "confirm",
+      "formId",
+      "versionId"
+    ],
+    "required": [
+      "confirm",
+      "formId",
+      "versionId"
+    ]
+  }
+}

@@ -1,0 +1,235 @@
+/* Workspaces and layouts. Import through kit.css; roles only, native disclosure
+ * rails and local container frames. The builder's selected options stay ink. */
+@layer components {
+  .fx-split-frame, .fx-settings-layout-frame, .fx-detail-frame, .fx-workspace-frame {
+    min-width: 0; width: 100%; color: var(--fx-ink);
+    font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif);
+  }
+  .fx-split-frame { min-height: 0; container: split / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
+  .fx-settings-layout-frame { container: settings / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
+  .fx-detail-frame { container: detail / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
+  .fx-workspace-frame { container: workspace / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
+  .fx-layout-icon { display: inline-flex; align-items: center; flex: none; color: var(--fx-muted); }
+  .fx-layout-icon > svg, .fx-layout-toggle > svg, .fx-split-jump > svg,
+  .fx-settings-picker > svg, .fx-workspace-toggle > svg, .fx-palette-item-grip > svg { width: 16px; height: 16px; flex: none; }
+  .fx-layout-toggle, .fx-settings-picker, .fx-workspace-toggle {
+    display: flex; align-items: center; gap: 8px; box-sizing: border-box;
+    color: var(--fx-ink); background: var(--fx-surface); cursor: pointer;
+    border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius);
+    font: 500 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif);
+  }
+  .fx-layout-toggle { width: fit-content; min-height: var(--fx-control-h); padding: 6px; white-space: nowrap; }
+  :is(.fx-layout-toggle, .fx-settings-picker, .fx-workspace-toggle):hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  :is(.fx-layout-toggle, .fx-settings-picker, .fx-workspace-toggle):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-layout-toggle:focus-visible, .fx-split-jump:focus-visible, .fx-split-list-body:focus-visible, .fx-split-detail:focus-visible,
+  .fx-settings-nav-link:focus-visible, .fx-settings-picker:focus-visible, .fx-workspace-toggle:focus-visible,
+  .fx-workspace-side-body:focus-visible, .fx-workspace-canvas:focus-visible, .fx-palette-item:focus-visible, .fx-option-list:focus-visible:not(:has([data-active])) {
+    outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset);
+  }
+  .fx-split {
+    position: relative; display: grid; height: 100%; min-height: 0; grid-template-columns: minmax(0, var(--fx-split-size, 320px)) minmax(0, 1fr);
+    border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); min-width: 0;
+  }
+  .fx-split-list { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; border-inline-end: 1px solid var(--fx-line); border-start-start-radius: inherit; }
+  .fx-split-list-body { flex: 1; min-height: 0; min-width: 0; overflow: auto; border-radius: inherit; }
+  .fx-split-detail { min-width: 0; min-height: 0; overflow: auto; border-radius: inherit; }
+  .fx-split-list-body:focus-visible, .fx-split-detail:focus-visible { outline-offset: calc(-1 * var(--fx-focus-width) - 2px); }
+  .fx-split-toggle {
+    position: absolute; z-index: 3; inset-block-start: 14px; inset-inline-end: -12px; justify-content: center;
+    width: 24px; height: 24px; min-height: 0; padding: 0; border-color: var(--fx-line); border-radius: var(--fx-radius-pill);
+    color: var(--fx-muted); box-shadow: var(--fx-shadow-sm);
+  }
+  .fx-split-toggle:hover { color: var(--fx-ink); }
+  .fx-split[data-side="end"] .fx-split-toggle { inset-inline-end: auto; inset-inline-start: -12px; }
+  .fx-split[data-collapsed] .fx-split-toggle { inset-inline: 11px auto; }
+  .fx-split-jump:dir(rtl) > .fx-icon { transform: scaleX(-1); }
+  .fx-split-jump { display: none; align-items: center; gap: 6px; width: fit-content; margin: 12px; color: var(--fx-accent-ink); border-radius: var(--fx-radius-sm, 4px); text-decoration: underline; font-size: 13px; }
+  .fx-split-handle {
+    position: absolute; inset-block: 4px; inset-inline-start: calc(var(--fx-split-size, 320px) - 5px);
+    width: 10px; z-index: 2; cursor: col-resize; touch-action: none; border-radius: var(--fx-radius-sm, 4px);
+  }
+  .fx-split-handle::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 4px; width: 2px; background: transparent; }
+  .fx-split-handle:hover::after, .fx-split-handle:focus-visible::after { background: var(--fx-accent); }
+  .fx-split-handle:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-split[data-side="end"] { grid-template-columns: minmax(0, 1fr) minmax(0, var(--fx-split-size, 320px)); }
+  .fx-split[data-side="end"] > .fx-split-list { grid-column: 2; grid-row: 1; border-inline-end: 0; border-inline-start: 1px solid var(--fx-line); border-start-start-radius: 0; border-start-end-radius: inherit; }
+  .fx-split[data-side="end"] > .fx-split-detail { grid-column: 1; grid-row: 1; }
+  .fx-split[data-side="end"] > .fx-split-handle { inset-inline-start: auto; inset-inline-end: calc(var(--fx-split-size, 320px) - 5px); }
+  .fx-split[data-collapsed] { --fx-split-size: 48px !important; }
+  .fx-split[data-collapsed] > .fx-split-list > .fx-split-list-body { display: none; }
+  /* One left edge down the pane. The head padded 12px inline while the rows and
+     group heads inside it padded 16px, and a head band above the pane pads
+     --fx-page-px, so a host got three different starts in one column straight
+     out of the box. They now share one variable, which a host re-points to line
+     the pane up with whatever sits above it. */
+  .fx-list-pane { display: flex; flex-direction: column; min-width: 0; border-radius: inherit; --fx-list-pane-px: 16px; }
+  .fx-list-pane-head { display: grid; gap: 12px; padding: 16px var(--fx-list-pane-px) 12px; border-bottom: 1px solid var(--fx-line); border-radius: inherit; background: var(--fx-panel, var(--fx-surface-2)); }
+  .fx-list-pane :is(.fx-list-item, .fx-list-group-head) { padding-inline: var(--fx-list-pane-px); }
+  .fx-list-pane-heading .fx-section-title { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); font-size: 16px; font-weight: 600; overflow-wrap: break-word; }
+  .fx-list-pane-heading { flex-wrap: nowrap; }
+  .fx-list-pane-heading > .fx-section-title { min-width: 0; }
+  .fx-list-pane-heading > :is(.fx-section-count, .fx-section-actions) { flex: none; }
+  /* The pane scrolls its own rows. den-library §1.8 asks a wide instrument to
+     scroll inside its own region rather than the page; a list of records is the
+     same case, and without this every host in a column wrote the three
+     properties itself. */
+  .fx-list-pane-content { min-width: 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .fx-split-list:has(> .fx-split-toggle) .fx-list-pane-head { padding-inline-end: 24px; }
+  .fx-split[data-side="end"] > .fx-split-list:has(> .fx-split-toggle) .fx-list-pane-head { padding-inline: 24px var(--fx-list-pane-px); }
+  .fx-settings-layout-title { margin: 0 0 24px; color: var(--fx-accent-deep, var(--fx-ink)); font-family: var(--fx-font-display, "Sora", sans-serif); font-size: 24px; font-weight: 600; line-height: 1.3; }
+  .fx-settings-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 32px; align-items: start; }
+  .fx-settings-layout-content { width: 100%; max-width: 760px; min-width: 0; display: grid; gap: 24px; }
+  .fx-settings-nav { display: grid; gap: 24px; min-width: 0; }
+  .fx-settings-nav-group { display: grid; gap: 4px; min-width: 0; }
+  .fx-settings-nav-label { margin: 0 0 4px; padding-inline: 12px; color: var(--fx-muted); font-size: 12px; font-weight: 600; }
+  .fx-settings-nav-link { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 9px 12px; border-radius: var(--fx-radius-sm, 4px); text-decoration: none; color: var(--fx-ink); font-size: 14px; font-weight: 500; overflow-wrap: break-word; }
+  .fx-settings-nav-link > span:last-child { min-width: 0; }
+  .fx-settings-nav-link:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-settings-nav-link[aria-current="page"] { background: var(--fx-accent-soft); color: var(--fx-ink); font-weight: 600; border-start-start-radius: 0; border-end-start-radius: 0; }
+  .fx-settings-nav-link[aria-current="page"]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--fx-accent); }
+  .fx-settings-mobile { display: none; min-width: 0; }
+  .fx-settings-picker { min-height: var(--fx-control-h); padding: 6px 12px; list-style: none; }
+  :is(.fx-settings-picker, .fx-workspace-toggle)::-webkit-details-marker { display: none; }
+  .fx-settings-picker::-webkit-details-marker, .fx-workspace-toggle::-webkit-details-marker { display: none; }
+  .fx-settings-picker > span:not(.fx-layout-icon) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-settings-picker > svg { margin-inline-start: auto; }
+  .fx-settings-mobile[open] > .fx-settings-picker { border-color: var(--fx-accent); }
+  /* Opened under a finger, the menu's rows are 44px targets (they were 38px). */
+  @media (pointer: coarse), (max-width: 639px) { .fx-settings-mobile .fx-settings-nav-link { min-height: 44px; box-sizing: border-box; } }
+  .fx-settings-mobile > .fx-settings-nav { margin-top: 8px; padding: 12px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); }
+  .fx-settings-section { min-width: 0; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); scroll-margin-block-start: 24px; container: settings-section / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
+  .fx-settings-section-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--fx-line); }
+  .fx-settings-section-head > .fx-layout-icon { margin-top: 4px; }
+  .fx-settings-section-head > .fx-settings-section-heading:first-child { grid-column: 1 / 3; }
+  .fx-settings-section-heading { min-width: 0; }
+  .fx-settings-section-title, .fx-detail-aside-title { margin: 0; color: var(--fx-ink); font-size: 16px; font-weight: 600; }
+  .fx-layout-description { margin: 4px 0 0; color: var(--fx-muted); font-size: 13px; font-weight: 400; line-height: 1.5; overflow-wrap: break-word; }
+  .fx-layout-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .fx-settings-section-body { min-width: 0; padding: 20px; }
+  @container settings-section (max-width: 479px) {
+    .fx-settings-section-head > .fx-layout-actions { grid-column: 2 / -1; }
+    .fx-settings-section-heading:first-child + .fx-layout-actions { grid-column: 1 / -1; }
+  }
+  .fx-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 24px; }
+  .fx-detail-main { min-width: 0; }
+  .fx-detail-aside { position: sticky; top: 24px; min-width: 0; display: grid; gap: 16px; }
+  .fx-workspace { --fx-workspace-start-size: 240px; --fx-workspace-end-size: 320px; display: grid; grid-template-columns: var(--fx-workspace-start-size) minmax(0, 1fr) var(--fx-workspace-end-size); gap: 16px; align-items: start; min-width: 0; }
+  .fx-workspace:has(> .fx-workspace-start:not([open])) { --fx-workspace-start-size: 44px; }
+  .fx-workspace:has(> .fx-workspace-end:not([open])) { --fx-workspace-end-size: 44px; }
+  .fx-workspace-side { position: relative; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); min-width: 0; }
+  /* An open rail stays in view while the canvas scrolls a long document, as the detail aside does; its own body scrolls past the viewport. */
+  .fx-workspace-side[open] { position: sticky; inset-block-start: 24px; max-height: calc(100dvh - 48px); overflow: auto; }
+  /* A summary sits in the disclosure's shadow slot, so it cannot inherit the radius: it states its own and paints no ground.
+     Open, it is the fold button at the end of the pane head; folded, it is the rail's icon. Its label is the button's name. */
+  .fx-workspace-toggle { justify-content: center; border: 0; border-radius: var(--fx-radius-sm, 4px); background: transparent; min-height: 44px; padding: 12px; list-style: none; color: var(--fx-muted); }
+  .fx-workspace-side[open] > .fx-workspace-toggle { position: absolute; z-index: 1; inset-block-start: 6px; inset-inline-end: 6px; width: 32px; height: 32px; min-height: 32px; padding: 0; }
+  .fx-workspace-side[open] > .fx-workspace-toggle > .fx-layout-icon { display: none; }
+  .fx-workspace-side:not([open]) { border-color: var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius); }
+  .fx-workspace-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fx-workspace-side:not([open]) > .fx-workspace-toggle { padding-inline: 0; border-radius: calc(var(--fx-radius) - 1px); color: var(--fx-ink-2, var(--fx-ink)); }
+  .fx-workspace-side:not([open]) .fx-workspace-toggle > svg { display: none; }
+  /* The pane head: title, count and actions on one row, clear of the fold button; actions that cannot fit wrap below, never truncating the title. */
+  .fx-workspace-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; min-height: 44px; box-sizing: border-box; padding-block: 6px; padding-inline: 16px 44px; }
+  .fx-workspace-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-workspace-count { flex: none; }
+  .fx-workspace-actions { display: flex; align-items: center; gap: 6px; flex: none; margin-inline-start: auto; }
+  .fx-workspace-side-body { min-width: 0; padding: 4px 16px 16px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-workspace-canvas { min-width: 0; padding: 24px; overflow: auto; background: var(--fx-panel, var(--fx-surface-2)); border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); }
+  .fx-workspace-canvas:focus-visible, .fx-workspace-side-body:focus-visible { outline-offset: calc(-1 * var(--fx-focus-width) - 2px); }
+  .fx-palette-item, .fx-option-list { --fx-builder-height: var(--fx-control-h); --fx-builder-font: 14px; font-family: var(--fx-font-body, "Source Sans 3", sans-serif); font-size: var(--fx-builder-font); line-height: 1.5; }
+  :is(.fx-palette-item, .fx-option-list)[data-size="touch"] { --fx-builder-height: 44px; }
+  :is(.fx-palette-item, .fx-option-list)[data-size="sm"] { --fx-builder-height: var(--fx-control-h-sm); --fx-builder-font: 13px; }
+  :is(.fx-palette-item, .fx-option-list)[data-size="xs"] { --fx-builder-height: 26px; --fx-builder-font: 12px; }
+  .fx-palette-item {
+    display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: fit-content; max-width: 100%; min-height: var(--fx-builder-height);
+    padding: 6px 10px; color: var(--fx-ink); background: var(--fx-surface); border: 1px solid var(--fx-control-line, var(--fx-line-strong));
+    border-radius: var(--fx-radius); box-shadow: var(--fx-shadow-sm); font-weight: 600; cursor: grab; white-space: nowrap;
+    transition: background var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease);
+  }
+  .fx-palette-item:is([data-size="sm"], [data-size="xs"]) { padding-block: 3px; }
+  .fx-palette-item-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fx-palette-item-grip { display: inline-flex; margin-inline-start: auto; color: var(--fx-muted); visibility: hidden; flex: none; }
+  .fx-palette-item:hover:not(:disabled) { background: var(--fx-hover, var(--fx-surface-2)); border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink)); }
+  .fx-palette-item:active:not(:disabled) { cursor: grabbing;  border-color: var(--fx-pressed-edge, var(--fx-accent)); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-workspace-side-body .fx-palette-item { width: 100%; }
+  .fx-workspace-side-body .fx-option-list { margin-inline: -4px; }
+  .fx-palette-item:hover .fx-palette-item-grip, .fx-palette-item:focus-visible .fx-palette-item-grip { visibility: visible; }
+  .fx-palette-item:disabled { color: var(--fx-muted-soft); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: not-allowed; }
+  .fx-palette-item:disabled .fx-layout-icon { color: inherit; }
+  /* An armed item (the type the next click on the canvas places) is the builder's ink selection, as a chosen option is (canon 6). */
+  .fx-palette-item[aria-pressed="true"]:not(:disabled) { border-color: var(--fx-ink); box-shadow: inset 0 0 0 0.5px var(--fx-ink); background: var(--fx-surface); }
+  .fx-option-list { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 4px; max-height: 360px; overflow: auto; border-radius: var(--fx-radius); }
+  .fx-option-list:focus-visible { outline-offset: calc(-1 * var(--fx-focus-width)); }
+  .fx-builder-option { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: var(--fx-builder-height); padding: 6px 8px; box-sizing: border-box; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); cursor: pointer; }
+  .fx-option-list:is([data-size="sm"], [data-size="xs"]) .fx-builder-option { padding-block: 3px; }
+  .fx-builder-option-label { flex: 1 1 80px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .fx-builder-option-hint { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; color: var(--fx-muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .fx-builder-option:active:not([aria-disabled="true"]) { box-shadow: inset 0 0 0 1px var(--fx-ink); }
+  .fx-builder-option:hover:not([aria-disabled="true"]) { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-builder-option[aria-selected="true"] { border-color: var(--fx-ink); box-shadow: inset 0 0 0 0.5px var(--fx-ink); color: var(--fx-ink); background: var(--fx-surface); }
+  .fx-option-list:focus-visible .fx-builder-option[data-active] { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-option-list[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--fx-danger); }
+  .fx-option-list[aria-readonly="true"] .fx-builder-option { cursor: default; }
+  .fx-builder-option[aria-disabled="true"] { color: var(--fx-muted-soft); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: not-allowed; }
+  .fx-builder-option[aria-disabled="true"] :is(.fx-builder-option-hint, .fx-layout-icon) { color: inherit; }
+  .fx-option-empty { margin: 0; padding: 12px; font-size: 13px; color: var(--fx-muted); }
+  /* A signer: the chosen one takes the builder's ink edge, as an OptionList choice does, never a hue or the accent. */
+  .fx-signer-tile { display: grid; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-ink); font-family: var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-signer-tile[data-chosen] { border-color: var(--fx-ink); box-shadow: inset 0 0 0 0.5px var(--fx-ink); }
+  .fx-signer-tile-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+  .fx-signer-tile-head > .fx-person { flex: 1 1 auto; min-width: 0; }
+  .fx-signer-tile .fx-person-name { font-weight: 600; }
+  .fx-signer-tile-actions { display: flex; align-items: center; gap: 4px; flex: none; margin-block: -4px; margin-inline-end: -6px; }
+  .fx-signer-tile-fields { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+  @media (max-width: 1279px) {
+    .fx-settings-layout { grid-template-columns: minmax(0, 760px); gap: 24px; }
+    .fx-settings-desktop { display: none; }
+    .fx-settings-mobile { display: block; }
+  }
+  @container settings (max-width: 960px) {
+    .fx-settings-layout { grid-template-columns: minmax(0, 760px); gap: 24px; }
+    .fx-settings-desktop { display: none; }
+    .fx-settings-mobile { display: block; }
+  }
+  @media (max-width: 1023px) { .fx-detail-layout { grid-template-columns: minmax(0, 1fr); } .fx-detail-aside { position: static; } }
+  @container detail (max-width: 720px) { .fx-detail-layout { grid-template-columns: minmax(0, 1fr); } .fx-detail-aside { position: static; } }
+  @media (max-width: 899px) {
+    .fx-split, .fx-split[data-side="end"] { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .fx-split > .fx-split-list, .fx-split[data-side="end"] > .fx-split-list { grid-column: auto; grid-row: auto; border-inline: 0; border-bottom: 1px solid var(--fx-line); }
+    .fx-split[data-side="end"] > .fx-split-detail { grid-column: auto; grid-row: auto; }
+    .fx-split-handle, .fx-split-toggle { display: none; }
+    .fx-split[data-collapsed] > .fx-split-list > .fx-split-list-body { display: block; }
+    .fx-split-jump { display: flex; }
+  }
+  @container split (max-width: 640px) {
+    .fx-split, .fx-split[data-side="end"] { grid-template-columns: minmax(0, 1fr); height: auto; }
+    .fx-split > .fx-split-list, .fx-split[data-side="end"] > .fx-split-list { grid-column: auto; grid-row: auto; border-inline: 0; border-bottom: 1px solid var(--fx-line); }
+    .fx-split[data-side="end"] > .fx-split-detail { grid-column: auto; grid-row: auto; }
+    .fx-split-handle, .fx-split-toggle { display: none; }
+    .fx-split[data-collapsed] > .fx-split-list > .fx-split-list-body { display: block; }
+    .fx-split-jump { display: flex; }
+  }
+  /* The stacked switch (pane, onPaneChange): drawn only where the panes stack, where it shows one of them at a time. */
+  .fx-workspace-switch { display: none; }
+  /* Fill: side by side, the grid takes the frame's height and each pane scrolls on its own. A pane's body is placed
+     under its head rather than sized by it, so it scrolls whether or not the browser lays out a disclosure's content box. */
+  .fx-workspace-frame[data-fill] { min-height: 0; }
+  .fx-workspace-frame[data-fill] > .fx-workspace { height: 100%; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .fx-workspace-frame[data-fill] .fx-workspace-side:not([open]) { align-self: start; }
+  .fx-workspace-frame[data-fill] .fx-workspace-side[open] > .fx-workspace-head { position: relative; }
+  .fx-workspace-frame[data-fill] .fx-workspace-side[open] .fx-workspace-side-body { position: absolute; inset: 44px 0 0; overflow: auto; }
+  .fx-workspace-frame[data-fill] .fx-workspace-canvas { min-height: 0; }
+  @container workspace (max-width: 840px) {
+    .fx-workspace { grid-template-columns: minmax(0, 1fr); }
+    .fx-workspace-side:not([open]) { width: fit-content; min-width: 44px; }
+    .fx-workspace-side[open] { position: relative; max-height: none; overflow: visible; }
+    .fx-workspace-canvas { padding: 16px; }
+    .fx-workspace-switch { display: flex; justify-content: center; margin-block-end: 12px; }
+    .fx-workspace-frame[data-pane="canvas"] .fx-workspace-side,
+    .fx-workspace-frame[data-pane="start"] :is(.fx-workspace-canvas, .fx-workspace-end),
+    .fx-workspace-frame[data-pane="end"] :is(.fx-workspace-canvas, .fx-workspace-start) { display: none; }
+    .fx-workspace-frame[data-fill] > .fx-workspace { height: auto; grid-template-rows: none; }
+    .fx-workspace-frame[data-fill] .fx-workspace-side[open] .fx-workspace-side-body { position: static; overflow: visible; }
+  }
+  @media (prefers-reduced-motion: reduce) { .fx-palette-item { transition: none; animation: none; } }
+}

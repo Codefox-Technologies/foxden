@@ -1,0 +1,2535 @@
+[
+  {
+    "page": "/frame-kit",
+    "section": "UpdateMark",
+    "key": "Updates/UpdateMark",
+    "name": "UpdateMark",
+    "code": "import { UpdateMark } from \"@brand/react/Updates\";\n\n<UpdateMark app=\"recall\" />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "UpdateBanner",
+    "key": "Updates/UpdateBanner",
+    "name": "UpdateBanner",
+    "code": "import { UpdateBanner } from \"@brand/react/Updates\";\n\n<UpdateBanner product=\"showroom\" app=\"recall\" enabled={false} />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "UpdatesPanel",
+    "key": "Updates/UpdatesPanel",
+    "name": "UpdatesPanel",
+    "code": "import { UpdatesPanel } from \"@brand/react/Updates\";\n\n<UpdatesPanel app=\"recall\" endpoint=\"/api/settings/updates\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "Field",
+    "key": "Form/Field",
+    "name": "Field",
+    "code": "import { Field } from \"@brand/react/Form\";\nimport { Input } from \"@brand/react/inputs\";\n\n<Field label=\"Work email\" hint=\"We send the signing link here.\">\n  <Input type=\"email\" name=\"email\" />\n  </Field>"
+  },
+  {
+    "page": "/forms",
+    "section": "Input",
+    "key": "inputs/Input",
+    "name": "Input",
+    "code": "import { Input } from \"@brand/react/inputs\";\n\n<Input aria-label=\"Document name\" name=\"name\" placeholder=\"Mutual NDA\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "SearchInput",
+    "key": "inputs/SearchInput",
+    "name": "SearchInput",
+    "code": "import { SearchInput } from \"@brand/react/inputs\";\n\n<SearchInput aria-label=\"Search documents\" placeholder=\"Search documents\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "PasswordInput",
+    "key": "inputs/PasswordInput",
+    "name": "PasswordInput",
+    "code": "import { PasswordInput } from \"@brand/react/inputs\";\n\n<PasswordInput aria-label=\"Password\" name=\"password\" autoComplete=\"new-password\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "NumberInput",
+    "key": "inputs/NumberInput",
+    "name": "NumberInput",
+    "code": "import { NumberInput } from \"@brand/react/inputs\";\n\n<NumberInput aria-label=\"Reminder days\" name=\"days\" min={1} max={14} defaultValue=\"3\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "Textarea",
+    "key": "inputs/Textarea",
+    "name": "Textarea",
+    "code": "import { Textarea } from \"@brand/react/inputs\";\n\n<Textarea aria-label=\"Signing instructions\" name=\"instructions\" autoGrow maxLength={500} showCount />"
+  },
+  {
+    "page": "/forms",
+    "section": "Checkbox",
+    "key": "Choice/Checkbox",
+    "name": "Checkbox",
+    "code": "import { Checkbox } from \"@brand/react/Choice\";\n\n<Checkbox label=\"Email me a signed copy\" name=\"copy\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "CheckboxGroup",
+    "key": "Choice/CheckboxGroup",
+    "name": "CheckboxGroup",
+    "code": "import { CheckboxGroup } from \"@brand/react/Choice\";\n\n<CheckboxGroup label=\"Notifications\" name=\"notifications\" options={[{ value: \"signed\", label: \"Document signed\" }, { value: \"viewed\", label: \"Document viewed\" }]} />"
+  },
+  {
+    "page": "/forms",
+    "section": "Radio",
+    "key": "Choice/Radio",
+    "name": "Radio",
+    "code": "import { Radio } from \"@brand/react/Choice\";\n\n<Radio label=\"Invite by email\" name=\"delivery\" value=\"email\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "RadioGroup",
+    "key": "Choice/RadioGroup",
+    "name": "RadioGroup",
+    "code": "import { RadioGroup } from \"@brand/react/Choice\";\n\n<RadioGroup label=\"Delivery\" name=\"delivery\" options={[{ value: \"email\", label: \"Email\" }, { value: \"link\", label: \"Link\" }]} />"
+  },
+  {
+    "page": "/forms",
+    "section": "RadioCards",
+    "key": "Choice/RadioCards",
+    "name": "RadioCards",
+    "code": "import { RadioCards } from \"@brand/react/Choice\";\n\n<RadioCards label=\"Access\" name=\"access\" options={[{ value: \"team\", label: \"Team\", description: \"Everyone in this workspace\" }, { value: \"private\", label: \"Private\", description: \"Only invited people\" }]} />"
+  },
+  {
+    "page": "/forms",
+    "section": "Switch",
+    "key": "Choice/Switch",
+    "name": "Switch",
+    "code": "import { Switch } from \"@brand/react/Choice\";\n\n<Switch label=\"Send reminders\" name=\"reminders\" defaultChecked />"
+  },
+  {
+    "page": "/forms",
+    "section": "Fieldset",
+    "key": "FormLayout/Fieldset",
+    "name": "Fieldset",
+    "code": "import { Fieldset } from \"@brand/react/FormLayout\";\nimport { Checkbox } from \"@brand/react/Choice\";\n\n<Fieldset legend=\"Delivery\">\n  <Checkbox label=\"Include audit trail\" name=\"audit\" />\n  </Fieldset>"
+  },
+  {
+    "page": "/forms",
+    "section": "FormGrid",
+    "key": "FormLayout/FormGrid",
+    "name": "FormGrid",
+    "code": "import { FormGrid } from \"@brand/react/FormLayout\";\nimport { Field } from \"@brand/react/Form\";\nimport { Input } from \"@brand/react/inputs\";\n\n<FormGrid>\n  <Field label=\"Company name\">\n  <Input name=\"company\" />\n  </Field>\n  <Field label=\"Email domain\" hint=\"Leave blank for invitation-only access.\">\n  <Input name=\"domain\" />\n  </Field>\n  </FormGrid>"
+  },
+  {
+    "page": "/forms",
+    "section": "FormSection",
+    "key": "FormLayout/FormSection",
+    "name": "FormSection",
+    "code": "import { FormSection } from \"@brand/react/FormLayout\";\nimport { Field } from \"@brand/react/Form\";\nimport { Input } from \"@brand/react/inputs\";\n\n<FormSection title=\"Workspace\" description=\"The name your team sees.\">\n  <Field label=\"Name\">\n  <Input name=\"workspace\" />\n  </Field>\n  </FormSection>"
+  },
+  {
+    "page": "/forms",
+    "section": "FormActions",
+    "key": "FormLayout/FormActions",
+    "name": "FormActions",
+    "code": "import { FormActions } from \"@brand/react/FormLayout\";\nimport { Button } from \"@brand/react/controls\";\n\n<FormActions>\n  <Button type=\"button\">Cancel</Button>\n  <Button type=\"submit\" variant=\"primary\">Save changes</Button>\n  </FormActions>"
+  },
+  {
+    "page": "/forms",
+    "section": "Kbd",
+    "key": "Kbd/Kbd",
+    "name": "Kbd",
+    "code": "import { Kbd } from \"@brand/react/Kbd\";\n\n<Kbd keys={[\"mod\", \"K\"]} />"
+  },
+  {
+    "page": "/forms",
+    "section": "Link",
+    "key": "Link/Link",
+    "name": "Link",
+    "code": "import { Link } from \"@brand/react/Link\";\n\n<Link href=\"/documents\">View documents</Link>"
+  },
+  {
+    "page": "/forms",
+    "section": "Spinner",
+    "key": "Spinner/Spinner",
+    "name": "Spinner",
+    "code": "import { Spinner } from \"@brand/react/Spinner\";\n\n<Spinner label=\"Loading documents\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "VisuallyHidden",
+    "key": "Spinner/VisuallyHidden",
+    "name": "VisuallyHidden",
+    "code": "import { Button } from \"@brand/react/controls\";\nimport { Icon } from \"@brand/react/icons\";\nimport { VisuallyHidden } from \"@brand/react/Spinner\";\n\n<Button>\n  <Icon name=\"plus\" />\n  <VisuallyHidden>Add document</VisuallyHidden>\n  </Button>"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "TopBar",
+    "key": "Frame/TopBar",
+    "name": "TopBar",
+    "code": "import { TopBar } from \"@brand/react/Frame\";\n\n<TopBar crumbs={[{ label: \"Documents\", href: \"/documents\" }, { label: \"Mutual NDA\" }]} />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "Breadcrumbs",
+    "key": "Frame/Breadcrumbs",
+    "name": "Breadcrumbs",
+    "code": "import { Breadcrumbs } from \"@brand/react/Frame\";\n\n<Breadcrumbs items={[{ label: \"Library\", href: \"/library\" }, { label: \"Agreements\" }]} />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "SyncState",
+    "key": "Frame/SyncState",
+    "name": "SyncState",
+    "code": "import { SyncState } from \"@brand/react/Frame\";\n\n<SyncState tone=\"saved\">All changes saved</SyncState>"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "SyncState",
+    "key": "SyncIcon/SyncIcon",
+    "name": "SyncIcon",
+    "code": "import { SyncIcon } from \"@brand/react/SyncIcon\";\nimport { Icon } from \"@brand/react/icons\";\n\n<SyncIcon tone=\"saved\" draws>\n  <Icon name=\"check\" />\n  </SyncIcon>"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "HeadBand",
+    "key": "Frame/HeadBand",
+    "name": "HeadBand",
+    "code": "import { HeadBand } from \"@brand/react/Frame\";\nimport { PageHeader } from \"@brand/react/feedback\";\n\n<HeadBand composition=\"record\">\n  <PageHeader title=\"Mutual NDA\" />\n  </HeadBand>"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "ScopeLine",
+    "key": "Frame/ScopeLine",
+    "name": "ScopeLine",
+    "code": "import { ScopeLine } from \"@brand/react/Frame\";\n\n<ScopeLine scope=\"This workspace\">Updated just now</ScopeLine>"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "SectionHead",
+    "key": "Frame/SectionHead",
+    "name": "SectionHead",
+    "code": "import { SectionHead } from \"@brand/react/Frame\";\n\n<SectionHead title=\"Signers\" count={2} />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "KeyFacts",
+    "key": "Frame/KeyFacts",
+    "name": "KeyFacts",
+    "code": "import { KeyFacts } from \"@brand/react/Frame\";\n\n<KeyFacts items={[{ label: \"Sent\", value: \"15 October\" }, { label: \"Owner\", value: \"Priya Raman\" }]} />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "Facts",
+    "key": "Frame/Facts",
+    "name": "Facts",
+    "code": "import { Facts } from \"@brand/react/Frame\";\n\n<Facts items={[{ label: \"Document\", value: \"Mutual NDA\" }, { label: \"Expires\", value: \"15 November\" }]} />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "SettingsRow",
+    "key": "Frame/SettingsRow",
+    "name": "SettingsRow",
+    "code": "import { SettingsRow } from \"@brand/react/Frame\";\nimport { Switch } from \"@brand/react/Choice\";\n\n<SettingsRow label=\"Email reminders\" hint=\"Remind unsigned recipients.\" control={<Switch aria-label=\"Email reminders\" />} />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "SuiteManagedRow",
+    "key": "Frame/SuiteManagedRow",
+    "name": "SuiteManagedRow",
+    "code": "import { SuiteManagedRow } from \"@brand/react/Frame\";\n\n<SuiteManagedRow label=\"Sign-in domains\" value=\"acme.test\" href=\"https://admin.example.test/setup\" />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "SettingsGroup",
+    "key": "Frame/SettingsGroup",
+    "name": "SettingsGroup",
+    "code": "import { SettingsGroup, SettingsRow } from \"@brand/react/Frame\";\nimport { Switch } from \"@brand/react/Choice\";\n\n<SettingsGroup title=\"Notifications\">\n  <SettingsRow label=\"Daily digest\" control={<Switch aria-label=\"Daily digest\" />} />\n  </SettingsGroup>"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "CopyRow",
+    "key": "Frame/CopyRow",
+    "name": "CopyRow",
+    "code": "import { CopyRow } from \"@brand/react/Frame\";\n\n<CopyRow label=\"Signing link\" value=\"https://sign.example/nda\" />"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "PageHeader",
+    "key": "feedback/PageHeader",
+    "name": "PageHeader",
+    "code": "import { PageHeader } from \"@brand/react/feedback\";\n\n<PageHeader title=\"Documents\" description=\"Agreements waiting for a signature.\" />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Tag",
+    "key": "Marks/Tag",
+    "name": "Tag",
+    "code": "import { Tag } from \"@brand/react/Marks\";\n\n<Tag hue=\"blue\">Renewal</Tag>"
+  },
+  {
+    "page": "/things-kit",
+    "section": "Face",
+    "key": "Marks/Face",
+    "name": "Face",
+    "code": "import { Face } from \"@brand/react/Marks\";\n\n<Face name=\"Lumenworks Group\" hue=\"rose\" />"
+  },
+  {
+    "page": "/work-kit",
+    "section": "BackgroundStatus",
+    "key": "BackgroundWork/BackgroundStatus",
+    "name": "BackgroundStatus",
+    "code": "import { TopBar } from \"@brand/react/Frame\";\nimport { BackgroundStatus } from \"@brand/react/BackgroundWork\";\n\n<TopBar crumbs={[{ label: \"Sales\" }]} sync={<BackgroundStatus />} />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Dot",
+    "key": "Marks/Dot",
+    "name": "Dot",
+    "code": "import { Dot } from \"@brand/react/Marks\";\n\n<Dot hue=\"blue\">Legal</Dot>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Urgency",
+    "key": "Marks/Urgency",
+    "name": "Urgency",
+    "code": "import { Urgency } from \"@brand/react/Marks\";\n\n<Urgency tone=\"urgent\">Reply overdue</Urgency>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Age",
+    "key": "Marks/Age",
+    "name": "Age",
+    "code": "import { Age } from \"@brand/react/Marks\";\n\n<Age since={0} now={7200000} thresholds={{ attention: 3600000, urgent: 14400000 }} />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Threshold",
+    "key": "Marks/Threshold",
+    "name": "Threshold",
+    "code": "import { Threshold } from \"@brand/react/Marks\";\n\n<Threshold>Reply within 4 hours</Threshold>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "LogoTile",
+    "key": "Marks/LogoTile",
+    "name": "LogoTile",
+    "code": "import { LogoTile } from \"@brand/react/Marks\";\n\n<LogoTile name=\"Northwind\" kind=\"company\" />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "ProductMark",
+    "key": "Lockup/ProductMark",
+    "name": "ProductMark",
+    "code": "import { ProductMark } from \"@brand/react/Lockup\";\n\n<ProductMark app=\"corsac\" size={24} />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "SuiteHead",
+    "key": "SuiteHead/SuiteHead",
+    "name": "SuiteHead",
+    "code": "import { SuiteHead } from \"@brand/react/SuiteHead\";\n\n<SuiteHead app=\"recall\" width={96} height={96} />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "HeadToy",
+    "key": "HeadToy/HeadToy",
+    "name": "HeadToy",
+    "code": "import { HeadToy } from \"@brand/react/HeadToy\";\n\n<HeadToy app=\"recall\" label=\"Poke Arctic\" size={96} lines={[\"I took notes on that.\"]} />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "ProductLockup",
+    "key": "Lockup/ProductLockup",
+    "name": "ProductLockup",
+    "code": "import { ProductLockup } from \"@brand/react/Lockup\";\n\nfunction RailLockupDemo() {\n  return <div className=\"fx-rail\" style={{ display: \"inline-flex\", position: \"static\", height: \"auto\", width: \"auto\", padding: \"16px 20px\", border: 0, borderRadius: 10, alignItems: \"center\" }}><ProductLockup app=\"fennec\" byline /></div>;\n}\n\n<RailLockupDemo />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "CodefoxByline",
+    "key": "Lockup/CodefoxByline",
+    "name": "CodefoxByline",
+    "code": "import { CodefoxByline } from \"@brand/react/Lockup\";\n\n<CodefoxByline />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "CodefoxWordmark",
+    "key": "Lockup/CodefoxWordmark",
+    "name": "CodefoxWordmark",
+    "code": "import { CodefoxWordmark } from \"@brand/react/Lockup\";\n\n<CodefoxWordmark />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Person",
+    "key": "Avatar/Person",
+    "name": "Person",
+    "code": "import { Person } from \"@brand/react/Avatar\";\n\n<Person name=\"Priya Raman\" detail=\"Signer\" />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Avatar",
+    "key": "Avatar/Avatar",
+    "name": "Avatar",
+    "code": "import { Avatar } from \"@brand/react/Avatar\";\n\n<Avatar name=\"Priya Raman\" label=\"Priya Raman\" />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "Chip",
+    "key": "controls/Chip",
+    "name": "Chip",
+    "code": "import { Chip } from \"@brand/react/controls\";\nimport { Icon } from \"@brand/react/icons\";\n\n<Chip tone=\"success\" icon={<Icon name=\"check\" />}>Signed</Chip>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuButton",
+    "key": "Popover/MenuButton",
+    "name": "MenuButton",
+    "code": "import { Menu, MenuButton, MenuContent, MenuRadioGroup, MenuRadioItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Sort\" value=\"Newest\" />\n  <MenuContent>\n  <MenuRadioGroup defaultValue=\"newest\">\n  <MenuRadioItem value=\"newest\">Newest</MenuRadioItem>\n  <MenuRadioItem value=\"oldest\">Oldest</MenuRadioItem>\n  </MenuRadioGroup>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuCheckboxItem",
+    "key": "Popover/MenuCheckboxItem",
+    "name": "MenuCheckboxItem",
+    "code": "import { Menu, MenuButton, MenuContent, MenuCheckboxItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Show\" value=\"Columns\" />\n  <MenuContent>\n  <MenuCheckboxItem value=\"owner\" defaultChecked>Owner</MenuCheckboxItem>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuSeparator",
+    "key": "Popover/MenuSeparator",
+    "name": "MenuSeparator",
+    "code": "import { Menu, MenuButton, MenuContent, MenuItem, MenuSeparator } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Actions\" />\n  <MenuContent>\n  <MenuItem>Download</MenuItem>\n  <MenuSeparator />\n  <MenuItem tone=\"danger\">Delete draft</MenuItem>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuLabel",
+    "key": "Popover/MenuLabel",
+    "name": "MenuLabel",
+    "code": "import { Menu, MenuButton, MenuContent, MenuLabel, MenuItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Actions\" />\n  <MenuContent>\n  <MenuLabel>Document</MenuLabel>\n  <MenuItem>Download</MenuItem>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuRadioGroup and MenuRadioItem",
+    "key": "Popover/MenuRadioGroup",
+    "name": "MenuRadioGroup",
+    "code": "import { Menu, MenuButton, MenuContent, MenuRadioGroup, MenuRadioItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Sort\" value=\"Newest\" />\n  <MenuContent>\n  <MenuRadioGroup defaultValue=\"newest\">\n  <MenuRadioItem value=\"newest\">Newest</MenuRadioItem>\n  <MenuRadioItem value=\"oldest\">Oldest</MenuRadioItem>\n  </MenuRadioGroup>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuSub, MenuSubTrigger and MenuSubContent",
+    "key": "Popover/MenuSub",
+    "name": "MenuSub",
+    "code": "import { Menu, MenuButton, MenuContent, MenuItem, MenuSub, MenuSubTrigger, MenuSubContent } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Deal actions\" />\n  <MenuContent>\n  <MenuItem>Open deal</MenuItem>\n  <MenuSub>\n  <MenuSubTrigger>Move to stage</MenuSubTrigger>\n  <MenuSubContent>\n  <MenuItem>Proposal</MenuItem>\n  <MenuItem>Negotiation</MenuItem>\n  </MenuSubContent>\n  </MenuSub>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuSub, MenuSubTrigger and MenuSubContent",
+    "key": "Popover/MenuSubTrigger",
+    "name": "MenuSubTrigger",
+    "code": "import { Menu, MenuButton, MenuContent, MenuSub, MenuSubTrigger, MenuSubContent, MenuItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Deal actions\" />\n  <MenuContent>\n  <MenuSub>\n  <MenuSubTrigger>Share</MenuSubTrigger>\n  <MenuSubContent>\n  <MenuItem>Copy link</MenuItem>\n  </MenuSubContent>\n  </MenuSub>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuSub, MenuSubTrigger and MenuSubContent",
+    "key": "Popover/MenuSubContent",
+    "name": "MenuSubContent",
+    "code": "import { Menu, MenuButton, MenuContent, MenuSub, MenuSubTrigger, MenuSubContent, MenuRadioGroup, MenuRadioItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Deal actions\" />\n  <MenuContent>\n  <MenuSub>\n  <MenuSubTrigger>Move to stage</MenuSubTrigger>\n  <MenuSubContent aria-label=\"Move to stage\">\n  <MenuRadioGroup aria-label=\"Stage\" defaultValue=\"proposal\">\n  <MenuRadioItem value=\"proposal\">Proposal</MenuRadioItem>\n  <MenuRadioItem value=\"won\">Won</MenuRadioItem>\n  </MenuRadioGroup>\n  </MenuSubContent>\n  </MenuSub>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuRadioGroup and MenuRadioItem",
+    "key": "Popover/MenuRadioItem",
+    "name": "MenuRadioItem",
+    "code": "import { Menu, MenuButton, MenuContent, MenuRadioGroup, MenuRadioItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Sort\" value=\"Newest\" />\n  <MenuContent>\n  <MenuRadioGroup defaultValue=\"newest\">\n  <MenuRadioItem value=\"newest\">Newest</MenuRadioItem>\n  <MenuRadioItem value=\"oldest\">Oldest</MenuRadioItem>\n  </MenuRadioGroup>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Alert",
+    "key": "Notice/Alert",
+    "name": "Alert",
+    "code": "import { Alert } from \"@brand/react/Notice\";\n\n<Alert tone=\"warning\" title=\"Signature needed\">Marcus still has two fields to complete.</Alert>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Toaster",
+    "key": "Toaster/Toaster",
+    "name": "Toaster",
+    "code": "import { Toaster } from \"@brand/react/Toaster\";\n\n<Toaster drawCheck />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Banner",
+    "key": "Notice/Banner",
+    "name": "Banner",
+    "code": "import { Banner } from \"@brand/react/Notice\";\n\n<Banner tone=\"info\">Scheduled maintenance begins at 18:00.</Banner>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "PlaygroundNote",
+    "key": "PlaygroundNote/PlaygroundNote",
+    "name": "PlaygroundNote",
+    "code": "import { PlaygroundNote } from \"@brand/react/PlaygroundNote\";\n\n<PlaygroundNote href=\"#/feedback-kit\" detail=\"Notetakers leave a call after 45 minutes.\">Your own sandbox, filled with sample data. It clears after 14 days.</PlaygroundNote>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Insight",
+    "key": "Notice/Insight",
+    "name": "Insight",
+    "code": "import { Insight } from \"@brand/react/Notice\";\nimport { MachineLine } from \"@brand/react/MachineLine\";\n\n<Insight title=\"Renewal looks likely\" provenance={<MachineLine by=\"Meeting summary\">Based on 3 calls</MachineLine>}>The team agreed a November start.</Insight>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Progress",
+    "key": "Notice/Progress",
+    "name": "Progress",
+    "code": "import { Progress } from \"@brand/react/Notice\";\n\n<Progress label=\"Uploading agreement\" value={65} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "ProgressRing",
+    "key": "Notice/ProgressRing",
+    "name": "ProgressRing",
+    "code": "import { ProgressRing } from \"@brand/react/Notice\";\n\n<ProgressRing label=\"Completed fields\" value={3} max={4} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "LevelMeter",
+    "key": "LevelMeter/LevelMeter",
+    "name": "LevelMeter",
+    "code": "import { LevelMeter } from \"@brand/react/LevelMeter\";\n\n<LevelMeter segments={18} tone=\"ink\" />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Count",
+    "key": "Notice/Count",
+    "name": "Count",
+    "code": "import { Count } from \"@brand/react/Notice\";\n\n<Count value={12} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Badge",
+    "key": "Notice/Badge",
+    "name": "Badge",
+    "code": "import { Badge } from \"@brand/react/Notice\";\nimport { Icon } from \"@brand/react/icons\";\n\n<Badge label=\"3 unread updates\" value={3}>\n  <Icon name=\"info\" />\n  </Badge>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Meter",
+    "key": "Notice/Meter",
+    "name": "Meter",
+    "code": "import { Meter } from \"@brand/react/Notice\";\n\n<Meter label=\"Storage used\" value={65} max={100} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "RouteError",
+    "key": "Notice/RouteError",
+    "name": "RouteError",
+    "code": "import { RouteError } from \"@brand/react/Notice\";\n\n<RouteError title=\"Could not load documents\" hint=\"Try loading the list again.\" reset={() => {}} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NotFound",
+    "key": "Notice/NotFound",
+    "name": "NotFound",
+    "code": "import { NotFound } from \"@brand/react/Notice\";\n\n<NotFound title=\"Document not found\" hint=\"It may have moved.\" links={[{ href: \"/documents\", label: \"View documents\" }]} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NoAccess",
+    "key": "Notice/NoAccess",
+    "name": "NoAccess",
+    "code": "import { NoAccess } from \"@brand/react/Notice\";\n\n<NoAccess title=\"This page is for admins\" hint=\"Only an admin can open it. Ask an admin: Ada Admin.\" links={[{ href: \"/documents\", label: \"Back to documents\" }]} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "ReadOnlyNote",
+    "key": "Notice/ReadOnlyNote",
+    "name": "ReadOnlyNote",
+    "code": "import { ReadOnlyNote } from \"@brand/react/Notice\";\n\n<ReadOnlyNote>Set by this instance's configuration. Whoever runs it changes it there.</ReadOnlyNote>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NavProgress",
+    "key": "Notice/NavProgress",
+    "name": "NavProgress",
+    "code": "import { NavProgress } from \"@brand/react/Notice\";\n\n<NavProgress active label=\"Opening document\" />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "RouteProgress",
+    "key": "RouteProgress/RouteProgress",
+    "name": "RouteProgress",
+    "code": "import { RouteProgress } from \"@brand/react/RouteProgress\";\n\n<RouteProgress label=\"Opening page\" />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "AutoRefresh",
+    "key": "AutoRefresh/AutoRefresh",
+    "name": "AutoRefresh",
+    "code": "import { AutoRefresh } from \"@brand/react/AutoRefresh\";\n\n<AutoRefresh everyMs={15_000} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Tabs",
+    "key": "Tabs/Tabs",
+    "name": "Tabs",
+    "code": "import { Tabs, TabPanel } from \"@brand/react/Tabs\";\n\n<Tabs label=\"Document views\" defaultValue=\"summary\" items={[{ value: \"summary\", label: \"Summary\" }, { value: \"audit\", label: \"Audit trail\" }]}>\n  <TabPanel value=\"summary\">Ready for signature.</TabPanel>\n  <TabPanel value=\"audit\">Invitation sent today.</TabPanel>\n  </Tabs>"
+  },
+  {
+    "page": "/navigation",
+    "section": "Pagination",
+    "key": "Navigation/Pagination",
+    "name": "Pagination",
+    "code": "import { Pagination } from \"@brand/react/Navigation\";\n\n<Pagination from={21} to={40} total={132} prevHref=\"?before=21\" nextHref=\"?after=40\" />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Steps",
+    "key": "Navigation/Steps",
+    "name": "Steps",
+    "code": "import { Steps } from \"@brand/react/Navigation\";\n\n<Steps items={[{ label: \"Sent\", status: \"done\" }, { label: \"Signed\", status: \"current\" }]} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Accordion",
+    "key": "Navigation/Accordion",
+    "name": "Accordion",
+    "code": "import { Accordion } from \"@brand/react/Navigation\";\n\n<Accordion items={[{ value: \"signers\", title: \"Who needs to sign?\", content: \"Priya and Marcus.\" }]} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "AnchorNav",
+    "key": "Navigation/AnchorNav",
+    "name": "AnchorNav",
+    "code": "import { AnchorNav } from \"@brand/react/Navigation\";\n\n<AnchorNav updateHistory={false} items={[{ id: \"overview\", label: \"Overview\" }, { id: \"next-steps\", label: \"Next steps\" }]} />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/Table",
+    "name": "Table",
+    "code": "import { Table, THead, Tr, Th, TBody, Td } from \"@brand/react/Table\";\n\n<Table caption=\"Documents\">\n  <THead>\n  <Tr>\n  <Th>Name</Th>\n  <Th>Status</Th>\n  </Tr>\n  </THead>\n  <TBody>\n  <Tr>\n  <Td>Mutual NDA</Td>\n  <Td>Signed</Td>\n  </Tr>\n  </TBody>\n  </Table>"
+  },
+  {
+    "page": "/table-kit",
+    "section": "IdentCell",
+    "key": "Table/IdentCell",
+    "name": "IdentCell",
+    "code": "import { IdentCell } from \"@brand/react/Table\";\n\n<IdentCell title=\"Mutual NDA\" sub=\"DOC-1042\" mono />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "PickAll and PickBox",
+    "key": "Selection/PickAll",
+    "name": "PickAll",
+    "code": "import { useBulkSelect, PickAll, PickBox } from \"@brand/react/Selection\";\n\nfunction SelectionExample() {\n  const selection = useBulkSelect([\"nda\"]);\n  return <div><PickAll selection={selection} /><PickBox id=\"nda\" label=\"Mutual NDA\" selection={selection} /></div>;\n}\n\n<SelectionExample />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "PickAll and PickBox",
+    "key": "Selection/PickBox",
+    "name": "PickBox",
+    "code": "import { useBulkSelect, PickAll, PickBox } from \"@brand/react/Selection\";\n\nfunction SelectionExample() {\n  const selection = useBulkSelect([\"nda\"]);\n  return <div><PickAll selection={selection} /><PickBox id=\"nda\" label=\"Mutual NDA\" selection={selection} /></div>;\n}\n\n<SelectionExample />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "BulkBar",
+    "key": "Selection/BulkBar",
+    "name": "BulkBar",
+    "code": "import { BulkBar } from \"@brand/react/Selection\";\n\n<BulkBar count={2} total={12} onClear={() => {}} actions={[{ label: \"Download\", onAction: () => {} }]} />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Link filter figure",
+    "key": "Figures/Figure",
+    "name": "Figure",
+    "code": "import { Figure } from \"@brand/react/Figures\";\n\n<Figure name=\"Awaiting signatures\" value={4} filterHref=\"?status=pending\" />"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "List",
+    "key": "List/List",
+    "name": "List",
+    "code": "import { List, ListItem } from \"@brand/react/List\";\n\n<List label=\"Documents\">\n  <ListItem title=\"Mutual NDA\" sub=\"Sent today\" href=\"/documents/nda\" />\n  </List>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "ListGroup",
+    "key": "List/ListGroup",
+    "name": "ListGroup",
+    "code": "import { List, ListGroup, ListItem } from \"@brand/react/List\";\n\n<List label=\"Recent meetings\">\n  <ListGroup label=\"Today\" count={1}>\n  <ListItem title=\"Pricing review\" href=\"/meetings/review\" />\n  </ListGroup>\n  </List>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "Card",
+    "key": "controls/Card",
+    "name": "Card",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { CardBody } from \"@brand/react/Card\";\n\n<Card title=\"Mutual NDA\" subtitle=\"Two signers\">\n  <CardBody>Waiting for Marcus.</CardBody>\n  </Card>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "CardHeader",
+    "key": "Card/CardHeader",
+    "name": "CardHeader",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { CardHeader, CardBody } from \"@brand/react/Card\";\n\n<Card>\n  <CardHeader title=\"Mutual NDA\" count={2} />\n  <CardBody>Signatures in progress.</CardBody>\n  </Card>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "CardBody",
+    "key": "Card/CardBody",
+    "name": "CardBody",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { CardBody } from \"@brand/react/Card\";\n\n<Card>\n  <CardBody reading>Keep the agreement and its audit trail together.</CardBody>\n  </Card>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "CardFooter",
+    "key": "Card/CardFooter",
+    "name": "CardFooter",
+    "code": "import { Card, Button } from \"@brand/react/controls\";\nimport { CardBody, CardFooter } from \"@brand/react/Card\";\n\n<Card>\n  <CardBody>All fields complete.</CardBody>\n  <CardFooter actions={<Button>Download</Button>} />\n  </Card>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "CardSep and SubHead",
+    "key": "Card/CardSep",
+    "name": "CardSep",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { CardBody, SubHead, CardSep } from \"@brand/react/Card\";\n\n<Card>\n  <CardBody>\n  <SubHead>Agreed</SubHead>UK hosting.</CardBody>\n  <CardSep />\n  <CardBody>Review on 3 November.</CardBody>\n  </Card>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "CardSep and SubHead",
+    "key": "Card/SubHead",
+    "name": "SubHead",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { CardBody, SubHead, CardSep } from \"@brand/react/Card\";\n\n<Card>\n  <CardBody>\n  <SubHead>Agreed</SubHead>UK hosting.</CardBody>\n  <CardSep />\n  <CardBody>Review on 3 November.</CardBody>\n  </Card>"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "Tree",
+    "key": "Tree/Tree",
+    "name": "Tree",
+    "code": "import { Tree } from \"@brand/react/Tree\";\n\n<Tree label=\"Library\" items={[{ id: \"contracts\", label: \"Contracts\", children: [{ id: \"nda\", label: \"Mutual NDA\" }] }]} />"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "SortableList",
+    "key": "SortableList/SortableList",
+    "name": "SortableList",
+    "code": "import { SortableList } from \"@brand/react/SortableList\";\n\n<SortableList label=\"Signing order\" defaultItems={[{ id: \"priya\", label: \"Priya\" }, { id: \"marcus\", label: \"Marcus\" }]} renderItem={item => item.label} />"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "HoverCard",
+    "key": "HoverCard/HoverCard",
+    "name": "HoverCard",
+    "code": "import { HoverCard } from \"@brand/react/HoverCard\";\nimport { Person } from \"@brand/react/Avatar\";\n\n<HoverCard trigger={<a href=\"/people/priya\">Priya Raman</a>} content={<Person name=\"Priya Raman\" detail=\"Legal reviewer\" />} />"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "LocalTime",
+    "key": "LocalTime/LocalTime",
+    "name": "LocalTime",
+    "code": "import { LocalTime } from \"@brand/react/LocalTime\";\n\n<LocalTime at=\"2026-11-02T11:30:00Z\" format=\"datetime\" />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "Combobox",
+    "key": "Combobox/Combobox",
+    "name": "Combobox",
+    "code": "import { Combobox } from \"@brand/react/Combobox\";\n\n<Combobox label=\"Owner\" name=\"owner\" options={[{ value: \"priya\", label: \"Priya Raman\" }, { value: \"marcus\", label: \"Marcus Ellery\" }]} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "TagInput and MultiSelect",
+    "key": "TagInput/TagInput",
+    "name": "TagInput",
+    "code": "import { TagInput } from \"@brand/react/TagInput\";\n\n<TagInput label=\"Categories\" name=\"categories\" options={[{ value: \"renewal\", label: \"Renewal\" }]} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "TagInput and MultiSelect",
+    "key": "TagInput/MultiSelect",
+    "name": "MultiSelect",
+    "code": "import { MultiSelect } from \"@brand/react/TagInput\";\n\n<MultiSelect label=\"Categories\" name=\"categories\" options={[{ value: \"renewal\", label: \"Renewal\" }]} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "MentionsTextarea",
+    "key": "Mentions/MentionsTextarea",
+    "name": "MentionsTextarea",
+    "code": "import { MentionsTextarea } from \"@brand/react/Mentions\";\n\n<MentionsTextarea label=\"Internal note\" people={[{ id: \"priya\", name: \"Priya Raman\" }]} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "ToggleButton",
+    "key": "Toggle/ToggleButton",
+    "name": "ToggleButton",
+    "code": "import { ToggleButton } from \"@brand/react/Toggle\";\n\n<ToggleButton label=\"Require signature\" defaultPressed />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "ToggleGroup",
+    "key": "Toggle/ToggleGroup",
+    "name": "ToggleGroup",
+    "code": "import { ToggleGroup } from \"@brand/react/Toggle\";\n\n<ToggleGroup type=\"single\" label=\"Alignment\" items={[{ value: \"left\", label: \"Left\" }, { value: \"centre\", label: \"Centre\" }]} defaultValue=\"left\" />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "Slider and RangeSlider",
+    "key": "Slider/Slider",
+    "name": "Slider",
+    "code": "import { Slider } from \"@brand/react/Slider\";\n\n<Slider label=\"Reminder window\" min={1} max={14} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "Slider and RangeSlider",
+    "key": "Slider/RangeSlider",
+    "name": "RangeSlider",
+    "code": "import { RangeSlider } from \"@brand/react/Slider\";\n\n<RangeSlider label=\"Reminder window\" min={1} max={14} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "ContextMenu",
+    "key": "ContextMenu/ContextMenu",
+    "name": "ContextMenu",
+    "code": "import { ContextMenu } from \"@brand/react/ContextMenu\";\n\n<ContextMenu trigger={<div>Right-click this document</div>} items={[{ id: \"download\", label: \"Download\" }]} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "ColourPicker",
+    "key": "ColourPicker/ColourPicker",
+    "name": "ColourPicker",
+    "code": "import { ColourPicker } from \"@brand/react/ColourPicker\";\n\n<ColourPicker label=\"Company colour\" swatches={[]} native />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "Segmented link mode",
+    "key": "Filter/Segmented",
+    "name": "Segmented",
+    "code": "import { Segmented } from \"@brand/react/Filter\";\n\n<Segmented label=\"View\" defaultValue=\"all\" options={[{ value: \"all\", label: \"All\", href: \"?view=all\" }, { value: \"mine\", label: \"Mine\", href: \"?view=mine\" }]} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "Segmented link mode",
+    "key": "SegmentedLinks/SegmentedLinks",
+    "name": "SegmentedLinks",
+    "code": "import { SegmentedLinks } from \"@brand/react/SegmentedLinks\";\n\n<SegmentedLinks label=\"Opportunity view\" value=\"board\" href={view => `/choosing-kit?view=${view}`} options={[{ value: \"board\", label: \"Board\" }, { value: \"table\", label: \"Table\" }]} />"
+  },
+  {
+    "page": "/icons",
+    "section": "Find an icon",
+    "key": "icons/Icon",
+    "name": "Icon",
+    "code": "import { Icon } from \"@brand/react/icons\";\n\n<Icon name=\"signature\" />"
+  },
+  {
+    "page": "/icons",
+    "section": "Provider marks",
+    "key": "icons/GoogleMark",
+    "name": "GoogleMark",
+    "code": "import { Button } from \"@brand/react/controls\";\nimport { GoogleMark } from \"@brand/react/icons\";\n\n<Button size=\"touch\" leading={<GoogleMark />}>Continue with Google</Button>"
+  },
+  {
+    "page": "/icons",
+    "section": "Provider marks",
+    "key": "icons/MicrosoftMark",
+    "name": "MicrosoftMark",
+    "code": "import { Button } from \"@brand/react/controls\";\nimport { MicrosoftMark } from \"@brand/react/icons\";\n\n<Button size=\"touch\" leading={<MicrosoftMark />}>Continue with Microsoft</Button>"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Button",
+    "key": "controls/Button",
+    "name": "Button",
+    "code": "import { Button } from \"@brand/react/controls\";\nimport { Icon } from \"@brand/react/icons\";\n\n<Button variant=\"primary\" leading={<Icon name=\"send\" />}>Send for signature</Button>"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "IconButton",
+    "key": "controls/IconButton",
+    "name": "IconButton",
+    "code": "import { IconButton } from \"@brand/react/controls\";\nimport { Icon } from \"@brand/react/icons\";\n\n<IconButton aria-label=\"Copy signing link\">\n  <Icon name=\"copy\" />\n  </IconButton>"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Dialog",
+    "key": "Dialog/Dialog",
+    "name": "Dialog",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\nimport { buttonClass, Button } from \"@brand/react/controls\";\nimport { Field } from \"@brand/react/Form\";\nimport { Textarea } from \"@brand/react/inputs\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass({ variant: \"primary\" })}>Send for signature</DialogTrigger>\n  <DialogContent>\n  <form>\n  <DialogTitle>Send Mutual NDA, Lumenworks</DialogTitle>\n  <DialogDescription>Priya Raman signs first, then Marcus Ellery.</DialogDescription>\n  <Field label=\"Message to signers\">\n  <Textarea name=\"message\" />\n  </Field>\n  <DialogFooter>\n  <DialogClose className={buttonClass()}>Cancel</DialogClose>\n  <Button type=\"submit\" variant=\"primary\">Send to 2 signers</Button>\n  </DialogFooter>\n  </form>\n  </DialogContent>\n  </Dialog>"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Drawer",
+    "key": "Dialog/Drawer",
+    "name": "Drawer",
+    "code": "import { useState } from \"react\";\nimport { Button } from \"@brand/react/controls\";\nimport { Drawer, DrawerHeader } from \"@brand/react/Dialog\";\nimport { Timeline, TimelineEvent } from \"@brand/react/Timeline\";\n\nfunction ActivityDrawer() {\n  const [open, setOpen] = useState(false);\n  return <>\n    <Button onClick={() => setOpen(true)}>Show activity</Button>\n    <Drawer open={open} onClose={() => setOpen(false)}>\n      <DrawerHeader title=\"Activity\" subtitle=\"Mutual NDA, Lumenworks\" />\n      <Timeline timeZone=\"Europe/London\"><TimelineEvent at=\"2026-11-02T11:42:00Z\" title=\"Signed\" by=\"Priya Raman\">Mutual NDA, Lumenworks</TimelineEvent></Timeline>\n    </Drawer>\n  </>;\n}\n\n<ActivityDrawer />"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "ConfirmDialog and useConfirm",
+    "key": "Dialog/ConfirmProvider",
+    "name": "ConfirmProvider",
+    "code": "import { ConfirmProvider, useConfirm } from \"@brand/react/Dialog\";\nimport { Button } from \"@brand/react/controls\";\n\nfunction VoidDocument({ onVoid }: { onVoid: () => void }) {\n  const confirm = useConfirm();\n  return <Button variant=\"danger\" onClick={async () => {\n    if (await confirm({ title: \"Void Mutual NDA, Lumenworks?\", message: \"Priya Raman's signature will be discarded. This can't be undone.\", confirmLabel: \"Void document\" })) onVoid();\n  }}>Void document</Button>;\n}\n\n<ConfirmProvider>\n  <VoidDocument onVoid={() => {}} />\n  </ConfirmProvider>"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "ConfirmDialog and useConfirm",
+    "key": "Dialog/ConfirmDialog",
+    "name": "ConfirmDialog",
+    "code": "import { useState } from \"react\";\nimport { Button } from \"@brand/react/controls\";\nimport { ConfirmDialog } from \"@brand/react/Dialog\";\n\nfunction RevokeLink() {\n  const [open, setOpen] = useState(false);\n  return <>\n    <Button variant=\"danger\" onClick={() => setOpen(true)}>Revoke link</Button>\n    <ConfirmDialog open={open} title=\"Revoke Marcus Ellery's signing link?\" message=\"The link stops working at once.\" confirmLabel=\"Revoke link\" onConfirm={() => setOpen(false)} onCancel={() => setOpen(false)} />\n  </>;\n}\n\n<RevokeLink />"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Popover",
+    "key": "Popover/Popover",
+    "name": "Popover",
+    "code": "import { Popover, PopoverTrigger, PopoverContent } from \"@brand/react/Popover\";\nimport { buttonClass } from \"@brand/react/controls\";\nimport { Person } from \"@brand/react/Avatar\";\n\n<Popover>\n  <PopoverTrigger className={buttonClass()}>Signing order</PopoverTrigger>\n  <PopoverContent aria-label=\"Signing order\">\n  <Person name=\"Priya Raman\" detail=\"Signed at 11:42\" />\n  </PopoverContent>\n  </Popover>"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Tooltip",
+    "key": "Popover/Tooltip",
+    "name": "Tooltip",
+    "code": "import { Tooltip } from \"@brand/react/Popover\";\nimport { IconButton } from \"@brand/react/controls\";\nimport { Icon } from \"@brand/react/icons\";\n\n<Tooltip content=\"Copy signing link\">\n  <IconButton aria-label=\"Copy signing link\">\n  <Icon name=\"copy\" />\n  </IconButton>\n  </Tooltip>"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "Tiles",
+    "key": "Figures/Tiles",
+    "name": "Tiles",
+    "code": "import { Tiles, Figure } from \"@brand/react/Figures\";\n\n<Tiles label=\"Conversations at a glance\">\n  <Figure lead name=\"Open conversations\" value={12} unit=\"not resolved\" href=\"/inbox\" />\n  <Figure name=\"Unassigned\" value={3} tone=\"attention\" act href=\"/inbox?assignee=none\" />\n  </Tiles>"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "Tiles",
+    "key": "Figures/Figure",
+    "name": "Figure",
+    "code": "import { Figure } from \"@brand/react/Figures\";\n\n<Figure name=\"Reply overdue\" value={2} unit=\"past 1 hour\" detail=\"None past the 4 hour breach yet\" tone=\"attention\" href=\"/inbox?overdue=1\" />"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "StatTile",
+    "key": "feedback/StatTile",
+    "name": "StatTile",
+    "code": "import { StatTile } from \"@brand/react/feedback\";\n\n<StatTile label=\"Awaiting signature\" value=\"4\" tone=\"warning\" hint=\"Oldest sent 6 days ago\" href=\"/documents?status=sent\" />"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "MachineLine",
+    "key": "MachineLine/MachineLine",
+    "name": "MachineLine",
+    "code": "import { MachineLine } from \"@brand/react/MachineLine\";\n\n<MachineLine when=\"yesterday 11:33\" dateTime=\"2026-11-01T11:33\">Arctic, from the 26 transcript turns</MachineLine>"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "NowRule",
+    "key": "Now/NowRule",
+    "name": "NowRule",
+    "code": "import { NowRule } from \"@brand/react/Now\";\n\n<NowRule label=\"now 11:43\">next meeting in 17 minutes</NowRule>"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "WaitGauge",
+    "key": "Now/WaitGauge",
+    "name": "WaitGauge",
+    "code": "import { WaitGauge } from \"@brand/react/Now\";\n\n<WaitGauge elapsed={115} line={60} breach={240}>Waiting 1h 55m</WaitGauge>"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "Help",
+    "key": "Help/Help",
+    "name": "Help",
+    "code": "import { Help } from \"@brand/react/Help\";\nimport { everywhere } from \"@brand/react/shortcuts\";\nimport { goToLetters, isMac } from \"@brand/react/keys\";\n\n<Help about={<p>The conversations waiting in your inbox and how long each has waited.</p>} shortcuts={[everywhere(goToLetters([{ label: \"Inbox\" }, { label: \"People\" }]), { mac: isMac() })]} docs={null} />"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "EmptyState",
+    "key": "feedback/EmptyState",
+    "name": "EmptyState",
+    "code": "import { EmptyState } from \"@brand/react/feedback\";\nimport { Button } from \"@brand/react/controls\";\n\n<EmptyState filtered title=\"No documents match\" hint=\"Nothing is declined in the last 30 days.\" action={<Button size=\"sm\">Clear filters</Button>} />"
+  },
+  {
+    "page": "/kit",
+    "section": "Buttons",
+    "key": "controls/Button",
+    "name": "Button",
+    "code": "import { Button } from \"@brand/react/controls\";\n\n<Button variant=\"primary\">Send for signature</Button>"
+  },
+  {
+    "page": "/kit",
+    "section": "Buttons",
+    "key": "controls/IconButton",
+    "name": "IconButton",
+    "code": "import { IconButton } from \"@brand/react/controls\";\nimport { Icon } from \"@brand/react/icons\";\n\n<IconButton aria-label=\"Add document\">\n  <Icon name=\"plus\" />\n  </IconButton>"
+  },
+  {
+    "page": "/kit",
+    "section": "Fields",
+    "key": "controls/Select",
+    "name": "Select",
+    "code": "import { Select } from \"@brand/react/controls\";\n\n<Select aria-label=\"Document type\">\n  <option value=\"nda\">NDA</option>\n  <option value=\"order\">Order form</option>\n  </Select>"
+  },
+  {
+    "page": "/kit",
+    "section": "Choosing",
+    "key": "Filter/FilterMenu",
+    "name": "FilterMenu",
+    "code": "import { FilterMenu } from \"@brand/react/Filter\";\n\n<FilterMenu facets={[{ name: \"status\", label: \"Status\", options: [{ value: \"signed\", label: \"Signed\" }] }]} />"
+  },
+  {
+    "page": "/kit",
+    "section": "Choosing",
+    "key": "Filter/Segmented",
+    "name": "Segmented",
+    "code": "import { Segmented } from \"@brand/react/Filter\";\n\n<Segmented label=\"Period\" defaultValue=\"week\" options={[{ value: \"week\", label: \"This week\" }, { value: \"month\", label: \"This month\" }]} />"
+  },
+  {
+    "page": "/kit",
+    "section": "Surfaces",
+    "key": "feedback/EmptyState",
+    "name": "EmptyState",
+    "code": "import { EmptyState } from \"@brand/react/feedback\";\n\n<EmptyState title=\"No documents yet\" hint=\"Create a document to collect signatures.\" />"
+  },
+  {
+    "page": "/figures",
+    "section": "Live, on a collection",
+    "key": "Figures/Figure",
+    "name": "Figure",
+    "code": "import { Figure } from \"@brand/react/Figures\";\n\n<Figure name=\"Awaiting signature\" value={4} tone=\"attention\" />"
+  },
+  {
+    "page": "/tiles",
+    "section": "An overview's summary",
+    "key": "Figures/Tiles",
+    "name": "Tiles",
+    "code": "import { Tiles, Figure } from \"@brand/react/Figures\";\n\n<Tiles label=\"Documents\">\n  <Figure name=\"Signed\" value={12} />\n  </Tiles>"
+  },
+  {
+    "page": "/tiles",
+    "section": "StatTile, the existing tile, under v9",
+    "key": "feedback/StatTile",
+    "name": "StatTile",
+    "code": "import { StatTile } from \"@brand/react/feedback\";\n\n<StatTile label=\"Signed\" value=\"12\" />"
+  },
+  {
+    "page": "/machine",
+    "section": "In its places",
+    "key": "MachineLine/MachineLine",
+    "name": "MachineLine",
+    "code": "import { MachineLine } from \"@brand/react/MachineLine\";\n\n<MachineLine by=\"Meeting summary\" when=\"Today\">Based on 3 calls</MachineLine>"
+  },
+  {
+    "page": "/now",
+    "section": "Across a list",
+    "key": "Now/NowRule",
+    "name": "NowRule",
+    "code": "import { NowRule } from \"@brand/react/Now\";\n\n<NowRule label=\"Now\" />"
+  },
+  {
+    "page": "/now",
+    "section": "A tick on a gauge",
+    "key": "Now/WaitGauge",
+    "name": "WaitGauge",
+    "code": "import { WaitGauge } from \"@brand/react/Now\";\n\n<WaitGauge elapsed={2} line={1} breach={4}>2 hours waiting</WaitGauge>"
+  },
+  {
+    "page": "/people",
+    "section": "One surface, in order of prominence",
+    "key": "Avatar/AvatarStack",
+    "name": "AvatarStack",
+    "code": "import { AvatarStack } from \"@brand/react/Avatar\";\n\n<AvatarStack people={[{ name: \"Priya Raman\" }, { name: \"Marcus Ellery\" }]} />"
+  },
+  {
+    "page": "/people",
+    "section": "One surface, in order of prominence",
+    "key": "PersonHueSurface/PersonHueSurface",
+    "name": "PersonHueSurface",
+    "code": "import { PersonHueSurface } from \"@brand/react/PersonHueSurface\";\nimport { Avatar } from \"@brand/react/Avatar\";\n\n<PersonHueSurface>\n  <Avatar name=\"Priya Raman\" hue=\"azure\" person=\"p.raman@lumenworks.example\" />\n  <Avatar name=\"Marcus Ellery\" hue=\"azure\" person=\"m.ellery@northwind.example\" />\n  </PersonHueSurface>"
+  },
+  {
+    "page": "/kit",
+    "section": "Floating and modal",
+    "key": "Dialog/Dialog",
+    "name": "Dialog",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\n\n<Dialog>\n  <DialogTrigger className=\"fx-btn\">Review document</DialogTrigger>\n  <DialogContent>\n  <DialogTitle>Ready to send?</DialogTitle>\n  <DialogDescription>Both signers will receive an invitation.</DialogDescription>\n  <DialogFooter>\n  <DialogClose className=\"fx-btn\">Keep editing</DialogClose>\n  </DialogFooter>\n  </DialogContent>\n  </Dialog>"
+  },
+  {
+    "page": "/kit",
+    "section": "Floating and modal",
+    "key": "Popover/Popover",
+    "name": "Popover",
+    "code": "import { Popover, PopoverTrigger, PopoverContent } from \"@brand/react/Popover\";\n\n<Popover>\n  <PopoverTrigger className=\"fx-btn\">Details</PopoverTrigger>\n  <PopoverContent aria-label=\"Document details\">Signed by Priya today.</PopoverContent>\n  </Popover>"
+  },
+  {
+    "page": "/kit",
+    "section": "Floating and modal",
+    "key": "Popover/Tooltip",
+    "name": "Tooltip",
+    "code": "import { Tooltip } from \"@brand/react/Popover\";\nimport { Button } from \"@brand/react/controls\";\n\n<Tooltip content=\"Download a signed copy\">\n  <Button>Download</Button>\n  </Tooltip>"
+  },
+  {
+    "page": "/kit",
+    "section": "Buttons",
+    "key": "copy/CopyButton",
+    "name": "CopyButton",
+    "code": "import { CopyButton } from \"@brand/react/copy\";\n\n<CopyButton value=\"https://sign.example/nda\" label=\"Copy signing link\" />"
+  },
+  {
+    "page": "/kit",
+    "section": "Fields",
+    "key": "copy/CopyField",
+    "name": "CopyField",
+    "code": "import { CopyField } from \"@brand/react/copy\";\n\n<CopyField value=\"https://sign.example/nda\" label=\"Signing link\" />"
+  },
+  {
+    "page": "/forms",
+    "section": "Field",
+    "key": "controls/Label",
+    "name": "Label",
+    "code": "import { Label } from \"@brand/react/controls\";\nimport { Input } from \"@brand/react/inputs\";\n\n<div>\n  <Label htmlFor=\"example-title\">Document title</Label>\n  <Input id=\"example-title\" name=\"title\" />\n  </div>"
+  },
+  {
+    "page": "/forms",
+    "section": "Field",
+    "key": "controls/FieldError",
+    "name": "FieldError",
+    "code": "import { Input } from \"@brand/react/inputs\";\nimport { FieldError } from \"@brand/react/controls\";\n\n<div>\n  <Input aria-label=\"Work email\" aria-invalid aria-describedby=\"example-error\" />\n  <FieldError id=\"example-error\">Enter a work email address.</FieldError>\n  </div>"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/TableSkeleton",
+    "name": "TableSkeleton",
+    "code": "import { Table, TBody, TableSkeleton } from \"@brand/react/Table\";\n\n<Table caption=\"Loading documents\" aria-busy>\n  <TBody>\n  <TableSkeleton columns={2} rows={3} />\n  </TBody>\n  </Table>"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/TableEmpty",
+    "name": "TableEmpty",
+    "code": "import { Table, TBody, TableEmpty } from \"@brand/react/Table\";\n\n<Table caption=\"Documents\">\n  <TBody>\n  <TableEmpty columns={2} title=\"No documents yet\" hint=\"Create your first agreement.\" />\n  </TBody>\n  </Table>"
+  },
+  {
+    "page": "/help",
+    "section": "Docs set, and docs not set",
+    "key": "Help/Help",
+    "name": "Help",
+    "code": "import { Help } from \"@brand/react/Help\";\n\n<Help about={<p>Documents shared with this workspace.</p>} shortcuts={[]} docs=\"https://docs.example\" />"
+  },
+  {
+    "page": "/figures",
+    "section": "Live, on a collection",
+    "key": "Figures/FiguresBand",
+    "name": "FiguresBand",
+    "code": "import { FiguresBand, Figure } from \"@brand/react/Figures\";\n\n<FiguresBand label=\"Documents\">\n  <Figure name=\"Signed\" value={12} />\n  <Figure name=\"Waiting\" value={4} />\n  </FiguresBand>"
+  },
+  {
+    "page": "/now",
+    "section": "An instrument on the axis",
+    "key": "Now/TimeAxis",
+    "name": "TimeAxis",
+    "code": "import { TimeAxis } from \"@brand/react/Now\";\n\n<TimeAxis label=\"Renewal dates\" span={{ start: 1793491200000, end: 1796083200000 }} now={1793664000000} nowLabel=\"Now\" lanes={[{ id: \"nda\", name: \"Mutual NDA\", marks: [{ at: 1794787200000, label: \"Renewal\" }] }]} />"
+  },
+  {
+    "page": "/now",
+    "section": "Across a list",
+    "key": "Now/NowTag",
+    "name": "NowTag",
+    "code": "import { NowTag } from \"@brand/react/Now\";\n\n<NowTag>Now</NowTag>"
+  },
+  {
+    "page": "/now",
+    "section": "An instrument on the axis",
+    "key": "Now/NowLine",
+    "name": "NowLine",
+    "code": "import { NowLine } from \"@brand/react/Now\";\n\n<div style={{ position: \"relative\", height: 80 }}>\n  <NowLine left=\"50%\" label=\"Now\" />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "The same readings at two widths",
+    "key": "ChartFrame/ChartFrame",
+    "name": "ChartFrame",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { BarChart } from \"@brand/react/Charts\";\n\n<ChartFrame height={240}>{width => <BarChart label=\"Signed documents by week\" width={width} height={240} categories={[\"26 Oct\", \"2 Nov\"]} series={[{ label: \"Signed\", values: [8, 12] }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid bar list",
+    "key": "FluidCharts/FluidBarList",
+    "name": "FluidBarList",
+    "code": "import { FluidBarList } from \"@brand/react/FluidCharts\";\n\n<div style={{ maxWidth: 360 }}>\n  <FluidBarList share rows={[{ label: \"Referral\", value: 42, href: \"/leads?source=referral\" }, { label: \"Website\", value: 31, tone: \"success\" }, { label: \"Cold outreach\", value: 12, tone: \"warning\", meta: \"3 replied\" }, { label: \"Event\", value: 5, tone: \"danger\" }]} />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid stack bar",
+    "key": "FluidCharts/FluidStackBar",
+    "name": "FluidStackBar",
+    "code": "import { FluidStackBar } from \"@brand/react/FluidCharts\";\n\n<div style={{ maxWidth: 360 }}>\n  <FluidStackBar parts={[{ key: \"won\", label: \"Won\", value: 38, tone: \"success\" }, { key: \"lost\", label: \"Lost\", value: 12, tone: \"danger\" }, { key: \"open\", label: \"Open\", value: 50, tone: \"neutral\" }]} />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid columns",
+    "key": "FluidCharts/FluidColumns",
+    "name": "FluidColumns",
+    "code": "import { FluidColumns } from \"@brand/react/FluidCharts\";\n\n<div style={{ maxWidth: 480 }}>\n  <FluidColumns label=\"Won and weighted by month\" format={(v) => String(v)} legend={[{ key: \"won\", label: \"Won\", tone: \"success\" }, { key: \"wtd\", label: \"Weighted\", tone: \"accent\" }]} groups={[{ label: \"Jan\", bars: [{ key: \"won\", value: 12, tone: \"success\" }, { key: \"wtd\", value: 8, tone: \"accent\" }] }, { label: \"Feb\", bars: [{ key: \"won\", value: 20, tone: \"success\" }, { key: \"wtd\", value: 14, tone: \"accent\" }] }, { label: \"Mar\", bars: [{ key: \"won\", value: 9, tone: \"success\" }, { key: \"wtd\", value: 17, tone: \"accent\" }] }]} />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid trend",
+    "key": "FluidCharts/FluidTrend",
+    "name": "FluidTrend",
+    "code": "import { FluidTrend } from \"@brand/react/FluidCharts\";\n\n<div style={{ maxWidth: 480 }}>\n  <FluidTrend label=\"Days to close\" format={(v) => `${v}d`} points={[{ label: \"Jul\", value: 41 }, { label: \"Aug\", value: 38 }, { label: \"Sep\", value: 44 }, { label: \"Oct\", value: 32 }]} />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid dial and spark",
+    "key": "FluidCharts/FluidGauge",
+    "name": "FluidGauge",
+    "code": "import { FluidGauge, FluidSpark } from \"@brand/react/FluidCharts\";\n\n<div style={{ display: \"grid\", gap: 16, maxWidth: 240 }}>\n  <FluidGauge pct={72} caption=\"of target\" />\n  <FluidSpark values={[2, 4, 3, 7, 9, 6]} label=\"Replies\" />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid dial and spark",
+    "key": "FluidCharts/FluidSpark",
+    "name": "FluidSpark",
+    "code": "import { FluidSpark } from \"@brand/react/FluidCharts\";\n\n<div style={{ maxWidth: 240 }}>\n  <FluidSpark values={[2, 4, 3, 7, 9, 6]} label=\"Replies this week\" />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid stage bars and delta",
+    "key": "FluidCharts/FluidStageBars",
+    "name": "FluidStageBars",
+    "code": "import { FluidStageBars } from \"@brand/react/FluidCharts\";\n\n<div style={{ maxWidth: 420 }}>\n  <FluidStageBars rows={[{ label: \"Qualified\", value: 120000, weighted: 24000, valueLabel: \"$120k\" }, { label: \"Proposal\", value: 80000, weighted: 40000, valueLabel: \"$80k\" }, { label: \"Negotiation\", value: 45000, weighted: 36000, valueLabel: \"$45k\" }]} />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid stage bars and delta",
+    "key": "FluidCharts/FluidDelta",
+    "name": "FluidDelta",
+    "code": "import { FluidDelta } from \"@brand/react/FluidCharts\";\n\n<span>42 calls <FluidDelta value={12} suffix=\"%\" />\n  </span>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Fluid loading shapes",
+    "key": "FluidCharts/FluidChartSkeleton",
+    "name": "FluidChartSkeleton",
+    "code": "import { FluidChartSkeleton } from \"@brand/react/FluidCharts\";\n\n<div style={{ display: \"grid\", gap: 16, maxWidth: 420 }}>\n  <FluidChartSkeleton form=\"bars\" rows={4} />\n  <FluidChartSkeleton form=\"trend\" height={120} />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Sparkline",
+    "key": "Charts/Sparkline",
+    "name": "Sparkline",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { Sparkline } from \"@brand/react/Charts\";\n\n<ChartFrame height={36} defaultWidth={140}>{width => <Sparkline label=\"Replies over seven days\" width={width} values={[2, 4, 1, 3, 5, 4, 6]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "HBars",
+    "key": "Charts/HBars",
+    "name": "HBars",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { HBars } from \"@brand/react/Charts\";\n\n<ChartFrame height={80}>{width => <HBars label=\"Responses by team\" width={width} ordered rows={[{ label: \"Sales\", value: 18 }, { label: \"Operations\", value: 24 }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Funnel",
+    "key": "Charts/Funnel",
+    "name": "Funnel",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { Funnel } from \"@brand/react/Charts\";\n\n<ChartFrame height={192}>{width => <Funnel label=\"October outreach\" width={width} steps={[{ label: \"Contacted\", value: 80 }, { label: \"Replied\", value: 32 }, { label: \"Meeting booked\", value: 12 }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "DivergingBars",
+    "key": "Charts/DivergingBars",
+    "name": "DivergingBars",
+    "code": "import { DivergingBars } from \"@brand/react/Charts\";\n\n<DivergingBars label=\"Satisfaction by area\" categories={[\"Very unhappy\", \"Unhappy\", \"Neutral\", \"Happy\", \"Very happy\"]} rows={[{ label: \"Onboarding\", values: [9, 34, 35, 39, 15] }, { label: \"Support\", values: [9, 21, 51, 37, 14] }]} />"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "RankedBars",
+    "key": "Charts/RankedBars",
+    "name": "RankedBars",
+    "code": "import { RankedBars } from \"@brand/react/Charts\";\n\n<RankedBars label=\"Roadmap themes by importance\" ranks={[\"Ranked 1st\", \"2nd\", \"3rd\"]} rows={[{ label: \"AI summaries\", values: [82, 19, 10] }, { label: \"Mobile app\", values: [13, 44, 43] }]} />"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "PartsBar",
+    "key": "Charts/PartsBar",
+    "name": "PartsBar",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { PartsBar } from \"@brand/react/Charts\";\n\n<ChartFrame height={14}>{width => <PartsBar label=\"Invitation channels\" width={width} parts={[{ label: \"Email\", value: 24 }, { label: \"Shared link\", value: 16 }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Legend",
+    "key": "Charts/Legend",
+    "name": "Legend",
+    "code": "import { Legend } from \"@brand/react/Charts\";\n\n<Legend items={[{ label: \"Signed\", value: 12, series: 1 }, { label: \"Awaiting signature\", value: 4, series: 2 }]} />"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "BarChart",
+    "key": "Charts/BarChart",
+    "name": "BarChart",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { BarChart } from \"@brand/react/Charts\";\n\n<ChartFrame height={240}>{width => <BarChart label=\"Completed meetings\" width={width} height={240} categories={[\"September\", \"October\"]} series={[{ label: \"Meetings\", values: [18, 26] }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "LineChart",
+    "key": "Charts/LineChart",
+    "name": "LineChart",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { LineChart } from \"@brand/react/Charts\";\n\n<ChartFrame height={240}>{width => <LineChart label=\"Weekly document opens\" width={width} height={240} x={[\"19 Oct\", \"26 Oct\", \"2 Nov\"]} series={[{ label: \"Opens\", values: [14, 22, 31] }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "AreaChart",
+    "key": "Charts/AreaChart",
+    "name": "AreaChart",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { AreaChart } from \"@brand/react/Charts\";\n\n<ChartFrame height={240}>{width => <AreaChart label=\"Survey visits\" width={width} height={240} x={[\"Monday\", \"Tuesday\", \"Wednesday\"]} series={[{ label: \"Visits\", values: [18, 28, 24] }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Donut",
+    "key": "Charts/Donut",
+    "name": "Donut",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { Donut } from \"@brand/react/Charts\";\n\n<ChartFrame height={240} defaultWidth={240}>{width => <Donut label=\"Agreement types\" width={width} parts={[{ label: \"NDA\", value: 14 }, { label: \"Order form\", value: 8 }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Gauge",
+    "key": "Charts/Gauge",
+    "name": "Gauge",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { Gauge } from \"@brand/react/Charts\";\n\n<ChartFrame height={140} defaultWidth={216}>{width => <Gauge label=\"Training places filled\" width={width} value={32} max={50} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "HeatGrid",
+    "key": "Charts/HeatGrid",
+    "name": "HeatGrid",
+    "code": "import { ChartFrame } from \"@brand/react/ChartFrame\";\nimport { HeatGrid } from \"@brand/react/Charts\";\n\n<ChartFrame height={112}>{width => <HeatGrid label=\"Replies by inbox and day\" width={width} columns={[\"Monday\", \"Tuesday\"]} rows={[{ label: \"Support\", values: [8, 12] }, { label: \"Returns\", values: [3, 6] }]} />}</ChartFrame>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "ChartTip",
+    "key": "ChartTip/ChartTip",
+    "name": "ChartTip",
+    "code": "import { ChartTip } from \"@brand/react/ChartTip\";\n\n<div style={{ position: \"relative\", height: 100 }}>\n  <ChartTip label=\"Call duration\" defaultValue={0} viewBox={[300, 100]} points={[{ label: \"Support call\", x: 50, y: 50, values: [{ label: \"Minutes\", value: \"6\" }] }]} />\n  </div>"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "ChartSkeleton and loading",
+    "key": "Charts/ChartSkeleton",
+    "name": "ChartSkeleton",
+    "code": "import { ChartSkeleton } from \"@brand/react/Charts\";\n\n<ChartSkeleton label=\"Loading response totals\" />"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "Figure slots",
+    "key": "Figures/Figure",
+    "name": "Figure",
+    "code": "import { Figure } from \"@brand/react/Figures\";\nimport { Sparkline } from \"@brand/react/Charts\";\n\n<Figure name=\"Replies this week\" value={25}>\n  <Sparkline label=\"Daily replies\" values={[2, 4, 3, 7, 9]} interactive={false} />\n  </Figure>"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Timeline",
+    "key": "Timeline/Timeline",
+    "name": "Timeline",
+    "code": "import { Timeline, TimelineEvent } from \"@brand/react/Timeline\";\n\n<Timeline timeZone=\"Europe/London\">\n  <TimelineEvent at=\"2026-11-02T11:42:00Z\" title=\"Agreement signed\" by=\"Priya Raman\">The signed copy is ready to download.</TimelineEvent>\n  </Timeline>"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Timeline",
+    "key": "Timeline/TimelineEvent",
+    "name": "TimelineEvent",
+    "code": "import { Timeline, TimelineEvent } from \"@brand/react/Timeline\";\n\n<Timeline>\n  <TimelineEvent at=\"2026-11-02T09:15:00Z\" title=\"Invitation sent\" by=\"Marcus Ellery\">Dana received the onboarding agreement.</TimelineEvent>\n  </Timeline>"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Transcript",
+    "key": "Transcript/Transcript",
+    "name": "Transcript",
+    "code": "import { Transcript, Utterance } from \"@brand/react/Transcript\";\n\n<Transcript defaultCurrent={0} onRenameSpeaker={speaker => console.info(`Rename ${speaker.name}`)}>\n  <Utterance at={0} speaker={{ name: \"Priya Raman\" }}>We can begin onboarding on Monday.</Utterance>\n  <Utterance at={8} speaker={{ name: \"Marcus Ellery\" }}>I will send the agreement today.</Utterance>\n  </Transcript>"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Transcript",
+    "key": "Transcript/Utterance",
+    "name": "Utterance",
+    "code": "import { Transcript, Utterance } from \"@brand/react/Transcript\";\n\n<Transcript>\n  <Utterance at={42} speaker={{ name: \"Dana Chen\", role: \"Customer\" }}>Please include the support schedule.</Utterance>\n  </Transcript>"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Transcript",
+    "key": "Transcript/TranscriptNote",
+    "name": "TranscriptNote",
+    "code": "import { Transcript, Utterance, TranscriptNote } from \"@brand/react/Transcript\";\n\n<Transcript>\n  <Utterance at={12} speaker={{ name: \"Dana Chen\", role: \"Customer\" }}>Could you hold a moment?</Utterance>\n  <TranscriptNote>On hold 0:14–0:52</TranscriptNote>\n  </Transcript>"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Span lanes",
+    "key": "SpanLanes/SpanLanes",
+    "name": "SpanLanes",
+    "code": "import { SpanLanes } from \"@brand/react/SpanLanes\";\n\n<SpanLanes label=\"Support call recording\" duration={120} now={45} lanes={[{ name: \"Priya Raman\", detail: \"Northwind\", spans: [{ from: 0, to: 35 }, { from: 62, to: 120 }] }]} />"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Time axis",
+    "key": "Now/TimeAxis",
+    "name": "TimeAxis",
+    "code": "import { TimeAxis } from \"@brand/react/Now\";\n\n<TimeAxis label=\"Agreement milestones\" span={{ start: 1793577600000, end: 1794182400000 }} now={1793664000000} nowLabel=\"Now\" settle lanes={[{ id: \"nda\", name: \"Mutual NDA\", marks: [{ at: 1793836800000, label: \"Signature due\" }] }]} />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "FileDrop",
+    "key": "FileDrop/FileDrop",
+    "name": "FileDrop",
+    "code": "import { FileDrop } from \"@brand/react/FileDrop\";\n\n<FileDrop name=\"agreement\" label=\"Drop or paste the signed agreement\" accept=\"application/pdf\" maxSize={10000000} />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "FileList",
+    "key": "FileDrop/FileList",
+    "name": "FileList",
+    "code": "import { FileList } from \"@brand/react/FileDrop\";\n\n<FileList files={[{ id: \"nda\", name: \"Mutual NDA.pdf\", type: \"application/pdf\", size: 248000, status: \"done\" }]} />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "ImageUpload",
+    "key": "FileDrop/ImageUpload",
+    "name": "ImageUpload",
+    "code": "import { ImageUpload } from \"@brand/react/FileDrop\";\n\n<ImageUpload name=\"logo\" label=\"Workspace logo\" maxSize={2000000} />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "Attachment",
+    "key": "Attachment/Attachment",
+    "name": "Attachment",
+    "code": "import { Attachment } from \"@brand/react/Attachment\";\n\n<Attachment name=\"Support handover.txt\" type=\"text/plain\" size={24} href=\"data:text/plain,Call%20back%20Dana%20on%20Tuesday\" />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "CodeBlock",
+    "key": "CodeBlock/CodeBlock",
+    "name": "CodeBlock",
+    "code": "import { CodeBlock } from \"@brand/react/CodeBlock\";\n\n<CodeBlock label=\"Agreement event\" language=\"json\" code={'{ \"document\": \"NDA-1042\", \"status\": \"signed\" }'} />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "CodeText",
+    "key": "CodeBlock/CodeText",
+    "name": "CodeText",
+    "code": "import { CodeText } from \"@brand/react/CodeBlock\";\n\n<p>\n  <CodeText text=\"Run `foxden email set`, then `foxden suite sync`.\" />\n  </p>"
+  },
+  {
+    "page": "/files-kit",
+    "section": "AudioPlayer",
+    "key": "AudioPlayer/AudioPlayer",
+    "name": "AudioPlayer",
+    "code": "import { AudioPlayer } from \"@brand/react/AudioPlayer\";\n\n<AudioPlayer label=\"Northwind support call\" src=\"/recordings/northwind-support.ogg\" duration={120} audioProps={{ preload: \"none\" }} />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "Waveform",
+    "key": "AudioPlayer/Waveform",
+    "name": "Waveform",
+    "code": "import { Waveform } from \"@brand/react/AudioPlayer\";\n\n<Waveform label=\"Handover recording\" duration={60} time={18} peaks={[0.1, 0.4, 0.8, 0.3, 0.6, 0.2]} />"
+  },
+  {
+    "page": "/files-kit",
+    "section": "ListEditor",
+    "key": "ListEditor/ListEditor",
+    "name": "ListEditor",
+    "code": "import { ListEditor } from \"@brand/react/ListEditor\";\n\n<ListEditor label=\"Follow-up tasks\" name=\"tasks\" defaultValue={[\"Send the support schedule\", \"Confirm the renewal date\"]} addLabel=\"Add task\" />"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "Calendar",
+    "key": "Calendar/Calendar",
+    "name": "Calendar",
+    "code": "import { Calendar } from \"@brand/react/Calendar\";\n\n<Calendar aria-label=\"Choose a meeting day\" today=\"2026-11-02\" defaultValue=\"2026-11-05\" />"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "LocaleProvider",
+    "key": "locale/LocaleProvider",
+    "name": "LocaleProvider",
+    "code": "import { LocaleProvider } from \"@brand/react/locale\";\nimport { Calendar } from \"@brand/react/Calendar\";\n\n<LocaleProvider locale=\"fr-FR\" timeZone=\"Europe/Paris\" messages={{ dates: { today: \"Aujourd'hui\", previousMonth: \"Mois précédent\", nextMonth: \"Mois suivant\" } }}>\n  <Calendar />\n  </LocaleProvider>"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "DateInput",
+    "key": "DateField/DateInput",
+    "name": "DateInput",
+    "code": "import { DateInput } from \"@brand/react/DateField\";\n\n<DateInput label=\"Agreement expires\" name=\"expires\" defaultValue=\"2026-12-01\" />"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "DatePicker",
+    "key": "DateField/DatePicker",
+    "name": "DatePicker",
+    "code": "import { DatePicker } from \"@brand/react/DateField\";\n\n<DatePicker label=\"Follow-up date\" name=\"followUp\" today=\"2026-11-02\" defaultValue=\"2026-11-05\" />"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "DateRangePicker",
+    "key": "DateField/DateRangePicker",
+    "name": "DateRangePicker",
+    "code": "import { DateRangePicker } from \"@brand/react/DateField\";\n\n<DateRangePicker label=\"Reporting dates\" name=\"period\" today=\"2026-11-02\" defaultValue={{ from: \"2026-10-01\", to: \"2026-10-31\" }} />"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "TimeInput",
+    "key": "DateField/TimeInput",
+    "name": "TimeInput",
+    "code": "import { TimeInput } from \"@brand/react/DateField\";\n\n<TimeInput label=\"Meeting starts\" name=\"starts\" defaultValue=\"09:30\" step={15} />"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "DateTimeField",
+    "key": "DateField/DateTimeField",
+    "name": "DateTimeField",
+    "code": "import { DateTimeField } from \"@brand/react/DateField\";\n\n<DateTimeField label=\"Onboarding call\" name=\"meeting\" today=\"2026-11-02\" timeZone=\"Europe/London\" defaultValue=\"2026-11-05T09:30\" />"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "PeriodPicker",
+    "key": "DateField/PeriodPicker",
+    "name": "PeriodPicker",
+    "code": "import { PeriodPicker } from \"@brand/react/DateField\";\n\n<PeriodPicker label=\"Response period\" href=\"/reports?period=this_month\" today=\"2026-11-02\" />"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "SplitPane",
+    "key": "SplitPane/SplitPane",
+    "name": "SplitPane",
+    "code": "import { SplitPane } from \"@brand/react/SplitPane\";\nimport { List, ListItem } from \"@brand/react/List\";\nimport { Card } from \"@brand/react/controls\";\nimport { CardBody } from \"@brand/react/Card\";\n\n<SplitPane storageKey=\"docs-split-example\" label=\"Document list\" detailLabel=\"Selected document\">\n  <List label=\"Documents\">\n  <ListItem title=\"Mutual NDA\" current />\n  </List>\n  <Card title=\"Mutual NDA\">\n  <CardBody>Waiting for Marcus to sign.</CardBody>\n  </Card>\n  </SplitPane>"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "ListPane",
+    "key": "SplitPane/ListPane",
+    "name": "ListPane",
+    "code": "import { ListPane } from \"@brand/react/SplitPane\";\nimport { List, ListItem } from \"@brand/react/List\";\n\n<ListPane title=\"Agreements\" count={1}>\n  <List label=\"Agreements\">\n  <ListItem title=\"Northwind renewal\" sub=\"Sent today\" />\n  </List>\n  </ListPane>"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "SettingsLayout",
+    "key": "Layouts/SettingsLayout",
+    "name": "SettingsLayout",
+    "code": "import { SettingsLayout, SettingsSection } from \"@brand/react/Layouts\";\nimport { Switch } from \"@brand/react/Choice\";\n\n<SettingsLayout title=\"Workspace settings\" nav={[{ group: \"Workspace\", items: [{ href: \"#notifications\", label: \"Notifications\", current: true }] }]}>\n  <SettingsSection id=\"notifications\" title=\"Notifications\">\n  <Switch label=\"Email me when an agreement is signed\" />\n  </SettingsSection>\n  </SettingsLayout>"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "SettingsSection",
+    "key": "Layouts/SettingsSection",
+    "name": "SettingsSection",
+    "code": "import { SettingsSection } from \"@brand/react/Layouts\";\nimport { Switch } from \"@brand/react/Choice\";\n\n<SettingsSection title=\"Signing reminders\" description=\"Choose when to contact unsigned recipients.\">\n  <Switch label=\"Send a daily reminder\" />\n  </SettingsSection>"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "DetailLayout",
+    "key": "Layouts/DetailLayout",
+    "name": "DetailLayout",
+    "code": "import { DetailLayout } from \"@brand/react/Layouts\";\nimport { Card } from \"@brand/react/controls\";\nimport { CardBody, CardHeader } from \"@brand/react/Card\";\nimport { Facts } from \"@brand/react/Frame\";\n\n<DetailLayout main={<Card title=\"Northwind renewal\">\n  <CardBody>The procurement team is reviewing the agreement.</CardBody>\n  </Card>} asideTitle=\"Agreement details\" asideTitleHidden aside={<Card>\n  <CardHeader title=\"Agreement details\" />\n  <CardBody>\n  <Facts items={[{ label: \"Owner\", value: \"Priya Raman\" }]} />\n  </CardBody>\n  </Card>} />"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "Workspace",
+    "key": "Layouts/Workspace",
+    "name": "Workspace",
+    "code": "import { Workspace } from \"@brand/react/Layouts\";\nimport { Card, Button } from \"@brand/react/controls\";\nimport { CardBody } from \"@brand/react/Card\";\nimport { Icon } from \"@brand/react/icons\";\n\n<Workspace start={<p>Add a signature or date field.</p>} canvas={<Card title=\"Renewal agreement\">\n  <CardBody>Prepared for Northwind Outdoor.</CardBody>\n  </Card>} endLabel=\"Signers\" endCount={2} endActions={<Button size=\"sm\">\n  <Icon name=\"user-plus\" />Add recipient</Button>} end={<p>Select a field to edit its settings.</p>} />"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "PaletteItem",
+    "key": "Builder/PaletteItem",
+    "name": "PaletteItem",
+    "code": "import { PaletteItem } from \"@brand/react/Builder\";\nimport { Icon } from \"@brand/react/icons\";\n\n<PaletteItem label=\"Signature\" icon={<Icon name=\"signature\" />} hint=\"Add a signer’s signature field\" onInsert={() => {}} />"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "OptionList",
+    "key": "Builder/OptionList",
+    "name": "OptionList",
+    "code": "import { OptionList } from \"@brand/react/Builder\";\n\n<OptionList label=\"Assign this field to\" name=\"signer\" defaultValue=\"priya\" items={[{ value: \"priya\", label: \"Priya Raman\" }, { value: \"marcus\", label: \"Marcus Ellery\" }]} />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "PickAll and PickBox",
+    "key": "Selection/BulkSelectionProvider",
+    "name": "BulkSelectionProvider",
+    "code": "import { useBulkSelect, BulkSelectionProvider, PickAll, PickBox } from \"@brand/react/Selection\";\n\nfunction SelectionProviderExample() {\n  const selection = useBulkSelect([\"order\"]);\n  return <BulkSelectionProvider selection={selection}><PickAll /><PickBox id=\"order\" label=\"Northwind order form\" /></BulkSelectionProvider>;\n}\n\n<SelectionProviderExample />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "A forms list",
+    "key": "ToolbarBand/ToolbarBand",
+    "name": "ToolbarBand",
+    "code": "import { ToolbarBand } from \"@brand/react/ToolbarBand\";\nimport { SearchInput } from \"@brand/react/inputs\";\n\n<ToolbarBand label=\"Find forms\">\n  <SearchInput aria-label=\"Search forms\" placeholder=\"Search forms\" />\n  </ToolbarBand>"
+  },
+  {
+    "page": "/table-kit",
+    "section": "IdentCell",
+    "key": "RowActions/RowActions",
+    "name": "RowActions",
+    "code": "import { RowActions } from \"@brand/react/RowActions\";\n\n<RowActions label=\"Mutual NDA actions\" actions={[{ label: \"Open document\", href: \"/documents/nda\" }]} />"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "List",
+    "key": "Skeleton/SkeletonRows",
+    "name": "SkeletonRows",
+    "code": "import { SkeletonRows } from \"@brand/react/Skeleton\";\n\n<SkeletonRows rows={3} />"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "At a glance",
+    "key": "Figures/FiguresBand",
+    "name": "FiguresBand",
+    "code": "import { FiguresBand, Figure } from \"@brand/react/Figures\";\n\n<FiguresBand label=\"Customer survey\">\n  <Figure name=\"Responses\" value={132} />\n  <Figure name=\"Completion rate\" value=\"82%\" />\n  </FiguresBand>"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "SignerTile",
+    "key": "Builder/SignerTile",
+    "name": "SignerTile",
+    "code": "import { SignerTile } from \"@brand/react/Builder\";\nimport { Icon } from \"@brand/react/icons\";\n\n<SignerTile name=\"Priya Raman\" detail=\"p.raman@lumenworks.example\" hue=\"bronze\" chosen fields={[{ label: \"Signature\", icon: <Icon name=\"signature\" /> }, { label: \"Date\", icon: <Icon name=\"calendar\" /> }]} />"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "A renewal order form",
+    "key": "controls/Card",
+    "name": "Card",
+    "code": "import { Workspace } from \"@brand/react/Layouts\";\nimport { PaletteItem, OptionList } from \"@brand/react/Builder\";\nimport { Card } from \"@brand/react/controls\";\nimport { CardBody } from \"@brand/react/Card\";\n\n<Workspace start={<PaletteItem label=\"Signature\" onInsert={() => {}} />} canvas={<Card title=\"Northwind renewal\">\n  <CardBody>The renewal starts on 1 December.</CardBody>\n  </Card>} end={<OptionList label=\"Signer\" defaultValue=\"priya\" items={[{ value: \"priya\", label: \"Priya Raman\" }]} />} />"
+  },
+  {
+    "page": "/time-kit",
+    "section": "A support call",
+    "key": "controls/Card",
+    "name": "Card",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { CardBody } from \"@brand/react/Card\";\nimport { Transcript, Utterance } from \"@brand/react/Transcript\";\n\n<Card title=\"Northwind support call\">\n  <CardBody>\n  <Transcript defaultCurrent={0}>\n  <Utterance at={0} speaker={{ name: \"Dana Chen\" }}>Could you confirm the delivery date?</Utterance>\n  </Transcript>\n  </CardBody>\n  </Card>"
+  },
+  {
+    "page": "/files-kit",
+    "section": "Support line, call handover",
+    "key": "controls/Card",
+    "name": "Card",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { CardBody } from \"@brand/react/Card\";\nimport { Attachment } from \"@brand/react/Attachment\";\nimport { ListEditor } from \"@brand/react/ListEditor\";\n\n<Card title=\"Support handover\">\n  <CardBody>\n  <Attachment name=\"Handover note.txt\" href=\"data:text/plain,Call%20Dana%20on%20Tuesday\" />\n  <ListEditor label=\"Next steps\" defaultValue={[\"Call Dana on Tuesday\"]} />\n  </CardBody>\n  </Card>"
+  },
+  {
+    "page": "/dates-kit",
+    "section": "Schedule a meeting",
+    "key": "feedback/PageHeader",
+    "name": "PageHeader",
+    "code": "import { PageHeader } from \"@brand/react/feedback\";\nimport { DateTimeField } from \"@brand/react/DateField\";\nimport { Button } from \"@brand/react/controls\";\n\n<form>\n  <PageHeader title=\"Schedule a meeting\" />\n  <DateTimeField label=\"Starts\" name=\"starts\" today=\"2026-11-02\" timeZone=\"Europe/London\" defaultValue=\"2026-11-05T14:00\" />\n  <Button type=\"submit\">Save meeting</Button>\n  </form>"
+  },
+  {
+    "page": "/navigation",
+    "section": "A meeting, a signature and the evidence",
+    "key": "controls/Card",
+    "name": "Card",
+    "code": "import { Card } from \"@brand/react/controls\";\nimport { Tabs, TabPanel } from \"@brand/react/Tabs\";\n\n<Card title=\"Onboarding call\">\n  <Tabs label=\"Meeting views\" defaultValue=\"summary\" items={[{ value: \"summary\", label: \"Summary\" }, { value: \"evidence\", label: \"Evidence\" }]}>\n  <TabPanel value=\"summary\">The team agreed a 1 December start.</TabPanel>\n  <TabPanel value=\"evidence\">The signed order form confirms the date.</TabPanel>\n  </Tabs>\n  </Card>"
+  },
+  {
+    "page": "/controls-kit",
+    "section": "ButtonGroup",
+    "key": "ButtonGroup/ButtonGroup",
+    "name": "ButtonGroup",
+    "code": "import { ButtonGroup } from \"@brand/react/ButtonGroup\";\nimport { Button } from \"@brand/react/controls\";\n\n<ButtonGroup label=\"Opportunity actions\" size=\"sm\">\n  <Button>Move to Scoping</Button>\n  <Button>Add task</Button>\n  </ButtonGroup>"
+  },
+  {
+    "page": "/controls-kit",
+    "section": "SplitButton",
+    "key": "ButtonGroup/SplitButton",
+    "name": "SplitButton",
+    "code": "import { SplitButton } from \"@brand/react/ButtonGroup\";\nimport { MenuItem } from \"@brand/react/Popover\";\n\n<SplitButton label=\"Send proposal\" onClick={() => console.info(\"Send proposal\")} menu={<MenuItem onSelect={() => console.info(\"Schedule proposal for Monday\")}>Send later</MenuItem>} />"
+  },
+  {
+    "page": "/controls-kit",
+    "section": "InlineEdit",
+    "key": "InlineEdit/InlineEdit",
+    "name": "InlineEdit",
+    "code": "import { InlineEdit } from \"@brand/react/InlineEdit\";\n\n<InlineEdit label=\"Contract amount\" kind=\"number\" defaultValue=\"54000\" format={value => new Intl.NumberFormat(\"en-GB\", { style: \"currency\", currency: \"GBP\", maximumFractionDigits: 0 }).format(Number(value))} onSave={async value => { console.info(\"Save contract amount\", value); }} />"
+  },
+  {
+    "page": "/controls-kit",
+    "section": "PinInput",
+    "key": "PinInput/PinInput",
+    "name": "PinInput",
+    "code": "import { PinInput } from \"@brand/react/PinInput\";\n\n<PinInput label=\"Invitation code\" name=\"code\" length={6} required />"
+  },
+  {
+    "page": "/controls-kit",
+    "section": "Keypad",
+    "key": "Keypad/Keypad",
+    "name": "Keypad",
+    "code": "import { Keypad } from \"@brand/react/Keypad\";\n\n<Keypad onKey={() => {}} keyLabel={key => `Send digit ${key}`} />"
+  },
+  {
+    "page": "/controls-kit",
+    "section": "ViewSwitcher",
+    "key": "ViewSwitcher/ViewSwitcher",
+    "name": "ViewSwitcher",
+    "code": "import { ViewSwitcher } from \"@brand/react/ViewSwitcher\";\nimport { Icon } from \"@brand/react/icons\";\n\n<ViewSwitcher label=\"Opportunity view\" defaultValue=\"board\" views={[{ value: \"board\", label: \"Board\", icon: <Icon name=\"board\" /> }, { value: \"table\", label: \"Table\", icon: <Icon name=\"table\" /> }]} />"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "Thread",
+    "key": "Conversation/Thread",
+    "name": "Thread",
+    "code": "import { Thread } from \"@brand/react/Conversation\";\n\n<Thread label=\"Marcus Webb's delivery\" now=\"2026-11-02T11:21:00Z\" messages={[{ id: \"delivery-question\", author: { id: \"marcus\", name: \"Marcus Webb\", kind: \"visitor\" }, time: \"2026-11-02T11:20:00Z\", children: \"Will the boots arrive before Friday?\" }]} />"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "MessageGroup",
+    "key": "Conversation/MessageGroup",
+    "name": "MessageGroup",
+    "code": "import { MessageGroup, Message } from \"@brand/react/Conversation\";\n\n<MessageGroup label=\"Marcus's delivery instructions\">\n  <Message author={{ id: \"marcus\", name: \"Marcus Webb\", kind: \"visitor\" }} time=\"2026-11-02T11:21:00Z\">Please use the side entrance.</Message>\n  <Message author={{ id: \"marcus\", name: \"Marcus Webb\", kind: \"visitor\" }} time=\"2026-11-02T11:21:30Z\">The loading bay bell is on the left.</Message>\n  </MessageGroup>"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "Message",
+    "key": "Conversation/Message",
+    "name": "Message",
+    "code": "import { Message } from \"@brand/react/Conversation\";\n\n<Message author={{ id: \"priya\", name: \"Priya Shah\", kind: \"person\" }} own time=\"2026-11-02T11:22:00Z\" status=\"read\">The driver has your delivery instructions.</Message>"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "ThreadDivider",
+    "key": "Conversation/ThreadDivider",
+    "name": "ThreadDivider",
+    "code": "import { ThreadDivider } from \"@brand/react/Conversation\";\n\n<ThreadDivider unread />"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "ThreadEvent",
+    "key": "Conversation/ThreadEvent",
+    "name": "ThreadEvent",
+    "code": "import { ThreadEvent } from \"@brand/react/Conversation\";\n\n<ThreadEvent time=\"2026-11-02T11:23:00Z\">Priya assigned this to Tobias</ThreadEvent>"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "TypingIndicator",
+    "key": "Conversation/TypingIndicator",
+    "name": "TypingIndicator",
+    "code": "import { TypingIndicator } from \"@brand/react/Conversation\";\n\n<TypingIndicator name=\"Marcus\" />"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "Composer",
+    "key": "Composer/Composer",
+    "name": "Composer",
+    "code": "import { Composer } from \"@brand/react/Composer\";\n\n<Composer name=\"reply\" label=\"Reply to Marcus\" allowNotes replyingAs=\"Priya Shah\" onSubmit={async ({ formData }) => { const response = await fetch(\"/api/conversations/NW-48177/messages\", { method: \"POST\", body: formData }); if (!response.ok) throw new Error(\"Could not send the reply. Try again.\"); }} />"
+  },
+  {
+    "page": "/views-kit",
+    "section": "Board",
+    "key": "Board/Board",
+    "name": "Board",
+    "code": "import { Board } from \"@brand/react/Board\";\n\n<Board label=\"Opportunities\" groups={[{ label: \"Leads, not opportunities yet\", columns: [\"booked\"] }, { label: \"Opportunities\", columns: [\"qualified\", \"scoping\"] }]} defaultColumns={[{ id: \"booked\", title: \"Discovery booked\", ghost: true, items: [{ id: \"belle\", title: \"Belle Epoque Events\" }] }, { id: \"qualified\", title: \"Qualified\", count: 12, items: [{ id: \"pearl\", title: \"Pearl Textiles\", value: 60000 }] }, { id: \"scoping\", title: \"Scoping\", items: [] }]} />"
+  },
+  {
+    "page": "/views-kit",
+    "section": "BoardColumn",
+    "key": "Board/BoardColumn",
+    "name": "BoardColumn",
+    "code": "import { BoardColumn, BoardCard } from \"@brand/react/Board\";\n\n<BoardColumn title=\"Qualified\" count={1} stage={1} total=\"$60,000\">\n  <BoardCard title=\"Pearl Textiles\" meta=\"Prototype audit\" />\n  </BoardColumn>"
+  },
+  {
+    "page": "/views-kit",
+    "section": "BoardCard",
+    "key": "Board/BoardCard",
+    "name": "BoardCard",
+    "code": "import { BoardCard } from \"@brand/react/Board\";\nimport { LogoTile } from \"@brand/react/Marks\";\nimport { Person } from \"@brand/react/Avatar\";\n\n<BoardCard title=\"Verde Mobility\" lead={<LogoTile name=\"Verde Mobility\" />} meta=\"Production sprint\" value=\"$67,000\" tone=\"urgent\" face={<Person name=\"Youssef Ali\" />} endMeta=\"19d in stage\" />"
+  },
+  {
+    "page": "/views-kit",
+    "section": "WeekView",
+    "key": "CalendarViews/WeekView",
+    "name": "WeekView",
+    "code": "import { WeekView } from \"@brand/react/CalendarViews\";\n\n<WeekView events={[{ id: \"review\", title: \"Design review\", start: \"2026-10-15T09:00:00Z\", end: \"2026-10-15T10:00:00Z\", kind: { label: \"Internal\", hue: \"teal\" } }]} timeZone=\"Europe/London\" weekStart=\"2026-10-15\" />"
+  },
+  {
+    "page": "/views-kit",
+    "section": "DayView",
+    "key": "CalendarViews/DayView",
+    "name": "DayView",
+    "code": "import { DayView } from \"@brand/react/CalendarViews\";\n\n<DayView events={[{ id: \"review\", title: \"Design review\", start: \"2026-10-15T09:00:00Z\", end: \"2026-10-15T10:00:00Z\", kind: { label: \"Internal\", hue: \"teal\" } }]} timeZone=\"Europe/London\" date=\"2026-10-15\" />"
+  },
+  {
+    "page": "/views-kit",
+    "section": "MonthView",
+    "key": "CalendarViews/MonthView",
+    "name": "MonthView",
+    "code": "import { MonthView } from \"@brand/react/CalendarViews\";\nimport { Icon } from \"@brand/react/icons\";\n\n<MonthView events={[{ id: \"review\", title: \"Design review\", start: \"2026-10-15T09:00:00Z\", end: \"2026-10-15T10:00:00Z\", kind: { label: \"Internal\", hue: \"teal\", icon: <Icon name=\"home\" /> }, titleIcon: <Icon name=\"lock\" /> }, { id: \"demo\", title: \"Vendor demo\", start: \"2026-10-11T11:00:00Z\", end: \"2026-10-11T11:30:00Z\", kind: { label: \"External\", hue: \"purple\", icon: <Icon name=\"building-2\" /> }, icon: <Icon name=\"bot\" />, outcome: \"Not admitted\", tone: \"danger\" }]} timeZone=\"Europe/London\" month=\"2026-10\" legendExtra={<>\n  <Icon name=\"bot\" />Notetaker will join</>} />"
+  },
+  {
+    "page": "/views-kit",
+    "section": "AgendaView",
+    "key": "CalendarViews/AgendaView",
+    "name": "AgendaView",
+    "code": "import { AgendaView } from \"@brand/react/CalendarViews\";\n\n<AgendaView events={[{ id: \"review\", title: \"Design review\", start: \"2026-10-15T09:00:00Z\", end: \"2026-10-15T10:00:00Z\", kind: { label: \"Internal\", hue: \"teal\" } }]} timeZone=\"Europe/London\" from=\"2026-10-12\" to=\"2026-10-18\" />"
+  },
+  {
+    "page": "/views-kit",
+    "section": "CalendarEventBlock",
+    "key": "CalendarViews/CalendarEventBlock",
+    "name": "CalendarEventBlock",
+    "code": "import { CalendarEventBlock } from \"@brand/react/CalendarViews\";\n\n<CalendarEventBlock event={{ id: \"review\", title: \"Design review\", start: \"2026-10-15T09:00:00Z\", end: \"2026-10-15T10:00:00Z\", kind: { label: \"Internal\", hue: \"teal\" } }} timeZone=\"Europe/London\" />"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "FactsStrip",
+    "key": "FactsStrip/FactsStrip",
+    "name": "FactsStrip",
+    "code": "import { HeadBand } from \"@brand/react/Frame\";\nimport { FactsStrip } from \"@brand/react/FactsStrip\";\n\n<HeadBand composition=\"record\">\n  <FactsStrip items={[{ label: \"Status\", value: \"Ended\" }, { label: \"Duration\", value: \"6:14\" }, { label: \"Line\", value: \"+44 20 3884 1200\", mono: true }]} />\n  </HeadBand>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "ReadingColumn",
+    "key": "Reading/ReadingColumn",
+    "name": "ReadingColumn",
+    "code": "import { ReadingColumn, Prose } from \"@brand/react/Reading\";\n\n<ReadingColumn contents={[{ id: \"handover-owner\", label: \"Next action\" }]}>\n  <Prose>\n  <h2 id=\"handover-owner\">Next action</h2>\n  <p>Priya will confirm Friday delivery with the courier.</p>\n  </Prose>\n  </ReadingColumn>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "Prose",
+    "key": "Reading/Prose",
+    "name": "Prose",
+    "code": "import { Prose } from \"@brand/react/Reading\";\n\n<Prose>\n  <h2>Delivery commitments</h2>\n  <p>Keep the order reference <code>NW-48177</code> in the handover.</p>\n  </Prose>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "RailSearch",
+    "key": "RailSearch/RailSearch",
+    "name": "RailSearch",
+    "code": "import { RailSearch } from \"@brand/react/RailSearch\";\n\n<div className=\"fx-rail\" style={{ display: \"block\", position: \"static\", height: \"auto\", width: \"100%\", maxWidth: 248, padding: 12, boxSizing: \"border-box\", border: 0 }}>\n  <RailSearch name=\"q\" label=\"Search calls\" />\n  </div>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "PdfPages",
+    "key": "PdfPages/PdfPages",
+    "name": "PdfPages",
+    "code": "import { PdfPages } from \"@brand/react/PdfPages\";\n\n<PdfPages label=\"Delivery agreement\" document={{ id: \"delivery-agreement\", pages: [{ width: 600, height: 800 }] }} loadPage={() => ({ width: 600, height: 800, render(canvas, scale) { const context = canvas.getContext(\"2d\"); if (!context) throw new Error(\"Canvas unavailable\"); context.scale(scale, scale); context.font = \"15px sans-serif\"; context.fillText(\"Delivery agreement, Northwind Outdoor\", 48, 72); } })} thumbnails={false} />"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "PdfCrop",
+    "key": "PdfPages/PdfCrop",
+    "name": "PdfCrop",
+    "code": "import { PdfCrop } from \"@brand/react/PdfPages\";\n\n<PdfCrop label=\"the signature block\" page={1} region={{ x: 40, y: 40, width: 520, height: 120 }} document={{ id: \"delivery-agreement\", pages: [{ width: 600, height: 800 }] }} loadPage={() => ({ width: 600, height: 800, render(canvas, scale) { const context = canvas.getContext(\"2d\"); if (!context) throw new Error(\"Canvas unavailable\"); context.scale(scale, scale); context.font = \"15px sans-serif\"; context.fillText(\"Signed by Priya Raman, 15 October 2026\", 48, 72); } })} />"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "PdfThumbnails",
+    "key": "PdfPages/PdfThumbnails",
+    "name": "PdfThumbnails",
+    "code": "import { PdfThumbnails } from \"@brand/react/PdfPages\";\n\n<PdfThumbnails label=\"Delivery agreement\" detail={page => page === 1 ? \"2 fields\" : \"No fields\"} document={{ id: \"delivery-agreement\", pages: [{ width: 600, height: 800 }, { width: 600, height: 800 }] }} loadPage={index => ({ width: 600, height: 800, render(canvas, scale) { const context = canvas.getContext(\"2d\"); if (!context) throw new Error(\"Canvas unavailable\"); context.scale(scale, scale); context.font = \"15px sans-serif\"; context.fillText(`Delivery agreement, page ${index + 1}`, 48, 72); } })} />"
+  },
+  {
+    "page": "/forms",
+    "section": "ActionForm and SubmitButton",
+    "key": "ActionForm/SubmitButton",
+    "name": "SubmitButton",
+    "code": "import { ActionForm, SubmitButton } from \"@brand/react/ActionForm\";\nimport { buttonClass } from \"@brand/react/controls\";\n\n<ActionForm action={async () => ({ ok: true })}>\n  <SubmitButton className={buttonClass({ variant: \"primary\" })} pendingLabel=\"Sending\">Send for signature</SubmitButton>\n  </ActionForm>"
+  },
+  {
+    "page": "/forms",
+    "section": "SearchSelect",
+    "key": "SearchSelect/SearchSelect",
+    "name": "SearchSelect",
+    "code": "import { SearchSelect } from \"@brand/react/SearchSelect\";\n\n<SearchSelect aria-label=\"Signer's country\" name=\"country\" defaultValue=\"gb\" search>\n  <option value=\"gb\">United Kingdom</option>\n  <option value=\"ie\">Ireland</option>\n  <option value=\"fr\">France</option>\n  </SearchSelect>"
+  },
+  {
+    "page": "/forms",
+    "section": "Layouts from Form",
+    "key": "Form/Fieldset",
+    "name": "Fieldset",
+    "code": "import { Fieldset as FormFieldset } from \"@brand/react/Form\";\nimport { Checkbox } from \"@brand/react/Choice\";\n\n<FormFieldset legend=\"Reminders\" hint=\"Sent to signers who have not finished.\">\n  <Checkbox label=\"Remind after three days\" name=\"remind\" />\n  </FormFieldset>"
+  },
+  {
+    "page": "/forms",
+    "section": "Layouts from Form",
+    "key": "Form/FormGrid",
+    "name": "FormGrid",
+    "code": "import { FormGrid as FormGridLayout, Field } from \"@brand/react/Form\";\nimport { Input } from \"@brand/react/inputs\";\n\n<FormGridLayout>\n  <Field label=\"Name\">\n  <Input name=\"name\" />\n  </Field>\n  <Field label=\"Domain\" hint=\"Optional\">\n  <Input name=\"domain\" />\n  </Field>\n  </FormGridLayout>"
+  },
+  {
+    "page": "/forms",
+    "section": "Layouts from Form",
+    "key": "Form/FormSection",
+    "name": "FormSection",
+    "code": "import { FormSection as FormSectionBlock, Field } from \"@brand/react/Form\";\nimport { Input } from \"@brand/react/inputs\";\n\n<FormSectionBlock title=\"Signing\" description=\"Who signs, and in what order.\">\n  <Field label=\"First signer\">\n  <Input name=\"first\" defaultValue=\"Priya Raman\" />\n  </Field>\n  </FormSectionBlock>"
+  },
+  {
+    "page": "/forms",
+    "section": "Layouts from Form",
+    "key": "Form/FormActions",
+    "name": "FormActions",
+    "code": "import { FormActions as FormActionRow } from \"@brand/react/Form\";\nimport { Button } from \"@brand/react/controls\";\n\n<FormActionRow>\n  <Button>Cancel</Button>\n  <Button variant=\"primary\" type=\"submit\">Save</Button>\n  </FormActionRow>"
+  },
+  {
+    "page": "/frame-kit",
+    "section": "Breadcrumbs on their own",
+    "key": "FrameBreadcrumbs/Breadcrumbs",
+    "name": "Breadcrumbs",
+    "code": "import { Breadcrumbs as CrumbTrail } from \"@brand/react/FrameBreadcrumbs\";\n\n<CrumbTrail items={[{ label: \"Documents\", href: \"/documents\" }, { label: \"Lumenworks\", href: \"/documents?company=lumenworks\" }, { label: \"Mutual NDA\" }]} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Rail",
+    "key": "Rail/Rail",
+    "name": "Rail",
+    "code": "import { Rail } from \"@brand/react/Rail\";\nimport { Icon } from \"@brand/react/icons\";\n\nfunction ProductRail() {\n  return <Rail label=\"Corsac\" storageKey=\"corsac:rail\" skipTo=\"#main\" pinnable\n    brand={{ href: \"/\", name: \"Corsac Sign\", lockup: <img src=\"/brand/lockup-on-dark.svg\" alt=\"\" />, lockupOnLight: <img src=\"/brand/lockup-on-light.svg\" alt=\"\" height={22} />, mark: <img src=\"/brand/head.svg\" alt=\"\" width={32} height={32} />, topbarMark: <img src=\"/brand/head.svg\" alt=\"\" height={22} /> }}\n    groups={[{ label: \"Work\", items: [{ href: \"/documents\", label: \"Documents\", icon: <Icon name=\"file-text\" />, active: true, badge: 3 }, { href: \"/templates\", label: \"Templates\", icon: <Icon name=\"layout-template\" />, active: false }] }]}\n    account={{ name: \"Dana Whitfield\", email: \"dana@northwind.example\", role: \"Admin\", signOutAction: \"/logout\" }} />;\n}\n\n<ProductRail />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Rail",
+    "key": "ProductRail/ProductRail",
+    "name": "ProductRail",
+    "code": "import { ProductRail as SuiteProductRail } from \"@brand/react/ProductRail\";\nimport { NotificationBell } from \"@brand/react/Notifications\";\nimport { Icon } from \"@brand/react/icons\";\n\n<SuiteProductRail app=\"corsac\" home=\"/documents\" storageKey=\"showroom:product-rail\"\n    groups={[{ items: [{ href: \"/documents\", label: \"Documents\", icon: \"file-text\", active: true }, { href: \"/documents?kind=template\", label: \"Templates\", icon: \"layout-template\", active: false }] }]}\n    account={{ name: \"Dana Whitfield\", email: \"dana@northwind.example\", role: \"Admin\", signOutAction: \"/logout\" }}\n    bell={placement => <NotificationBell side={placement === \"rail\" ? \"right\" : \"bottom\"} align={placement === \"rail\" ? \"start\" : \"end\"} triggerClassName={placement === \"rail\" ? \"fx-rail-icon-btn\" : \"fx-menu-btn\"}\n      feed={{ rows: [{ id: \"nda-signed\", createdAt: \"2026-11-02T11:42:00Z\", readAt: null, who: \"Priya Raman\", doc: \"Mutual NDA\" }], unread: 1, failed: false, load: () => {}, markRead: ids => console.info(\"read\", ids ?? \"all\"), clear: ids => console.info(\"clear\", ids ?? \"all\") }}\n      toItem={row => ({ ...row, title: <>\n  <b>{row.who}</b> signed {row.doc}</>, label: `${row.who} signed ${row.doc}`, actor: { name: row.who }, icon: <Icon name=\"signature\" />, tone: \"success\" as const })}\n      desktop={{ toNotice: row => ({ title: `${row.who} signed ${row.doc}`, tag: `corsac-${row.id}` }) }} />}\n    help={{ about: <p>Your documents and templates.</p>, shortcuts: [], docs: null }} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Rail",
+    "key": "ThemeMenu/ThemeMenu",
+    "name": "ThemeMenu",
+    "code": "import { useState } from \"react\";\nimport { ThemeMenu } from \"@brand/react/ThemeMenu\";\n\nfunction ThemeMenuDemo() {\n  const [pref, setPref] = useState<\"system\" | \"light\" | \"dark\">(\"system\");\n  return <div className=\"fx-rail\" style={{ display: \"flex\", position: \"static\", height: \"auto\", width: 72, padding: 12, boxSizing: \"border-box\", border: 0, justifyContent: \"center\" }}><ThemeMenu value={pref} onValueChange={setPref} /></div>;\n}\n\n<ThemeMenuDemo />"
+  },
+  {
+    "page": "/navigation",
+    "section": "AppSwitcher and LetterMark",
+    "key": "AppSwitcher/AppSwitcher",
+    "name": "AppSwitcher",
+    "code": "import { AppSwitcher } from \"@brand/react/AppSwitcher\";\n\n<AppSwitcher app=\"corsac\" links={[{ id: \"corsac\", name: \"Corsac Sign\", tagline: \"Documents and signatures\", href: \"https://sign.northwind.example\", current: true, mark: \"Co\", color: \"#948C82\" }, { id: \"pampas\", name: \"Pampas Forms\", tagline: \"Collection and responses\", href: \"https://forms.northwind.example\", current: false, mark: \"Pa\", color: \"#A4604E\" }]} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "AppSwitcher and LetterMark",
+    "key": "AppSwitcher/LetterMark",
+    "name": "LetterMark",
+    "code": "import { LetterMark } from \"@brand/react/AppSwitcher\";\n\n<LetterMark id=\"pampas\" name=\"Pampas Forms\" tagline=\"Collection and responses\" href=\"https://forms.northwind.example\" current={false} mark=\"Pa\" color=\"#A4604E\" />"
+  },
+  {
+    "page": "/navigation",
+    "section": "AppSwitcher and LetterMark",
+    "key": "Dock/Dock",
+    "name": "Dock",
+    "code": "import { Dock } from \"@brand/react/Dock\";\n\n<Dock app=\"corsac\" links={[{ id: \"corsac\", name: \"Corsac Sign\", tagline: \"Documents and signatures\", href: \"https://sign.northwind.example\", originEnvVar: \"CORSAC_ORIGIN\", subdomain: \"sign\", current: true, mark: \"Co\", color: \"#948C82\" }, { id: \"pampas\", name: \"Pampas Forms\", tagline: \"Collection and responses\", href: \"https://forms.northwind.example\", originEnvVar: \"PAMPAS_ORIGIN\", subdomain: \"forms\", current: false, mark: \"Pa\", color: \"#A4604E\" }]} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "CommandPalette and SuiteKeys",
+    "key": "CommandPalette/SuiteKeys",
+    "name": "SuiteKeys",
+    "code": "import { SuiteKeys } from \"@brand/react/CommandPalette\";\n\n<SuiteKeys destinations={[{ label: \"Documents\", href: \"/documents\", key: \"d\" }, { label: \"Templates\", href: \"/templates\" }]} navigate={href => window.location.assign(href)} shortcuts={[{ title: \"Documents\", rows: [{ keys: [\"e\"], label: \"Edit the open document\" }] }]} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "CommandPalette and SuiteKeys",
+    "key": "CommandPalette/CommandPalette",
+    "name": "CommandPalette",
+    "code": "import { CommandPalette } from \"@brand/react/CommandPalette\";\nimport { Icon } from \"@brand/react/icons\";\n\n<CommandPalette navigate={href => window.location.assign(href)} commands={[{ id: \"new-document\", group: \"Actions\", label: \"New document\", icon: <Icon name=\"file-plus\" />, href: \"/documents/new\" }, { id: \"documents\", group: \"Pages\", label: \"Documents\", href: \"/documents\" }]} />"
+  },
+  {
+    "page": "/navigation",
+    "section": "CommandPalette and SuiteKeys",
+    "key": "CommandPalette/PaletteTrigger",
+    "name": "PaletteTrigger",
+    "code": "import { PaletteTrigger } from \"@brand/react/CommandPalette\";\n\n<PaletteTrigger label=\"Search documents\" />"
+  },
+  {
+    "page": "/navigation",
+    "section": "ShortcutSheet",
+    "key": "CommandPalette/ShortcutSheet",
+    "name": "ShortcutSheet",
+    "code": "import { Dialog, DialogTrigger } from \"@brand/react/Dialog\";\nimport { buttonClass } from \"@brand/react/controls\";\nimport { ShortcutSheet } from \"@brand/react/CommandPalette\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass()}>Keyboard shortcuts</DialogTrigger>\n  <ShortcutSheet sections={[{ title: \"Documents\", rows: [{ keys: [\"e\"], label: \"Edit the open document\" }, { keys: [\"g\", \"d\"], label: \"Go to documents\", sequence: true }] }]} />\n  </Dialog>"
+  },
+  {
+    "page": "/navigation",
+    "section": "Highlight",
+    "key": "Highlight/Highlight",
+    "name": "Highlight",
+    "code": "import { Highlight } from \"@brand/react/Highlight\";\n\n<Highlight text=\"Mutual NDA, Lumenworks\" query=\"mnda\" />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Behaviour islands",
+    "key": "Tabs/AccordionBehaviour",
+    "name": "AccordionBehaviour",
+    "code": "import { AccordionBehaviour } from \"@brand/react/Tabs\";\n\nfunction ServerAccordion() {\n  return <>\n    <div id=\"signing-questions\" className=\"fx-accordion\">\n      <details className=\"fx-accordion-item\" data-value=\"who\"><summary className=\"fx-accordion-summary\">Who needs to sign?</summary><p>Priya Raman and Marcus Ellery.</p></details>\n      <details className=\"fx-accordion-item\" data-value=\"after\"><summary className=\"fx-accordion-summary\">What happens after signing?</summary><p>Each signer receives a completed copy.</p></details>\n    </div>\n    <AccordionBehaviour id=\"signing-questions\" type=\"single\" />\n  </>;\n}\n\n<ServerAccordion />"
+  },
+  {
+    "page": "/navigation",
+    "section": "Behaviour islands",
+    "key": "Tabs/AnchorBehaviour",
+    "name": "AnchorBehaviour",
+    "code": "import { AnchorBehaviour } from \"@brand/react/Tabs\";\n\nfunction ContentsLinks() {\n  return <>\n    <nav id=\"nda-contents\" aria-label=\"Mutual NDA contents\"><a href=\"#nda-terms\" data-anchor=\"nda-terms\">Terms</a> <a href=\"#nda-signers\" data-anchor=\"nda-signers\">Signers</a></nav>\n    <AnchorBehaviour id=\"nda-contents\" ids={[\"nda-terms\", \"nda-signers\"]} offset={80} updateHistory={false} />\n  </>;\n}\n\n<ContentsLinks />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Skeleton and Loading",
+    "key": "Skeleton/Skeleton",
+    "name": "Skeleton",
+    "code": "import { Skeleton } from \"@brand/react/Skeleton\";\n\n<Skeleton width={160} height={12} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Skeleton and Loading",
+    "key": "Skeleton/Loading",
+    "name": "Loading",
+    "code": "import { Loading, SkeletonText } from \"@brand/react/Skeleton\";\n\n<Loading label=\"Loading documents\">\n  <SkeletonText lines={2} />\n  </Loading>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Skeleton and Loading",
+    "key": "Fox/WaitingFox",
+    "name": "WaitingFox",
+    "code": "import { WaitingFox } from \"@brand/react/Fox\";\n\n<WaitingFox />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Skeleton and Loading",
+    "key": "Skeleton/SkeletonText",
+    "name": "SkeletonText",
+    "code": "import { SkeletonText } from \"@brand/react/Skeleton\";\n\n<SkeletonText lines={3} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonHeader",
+    "name": "SkeletonHeader",
+    "code": "import { SkeletonHeader } from \"@brand/react/Skeleton\";\n\n<SkeletonHeader actions={1} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonFilterBar",
+    "name": "SkeletonFilterBar",
+    "code": "import { SkeletonFilterBar } from \"@brand/react/Skeleton\";\n\n<SkeletonFilterBar fields={2} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonTable",
+    "name": "SkeletonTable",
+    "code": "import { SkeletonTable } from \"@brand/react/Skeleton\";\n\n<SkeletonTable rows={3} columns={3} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonTiles",
+    "name": "SkeletonTiles",
+    "code": "import { SkeletonTiles } from \"@brand/react/Skeleton\";\n\n<SkeletonTiles count={3} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonCard",
+    "name": "SkeletonCard",
+    "code": "import { SkeletonCard } from \"@brand/react/Skeleton\";\n\n<SkeletonCard lines={2} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonBoard",
+    "name": "SkeletonBoard",
+    "code": "import { SkeletonBoard } from \"@brand/react/Skeleton\";\n\n<SkeletonBoard columns={3} cards={2} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonListPage",
+    "name": "SkeletonListPage",
+    "code": "import { SkeletonListPage } from \"@brand/react/Skeleton\";\n\n<SkeletonListPage rows={3} columns={3} filters={2} actions={1} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "Page skeletons",
+    "key": "Skeleton/SkeletonDetailPage",
+    "name": "SkeletonDetailPage",
+    "code": "import { SkeletonDetailPage } from \"@brand/react/Skeleton\";\n\n<SkeletonDetailPage />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NotificationPanel",
+    "key": "Notifications/NotificationPanel",
+    "name": "NotificationPanel",
+    "code": "import { NotificationPanel } from \"@brand/react/Notifications\";\nimport { Icon } from \"@brand/react/icons\";\n\n<NotificationPanel onOpen={item => window.location.assign(`/documents/${item.id}`)} onMarkRead={ids => console.info(\"read\", ids)} items={[{ id: \"nda-signed\", createdAt: \"2026-11-02T11:42:00Z\", readAt: null, title: <>\n  <b>Priya Raman</b> signed Mutual NDA</>, label: \"Priya Raman signed Mutual NDA\", actor: { name: \"Priya Raman\" }, icon: <Icon name=\"signature\" />, tone: \"success\", context: \"Lumenworks\" }]} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NotificationPanel",
+    "key": "Notifications/NotificationBadge",
+    "name": "NotificationBadge",
+    "code": "import { IconButton } from \"@brand/react/controls\";\nimport { BellIcon, NotificationBadge } from \"@brand/react/Notifications\";\n\n<IconButton aria-label=\"Notifications, 3 unread\" style={{ position: \"relative\" }}>\n  <BellIcon />\n  <NotificationBadge count={3} />\n  </IconButton>"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NotificationPanel",
+    "key": "Notifications/BellIcon",
+    "name": "BellIcon",
+    "code": "import { BellIcon } from \"@brand/react/Notifications\";\n\n<BellIcon size={16} />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NotificationBell",
+    "key": "Notifications/NotificationBell",
+    "name": "NotificationBell",
+    "code": "import { NotificationBell } from \"@brand/react/Notifications\";\nimport { Icon } from \"@brand/react/icons\";\n\n<NotificationBell feed={{ list: \"notifications.json\", rows: body => (body as { data: { id: string; createdAt: string; readAt: string | null; who: string; doc: string }[] }).data }} toItem={row => ({ ...row, title: <>\n  <b>{row.who}</b> signed {row.doc}</>, label: `${row.who} signed ${row.doc}`, actor: { name: row.who }, icon: <Icon name=\"signature\" />, tone: \"success\" as const })} onOpen={item => window.location.assign(`/documents/${item.id}`)} triggerClassName=\"fx-btn fx-btn-ghost fx-btn-icon\" emptyHint=\"Signatures, declines and completed documents land here.\" />"
+  },
+  {
+    "page": "/feedback-kit",
+    "section": "NotificationPanel",
+    "key": "Notifications/NotificationSettingsDialog",
+    "name": "NotificationSettingsDialog",
+    "code": "import { NotificationSettingsDialog } from \"@brand/react/Notifications\";\n\n<NotificationSettingsDialog open onOpenChange={open => console.info(\"open\", open)} email={{ load: () => {}, change: change => console.info(\"email\", change), setInbox: (topic, on) => console.info(\"inbox\", topic, on), setDigest: value => console.info(\"digest\", value), pauseAll: () => console.info(\"pause all\"), preferences: { mail: true, digest: { value: \"daily\", options: [{ value: \"daily\", label: \"Every day\" }, { value: \"weekdays\", label: \"Weekdays only\" }, { value: \"off\", label: \"Off\" }] }, topics: [{ id: \"mention\", label: \"Mentions\", hint: \"Someone @mentions you.\", email: \"now\", offers: [\"now\", \"digest\", \"off\"], own: false, inbox: true }, { id: \"reply\", label: \"Replies\", hint: \"A reply in a thread you are in.\", email: \"digest\", offers: [\"now\", \"digest\", \"off\"], own: true, inbox: true }, { id: \"signed\", label: \"Signatures\", hint: \"A recipient signs or declines.\", email: \"off\", offers: [\"now\", \"off\"], own: true, inbox: false }] } }} />"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "Fox and FoxRun",
+    "key": "Fox/Fox",
+    "name": "Fox",
+    "code": "import { Fox } from \"@brand/react/Fox\";\n\n<Fox moment=\"welcome\" />"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "Fox and FoxRun",
+    "key": "FoxRun/FoxRun",
+    "name": "FoxRun",
+    "code": "import { FoxRun } from \"@brand/react/FoxRun\";\n\n<FoxRun />"
+  },
+  {
+    "page": "/instruments-kit",
+    "section": "MachineLine",
+    "key": "MachineLine/MachineIcon",
+    "name": "MachineIcon",
+    "code": "import { MachineIcon } from \"@brand/react/MachineLine\";\n\n<MachineIcon />"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Time axis",
+    "key": "Now/AxisView",
+    "name": "AxisView",
+    "code": "import { AxisView } from \"@brand/react/Now\";\n\n<AxisView label=\"Renewal dates\" span={{ start: 1793491200000, end: 1796083200000 }} now={1793664000000} nowLabel=\"Now\" lanes={[{ id: \"nda\", name: \"Mutual NDA\", marks: [{ at: 1794787200000, label: \"Renewal\" }] }]} settled={[]} />"
+  },
+  {
+    "page": "/time-kit",
+    "section": "Time axis",
+    "key": "TimeAxisSettled/SettledTimeAxis",
+    "name": "SettledTimeAxis",
+    "code": "import { SettledTimeAxis } from \"@brand/react/TimeAxisSettled\";\n\n<SettledTimeAxis label=\"Renewal dates\" span={{ start: 1793491200000, end: 1796083200000 }} now={1793664000000} nowLabel=\"Now\" lanes={[{ id: \"nda\", name: \"Mutual NDA\", marks: [{ at: 1794787200000, label: \"Renewal\" }, { at: 1794873600000, label: \"Notice period ends\" }] }]} />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "TableScroller and OpenRow",
+    "key": "Selection/TableScroller",
+    "name": "TableScroller",
+    "code": "import { TableScroller, OpenRow } from \"@brand/react/Selection\";\n\nfunction MutualNdaRows() {\n  return <TableScroller wide={1} label=\"Documents\">\n    <table className=\"fx-table\">\n      <thead><tr><th>Name</th><th>Status</th></tr></thead>\n      <tbody><OpenRow href=\"#/table-kit\"><td><a href=\"#/table-kit\">Mutual NDA</a></td><td>Signed</td></OpenRow></tbody>\n    </table>\n  </TableScroller>;\n}\n\n<MutualNdaRows />"
+  },
+  {
+    "page": "/table-kit",
+    "section": "TableScroller and OpenRow",
+    "key": "Selection/OpenRow",
+    "name": "OpenRow",
+    "code": "import { OpenRow } from \"@brand/react/Selection\";\n\n<table className=\"fx-table\">\n  <tbody>\n  <OpenRow href=\"#/table-kit\">\n  <td>\n  <a href=\"#/table-kit\">Order form, Northwind</a>\n  </td>\n  <td>Awaiting Marcus</td>\n  </OpenRow>\n  </tbody>\n  </table>"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Count on the band",
+    "key": "ToolbarBand/Count",
+    "name": "Count",
+    "code": "import { ToolbarBand, Count as BandCount } from \"@brand/react/ToolbarBand\";\n\n<ToolbarBand label=\"Documents\">\n  <span>Awaiting signature <BandCount>4</BandCount>\n  </span>\n  </ToolbarBand>"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "Picker",
+    "key": "Picker/Picker",
+    "name": "Picker",
+    "code": "import { Picker } from \"@brand/react/Picker\";\n\n<Picker aria-label=\"Priority\" value=\"high\" onValueChange={() => {}} options={[{ value: \"low\", label: \"Low\" }, { value: \"high\", label: \"High\", hint: \"Next\" }, { value: \"locked\", label: \"Locked\", disabled: true, disabledReason: \"Needs a lead\" }]} />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "ChoosingList",
+    "key": "Combobox/ChoosingList",
+    "name": "ChoosingList",
+    "code": "import { useRef, useState } from \"react\";\nimport { Input } from \"@brand/react/inputs\";\nimport { ChoosingList } from \"@brand/react/Combobox\";\n\nfunction SignerChoices() {\n  const anchor = useRef<HTMLInputElement>(null);\n  const [open, setOpen] = useState(false);\n  const [active, setActive] = useState(0);\n  const [signer, setSigner] = useState(\"\");\n  const options = [{ value: \"priya\", label: \"Priya Raman\", detail: \"priya@lumenworks.example\" }, { value: \"marcus\", label: \"Marcus Ellery\", detail: \"marcus@lumenworks.example\" }];\n  return <div>\n    <Input ref={anchor} aria-label=\"Signer\" placeholder=\"Choose a signer\" value={signer} readOnly role=\"combobox\" aria-expanded={open} aria-controls=\"signer-choices\" onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} />\n    {open && <ChoosingList id=\"signer-choices\" label=\"Signers\" anchor={anchor} options={options} active={active} onActive={setActive} onPick={option => { setSigner(option.label); setOpen(false); }} />}\n  </div>;\n}\n\n<SignerChoices />"
+  },
+  {
+    "page": "/choosing-kit",
+    "section": "FilterPicker",
+    "key": "Filter/FilterPicker",
+    "name": "FilterPicker",
+    "code": "import { FilterPicker } from \"@brand/react/Filter\";\n\n<FilterPicker label=\"Status\" anyLabel=\"Any status\" options={[{ value: \"awaiting\", label: \"Awaiting signature\" }, { value: \"signed\", label: \"Signed\" }]} />"
+  },
+  {
+    "page": "/charts-kit",
+    "section": "HeatGrid",
+    "key": "ChartFrame/HeatSurface",
+    "name": "HeatSurface",
+    "code": "import { HeatSurface } from \"@brand/react/ChartFrame\";\n\n<HeatSurface>\n  <svg width={120} height={40} role=\"img\" aria-label=\"Replies on Monday: 8\">\n  <g data-heat-cell>\n  <rect width={120} height={40} fill=\"var(--fx-sequential-4, var(--fx-accent))\" />\n  <text x={60} y={25} textAnchor=\"middle\">8</text>\n  </g>\n  </svg>\n  </HeatSurface>"
+  },
+  {
+    "page": "/layouts-kit",
+    "section": "PaneHandle",
+    "key": "PaneHandle/PaneHandle",
+    "name": "PaneHandle",
+    "code": "import { useRef } from \"react\";\nimport { PaneHandle } from \"@brand/react/PaneHandle\";\n\nfunction NotesPane() {\n  const frame = useRef<HTMLDivElement>(null);\n  const pane = useRef<HTMLDivElement>(null);\n  return <div ref={frame} style={{ display: \"flex\", minHeight: 96, border: \"1px solid var(--fx-line)\", borderRadius: 8 }}>\n    <div ref={pane} id=\"notes-pane\" style={{ width: \"var(--notes-width, 200px)\", padding: 12 }}>Notes</div>\n    <PaneHandle label=\"Resize notes\" controls=\"notes-pane\" variable=\"--notes-width\" storageKey=\"showroom:notes-width\" min={160} max={320} initial={200} target={() => pane.current} scope={() => frame.current} side=\"start\" className=\"fx-split-handle\" />\n    <div style={{ flex: 1, padding: 12 }}>Mutual NDA, Lumenworks</div>\n  </div>;\n}\n\n<NotesPane />"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "ThreadViewport",
+    "key": "Composer/ThreadViewport",
+    "name": "ThreadViewport",
+    "code": "import { ThreadViewport } from \"@brand/react/Composer\";\nimport { Thread } from \"@brand/react/Conversation\";\n\n<ThreadViewport label=\"Conversation with Marcus Webb\">\n  <Thread label=\"Marcus Webb's delivery\" now=\"2026-11-02T11:21:00Z\" messages={[{ id: \"delivery-question\", author: { id: \"marcus\", name: \"Marcus Webb\", kind: \"visitor\" }, time: \"2026-11-02T11:20:00Z\", children: \"Will the boots arrive before Friday?\" }]} />\n  </ThreadViewport>"
+  },
+  {
+    "page": "/conversation-kit",
+    "section": "SubmitChordHint",
+    "key": "submit-chord/SubmitChordHint",
+    "name": "SubmitChordHint",
+    "code": "import { Button } from \"@brand/react/controls\";\nimport { SubmitChordHint } from \"@brand/react/submit-chord\";\n\n<Button variant=\"primary\" type=\"submit\" aria-keyshortcuts=\"Meta+Enter Control+Enter\">Send <SubmitChordHint className=\"fx-kbd\" />\n  </Button>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "SignInScreen",
+    "key": "SignInScreen/SignInScreen",
+    "name": "SignInScreen",
+    "code": "import { SignInScreen } from \"@brand/react/SignInScreen\";\n\n<SignInScreen brand={<img src=\"/brand/lockup-on-light.svg\" alt=\"Corsac Sign\" height={28} />} form={{ action: \"/api/auth/password\", next: \"/documents\" }} sso={{ href: \"/api/auth/codefox\", label: \"Continue with Codefox\" }} />"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "SignInScreen",
+    "key": "ScreenField/ScreenField",
+    "name": "ScreenField",
+    "code": "import { ScreenField, ScreenSubmit } from \"@brand/react/ScreenField\";\n\n<form className=\"fx-card fx-screen-card\" method=\"post\" action=\"/api/auth/setup\">\n  <ScreenField label=\"Password\" hint=\"At least 12 characters.\" name=\"password\" type=\"password\" minLength={12} autoComplete=\"new-password\" />\n  <ScreenField label=\"Repeat password\" match=\"password\" type=\"password\" autoComplete=\"new-password\" />\n  <ScreenSubmit pendingLabel=\"Creating the admin…\">Create admin</ScreenSubmit>\n  </form>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "SignInScreen",
+    "key": "ScreenField/ScreenCheck",
+    "name": "ScreenCheck",
+    "code": "import { ScreenCheck, ScreenSubmit } from \"@brand/react/ScreenField\";\n\n<form className=\"fx-card fx-screen-card\" method=\"post\" action=\"/api/terms/accept\">\n  <ScreenCheck name=\"accept\" label=\"I agree to the terms and privacy notice.\" missing=\"Tick the box to agree before you go in.\" />\n  <ScreenSubmit pendingLabel=\"Setting up your workspace…\">Agree and continue</ScreenSubmit>\n  </form>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "SignInScreen",
+    "key": "ScreenField/ScreenSubmit",
+    "name": "ScreenSubmit",
+    "code": "import { ScreenSubmit } from \"@brand/react/ScreenField\";\n\n<form method=\"post\" action=\"/api/auth/forgot-password\">\n  <ScreenSubmit pendingLabel=\"Sending the link…\">Send reset link</ScreenSubmit>\n  </form>"
+  },
+  {
+    "page": "/pages-kit",
+    "section": "PhoneSign",
+    "key": "PhoneSign/PhoneSign",
+    "name": "PhoneSign",
+    "code": "import { PhoneSign } from \"@brand/react/PhoneSign\";\n\n<PhoneSign code=\"7K2-9QF\" resolveUrl=\"/api/handoff/resolve\" deliverUrl=\"/api/handoff/deliver\" classes={{}} />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuTrigger",
+    "key": "Popover/MenuTrigger",
+    "name": "MenuTrigger",
+    "code": "import { Menu, MenuTrigger, MenuContent, MenuItem } from \"@brand/react/Popover\";\nimport { Button } from \"@brand/react/controls\";\n\n<Menu>\n  <MenuTrigger asChild>\n  <Button>Actions</Button>\n  </MenuTrigger>\n  <MenuContent>\n  <MenuItem>Rename</MenuItem>\n  <MenuItem>Duplicate</MenuItem>\n  </MenuContent>\n  </Menu>"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "BugReportButton and BugReportDialog",
+    "key": "BugReportDialog/BugReportButton",
+    "name": "BugReportButton",
+    "code": "import { BugReportButton } from \"@brand/react/BugReportDialog\";\n\n<BugReportButton route=\"/documents/mutual-nda\" />"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "BugReportButton and BugReportDialog",
+    "key": "BugReportDialog/BugReportDialog",
+    "name": "BugReportDialog",
+    "code": "import { useState } from \"react\";\nimport { Button } from \"@brand/react/controls\";\nimport { BugReportDialog } from \"@brand/react/BugReportDialog\";\n\nfunction ReportFromHere() {\n  const [open, setOpen] = useState(false);\n  return <>\n    <Button onClick={() => setOpen(true)}>Report a problem</Button>\n    {open && <BugReportDialog route=\"/documents/mutual-nda\" onClose={() => setOpen(false)} />}\n  </>;\n}\n\n<ReportFromHere />"
+  },
+  {
+    "page": "/kit",
+    "section": "Fields",
+    "key": "controls/Input",
+    "name": "Input",
+    "code": "import { Input as ControlsInput } from \"@brand/react/controls\";\n\n<ControlsInput aria-label=\"Document name\" defaultValue=\"Mutual NDA\" />"
+  },
+  {
+    "page": "/kit",
+    "section": "Fields",
+    "key": "controls/Textarea",
+    "name": "Textarea",
+    "code": "import { Textarea as ControlsTextarea } from \"@brand/react/controls\";\n\n<ControlsTextarea aria-label=\"Signing instructions\" />"
+  },
+  {
+    "page": "/kit",
+    "section": "Fields",
+    "key": "controls/Field",
+    "name": "Field",
+    "code": "import { Field as ControlsField, Input as ControlsInput } from \"@brand/react/controls\";\n\n<ControlsField label=\"Signer's email\" hint=\"The signing link goes here.\">\n  <ControlsInput type=\"email\" name=\"email\" />\n  </ControlsField>"
+  },
+  {
+    "page": "/kit",
+    "section": "SecretReveal",
+    "key": "copy/SecretReveal",
+    "name": "SecretReveal",
+    "code": "import { SecretReveal } from \"@brand/react/copy\";\n\n<SecretReveal secret=\"cs_live_7Kq2M9xV4bT1\" note=\"This key signs requests from your CRM.\" />"
+  },
+  {
+    "page": "/kit",
+    "section": "Card parts",
+    "key": "controls/CardHeader",
+    "name": "CardHeader",
+    "code": "import { Card, CardHeader as ControlsCardHeader, CardBody as ControlsCardBody } from \"@brand/react/controls\";\n\n<Card>\n  <ControlsCardHeader title=\"Signers\" count={2} ruled />\n  <ControlsCardBody>Priya Raman, Marcus Ellery</ControlsCardBody>\n  </Card>"
+  },
+  {
+    "page": "/kit",
+    "section": "Card parts",
+    "key": "controls/CardBody",
+    "name": "CardBody",
+    "code": "import { Card, CardBody as ControlsCardBody } from \"@brand/react/controls\";\n\n<Card>\n  <ControlsCardBody size=\"sm\">Two signers, one waiting.</ControlsCardBody>\n  </Card>"
+  },
+  {
+    "page": "/kit",
+    "section": "Card parts",
+    "key": "controls/CardFooter",
+    "name": "CardFooter",
+    "code": "import { Card, CardBody as ControlsCardBody, CardFooter as ControlsCardFooter, Button } from \"@brand/react/controls\";\n\n<Card>\n  <ControlsCardBody>Ready to send.</ControlsCardBody>\n  <ControlsCardFooter actions={<Button variant=\"primary\">Send</Button>}>Both signers are set.</ControlsCardFooter>\n  </Card>"
+  },
+  {
+    "page": "/kit",
+    "section": "Card parts",
+    "key": "controls/CardSep",
+    "name": "CardSep",
+    "code": "import { Card, CardBody as ControlsCardBody, CardSep as ControlsCardSep } from \"@brand/react/controls\";\n\n<Card>\n  <ControlsCardBody>Signers</ControlsCardBody>\n  <ControlsCardSep />\n  <ControlsCardBody>Fields</ControlsCardBody>\n  </Card>"
+  },
+  {
+    "page": "/kit",
+    "section": "Card parts",
+    "key": "controls/SubHead",
+    "name": "SubHead",
+    "code": "import { Card, CardBody as ControlsCardBody, SubHead as ControlsSubHead } from \"@brand/react/controls\";\n\n<Card>\n  <ControlsCardBody>\n  <ControlsSubHead>Signers</ControlsSubHead>Priya Raman</ControlsCardBody>\n  </Card>"
+  },
+  {
+    "page": "/long-kit",
+    "section": "Virtual List",
+    "key": "List/List",
+    "name": "List",
+    "code": "import { List, ListItem } from \"@brand/react/List\";\n\n<List label=\"Northwind inbox\" roving virtual>{Array.from({ length: 10_000 }, (_, i) => <ListItem key={i} title={`Conversation ${i + 1}`} sub=\"Where is my order?\" href={`/conversations/${i + 1}`} />)}</List>"
+  },
+  {
+    "page": "/long-kit",
+    "section": "Virtual Transcript",
+    "key": "Transcript/Transcript",
+    "name": "Transcript",
+    "code": "import { Transcript, Utterance } from \"@brand/react/Transcript\";\n\n<Transcript aria-label=\"Pilot review\" virtual follow defaultCurrent={0}>{Array.from({ length: 1_200 }, (_, i) => <Utterance key={i} at={i * 3} speaker={{ name: i % 2 ? \"Priya Raman\" : \"Dana Whitfield\" }}>We can begin onboarding on Monday.</Utterance>)}</Transcript>"
+  },
+  {
+    "page": "/long-kit",
+    "section": "Virtual Thread",
+    "key": "Conversation/Thread",
+    "name": "Thread",
+    "code": "import { Thread } from \"@brand/react/Conversation\";\n\n<Thread label=\"Marcus Webb, since August\" virtual messages={Array.from({ length: 2_000 }, (_, i) => ({ id: `m${i}`, author: { id: \"marcus\", name: \"Marcus Webb\", kind: \"visitor\" as const }, time: 1785571200000 + i * 60_000, children: \"Has the courier collected the parcel yet?\" }))} style={{ maxHeight: 480 }} />"
+  },
+  {
+    "page": "/long-kit",
+    "section": "Virtual Table",
+    "key": "VirtualTable/VirtualTBody",
+    "name": "VirtualTBody",
+    "code": "import { Table, THead, Tr, Th, Td } from \"@brand/react/Table\";\nimport { VirtualTBody } from \"@brand/react/VirtualTable\";\n\n<Table caption=\"Northwind orders\" layout=\"fixed\" maxHeight={480}>\n  <THead>\n  <Tr>\n  <Th>Order</Th>\n  <Th numeric>Total</Th>\n  </Tr>\n  </THead>\n  <VirtualTBody>{Array.from({ length: 10_000 }, (_, i) => <Tr key={i}>\n  <Td>NW-{48177 - i}</Td>\n  <Td numeric>£{(24 + i / 100).toFixed(2)}</Td>\n  </Tr>)}</VirtualTBody>\n  </Table>"
+  },
+  {
+    "page": "/long-kit",
+    "section": "Virtual Table",
+    "key": "Table/Table",
+    "name": "Table",
+    "code": "import { Table, THead, Tr, Th, Td } from \"@brand/react/Table\";\nimport { VirtualTBody } from \"@brand/react/VirtualTable\";\n\n<Table caption=\"Northwind orders\" layout=\"fixed\" maxHeight={480}>\n  <THead>\n  <Tr>\n  <Th>Order</Th>\n  <Th numeric>Total</Th>\n  </Tr>\n  </THead>\n  <VirtualTBody>{Array.from({ length: 10_000 }, (_, i) => <Tr key={i}>\n  <Td>NW-{48177 - i}</Td>\n  <Td numeric>£{(24 + i / 100).toFixed(2)}</Td>\n  </Tr>)}</VirtualTBody>\n  </Table>"
+  },
+  {
+    "page": "/writing-kit",
+    "section": "EditorFrame",
+    "key": "Editor/EditorFrame",
+    "name": "EditorFrame",
+    "code": "import { EditorFrame, EditorToolbar } from \"@brand/react/Editor\";\n\nfunction tiptapCommands(tiptap: TiptapLike) {\n  type Attrs = { level?: 1 | 2 | 3; href?: string };\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  const step = (chain: any, command: string, attrs: Attrs = {}) => ({\n    paragraph: () => chain.setParagraph(), heading: () => chain.toggleHeading({ level: attrs.level ?? 2 }),\n    bold: () => chain.toggleBold(), italic: () => chain.toggleItalic(), underline: () => chain.toggleUnderline(), strike: () => chain.toggleStrike(), code: () => chain.toggleCode(),\n    bulletList: () => chain.toggleBulletList(), orderedList: () => chain.toggleOrderedList(), blockquote: () => chain.toggleBlockquote(),\n    link: () => chain.extendMarkRange(\"link\").setLink({ href: attrs.href ?? \"\" }), unlink: () => chain.extendMarkRange(\"link\").unsetLink(),\n    undo: () => chain.undo(), redo: () => chain.redo(),\n  } as Record<string, () => { run(): boolean }>)[command]!();\n  return {\n    isActive: (command: string, attrs?: Attrs) => tiptap.isActive(command, attrs),\n    can: (command: string, attrs?: Attrs) => step(tiptap.can().chain().focus(), command, attrs).run(),\n    run: (command: string, attrs?: Attrs) => { step(tiptap.chain().focus(), command, attrs).run(); },\n    linkAt: () => tiptap.getAttributes(\"link\").href,\n  };\n}\n\n<EditorFrame toolbar={<EditorToolbar commands={tiptapCommands(editor)} />} footer=\"Saved a moment ago\">\n  <div className=\"fx-prose fx-editor-content\" role=\"textbox\" aria-multiline=\"true\" aria-label=\"Page text\" contentEditable suppressContentEditableWarning>\n  <p>New sites start on a Monday.</p>\n  </div>\n  </EditorFrame>"
+  },
+  {
+    "page": "/writing-kit",
+    "section": "EditorToolbar",
+    "key": "Editor/EditorToolbar",
+    "name": "EditorToolbar",
+    "code": "import { EditorToolbar } from \"@brand/react/Editor\";\n\nfunction tiptapCommands(tiptap: TiptapLike) {\n  type Attrs = { level?: 1 | 2 | 3; href?: string };\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  const step = (chain: any, command: string, attrs: Attrs = {}) => ({\n    paragraph: () => chain.setParagraph(), heading: () => chain.toggleHeading({ level: attrs.level ?? 2 }),\n    bold: () => chain.toggleBold(), italic: () => chain.toggleItalic(), underline: () => chain.toggleUnderline(), strike: () => chain.toggleStrike(), code: () => chain.toggleCode(),\n    bulletList: () => chain.toggleBulletList(), orderedList: () => chain.toggleOrderedList(), blockquote: () => chain.toggleBlockquote(),\n    link: () => chain.extendMarkRange(\"link\").setLink({ href: attrs.href ?? \"\" }), unlink: () => chain.extendMarkRange(\"link\").unsetLink(),\n    undo: () => chain.undo(), redo: () => chain.redo(),\n  } as Record<string, () => { run(): boolean }>)[command]!();\n  return {\n    isActive: (command: string, attrs?: Attrs) => tiptap.isActive(command, attrs),\n    can: (command: string, attrs?: Attrs) => step(tiptap.can().chain().focus(), command, attrs).run(),\n    run: (command: string, attrs?: Attrs) => { step(tiptap.chain().focus(), command, attrs).run(); },\n    linkAt: () => tiptap.getAttributes(\"link\").href,\n  };\n}\n\n<EditorToolbar label=\"Template formatting\" commands={tiptapCommands(editor)} tools={[\"bold\", \"italic\", \"underline\", \"|\", \"bulletList\", \"orderedList\", \"|\", \"link\"]} />"
+  },
+  {
+    "page": "/writing-kit",
+    "section": "EditorBubble",
+    "key": "Editor/EditorBubble",
+    "name": "EditorBubble",
+    "code": "import { EditorBubble } from \"@brand/react/Editor\";\n\nfunction tiptapCommands(tiptap: TiptapLike) {\n  type Attrs = { level?: 1 | 2 | 3; href?: string };\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  const step = (chain: any, command: string, attrs: Attrs = {}) => ({\n    paragraph: () => chain.setParagraph(), heading: () => chain.toggleHeading({ level: attrs.level ?? 2 }),\n    bold: () => chain.toggleBold(), italic: () => chain.toggleItalic(), underline: () => chain.toggleUnderline(), strike: () => chain.toggleStrike(), code: () => chain.toggleCode(),\n    bulletList: () => chain.toggleBulletList(), orderedList: () => chain.toggleOrderedList(), blockquote: () => chain.toggleBlockquote(),\n    link: () => chain.extendMarkRange(\"link\").setLink({ href: attrs.href ?? \"\" }), unlink: () => chain.extendMarkRange(\"link\").unsetLink(),\n    undo: () => chain.undo(), redo: () => chain.redo(),\n  } as Record<string, () => { run(): boolean }>)[command]!();\n  return {\n    isActive: (command: string, attrs?: Attrs) => tiptap.isActive(command, attrs),\n    can: (command: string, attrs?: Attrs) => step(tiptap.can().chain().focus(), command, attrs).run(),\n    run: (command: string, attrs?: Attrs) => { step(tiptap.chain().focus(), command, attrs).run(); },\n    linkAt: () => tiptap.getAttributes(\"link\").href,\n  };\n}\n\n<EditorBubble commands={tiptapCommands(editor)} rect={null} />"
+  },
+  {
+    "page": "/writing-kit",
+    "section": "EditorSuggestions",
+    "key": "Editor/EditorSuggestions",
+    "name": "EditorSuggestions",
+    "code": "import { useRef, useState } from \"react\";\nimport { EditorFrame, EditorSuggestions } from \"@brand/react/Editor\";\nimport { suggestionAria, suggestionKey } from \"@brand/react/editor-state\";\n\nfunction SlashCommands() {\n  const text = useRef<HTMLDivElement>(null);\n  const [active, setActive] = useState(0);\n  // As in an editor, the menu opens while the text is being written, never by itself: drawn open, it floated\n  // over whatever page showed this example, the catalogue's thumbnails among them.\n  const [open, setOpen] = useState(false);\n  const blocks = [{ value: \"h2\", label: \"Heading 2\", detail: \"A section\", icon: \"heading-2\" as const }, { value: \"bullets\", label: \"Bulleted list\", detail: \"Points in no order\", icon: \"list\" as const }];\n  return <EditorFrame>\n    <div ref={text} className=\"fx-prose fx-editor-content\" role=\"textbox\" aria-multiline=\"true\" aria-label=\"Page text\" contentEditable suppressContentEditableWarning {...suggestionAria(\"blocks\", open, active, blocks.length)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}\n      onKeyDown={event => { const action = suggestionKey(event.key, active, blocks.length); if (action && typeof action === \"object\") { event.preventDefault(); setActive(action.move); } }}>/</div>\n    {open && <EditorSuggestions id=\"blocks\" label=\"Blocks\" anchor={text} caret={{ left: 24, bottom: 120 }} options={blocks} active={active} onActive={setActive} onPick={block => tiptapCommands(editor).run(block.value === \"h2\" ? \"heading\" : \"bulletList\", { level: 2 })} />}\n  </EditorFrame>;\n}\n\nfunction tiptapCommands(tiptap: TiptapLike) {\n  type Attrs = { level?: 1 | 2 | 3; href?: string };\n  // eslint-disable-next-line @typescript-eslint/no-explicit-any\n  const step = (chain: any, command: string, attrs: Attrs = {}) => ({\n    paragraph: () => chain.setParagraph(), heading: () => chain.toggleHeading({ level: attrs.level ?? 2 }),\n    bold: () => chain.toggleBold(), italic: () => chain.toggleItalic(), underline: () => chain.toggleUnderline(), strike: () => chain.toggleStrike(), code: () => chain.toggleCode(),\n    bulletList: () => chain.toggleBulletList(), orderedList: () => chain.toggleOrderedList(), blockquote: () => chain.toggleBlockquote(),\n    link: () => chain.extendMarkRange(\"link\").setLink({ href: attrs.href ?? \"\" }), unlink: () => chain.extendMarkRange(\"link\").unsetLink(),\n    undo: () => chain.undo(), redo: () => chain.redo(),\n  } as Record<string, () => { run(): boolean }>)[command]!();\n  return {\n    isActive: (command: string, attrs?: Attrs) => tiptap.isActive(command, attrs),\n    can: (command: string, attrs?: Attrs) => step(tiptap.can().chain().focus(), command, attrs).run(),\n    run: (command: string, attrs?: Attrs) => { step(tiptap.chain().focus(), command, attrs).run(); },\n    linkAt: () => tiptap.getAttributes(\"link\").href,\n  };\n}\n\n<SlashCommands />"
+  },
+  {
+    "page": "/writing-kit",
+    "section": "VersionDiff",
+    "key": "VersionDiff/VersionDiff",
+    "name": "VersionDiff",
+    "code": "import { VersionDiff } from \"@brand/react/VersionDiff\";\n\n<VersionDiff before={\"Payment is due within 30 days.\\n\\nThis agreement ends after two years.\"} after={\"Payment is due within 14 days of invoice.\\n\\nThis agreement ends after two years.\"} beforeLabel=\"Version 4\" afterLabel=\"Version 5\" view=\"split\" />"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuButton",
+    "key": "Popover/Menu",
+    "name": "Menu",
+    "code": "import { Menu, MenuButton, MenuContent, MenuRadioGroup, MenuRadioItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Sort\" value=\"Newest\" />\n  <MenuContent>\n  <MenuRadioGroup defaultValue=\"newest\">\n  <MenuRadioItem value=\"newest\">Newest</MenuRadioItem>\n  <MenuRadioItem value=\"oldest\">Oldest</MenuRadioItem>\n  </MenuRadioGroup>\n  </MenuContent>\n  </Menu>",
+    "previewKey": "Popover/MenuButton"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuButton",
+    "key": "Popover/MenuContent",
+    "name": "MenuContent",
+    "code": "import { Menu, MenuButton, MenuContent, MenuRadioGroup, MenuRadioItem } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Sort\" value=\"Newest\" />\n  <MenuContent>\n  <MenuRadioGroup defaultValue=\"newest\">\n  <MenuRadioItem value=\"newest\">Newest</MenuRadioItem>\n  <MenuRadioItem value=\"oldest\">Oldest</MenuRadioItem>\n  </MenuRadioGroup>\n  </MenuContent>\n  </Menu>",
+    "previewKey": "Popover/MenuButton"
+  },
+  {
+    "page": "/marks-kit",
+    "section": "MenuSeparator",
+    "key": "Popover/MenuItem",
+    "name": "MenuItem",
+    "code": "import { Menu, MenuButton, MenuContent, MenuItem, MenuSeparator } from \"@brand/react/Popover\";\n\n<Menu>\n  <MenuButton label=\"Actions\" />\n  <MenuContent>\n  <MenuItem>Download</MenuItem>\n  <MenuSeparator />\n  <MenuItem tone=\"danger\">Delete draft</MenuItem>\n  </MenuContent>\n  </Menu>",
+    "previewKey": "Popover/MenuSeparator"
+  },
+  {
+    "page": "/navigation",
+    "section": "Tabs",
+    "key": "Tabs/TabPanel",
+    "name": "TabPanel",
+    "code": "import { Tabs, TabPanel } from \"@brand/react/Tabs\";\n\n<Tabs label=\"Document views\" defaultValue=\"summary\" items={[{ value: \"summary\", label: \"Summary\" }, { value: \"audit\", label: \"Audit trail\" }]}>\n  <TabPanel value=\"summary\">Ready for signature.</TabPanel>\n  <TabPanel value=\"audit\">Invitation sent today.</TabPanel>\n  </Tabs>",
+    "previewKey": "Tabs/Tabs"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/THead",
+    "name": "THead",
+    "code": "import { Table, THead, Tr, Th, TBody, Td } from \"@brand/react/Table\";\n\n<Table caption=\"Documents\">\n  <THead>\n  <Tr>\n  <Th>Name</Th>\n  <Th>Status</Th>\n  </Tr>\n  </THead>\n  <TBody>\n  <Tr>\n  <Td>Mutual NDA</Td>\n  <Td>Signed</Td>\n  </Tr>\n  </TBody>\n  </Table>",
+    "previewKey": "Table/Table"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/Tr",
+    "name": "Tr",
+    "code": "import { Table, THead, Tr, Th, TBody, Td } from \"@brand/react/Table\";\n\n<Table caption=\"Documents\">\n  <THead>\n  <Tr>\n  <Th>Name</Th>\n  <Th>Status</Th>\n  </Tr>\n  </THead>\n  <TBody>\n  <Tr>\n  <Td>Mutual NDA</Td>\n  <Td>Signed</Td>\n  </Tr>\n  </TBody>\n  </Table>",
+    "previewKey": "Table/Table"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/Th",
+    "name": "Th",
+    "code": "import { Table, THead, Tr, Th, TBody, Td } from \"@brand/react/Table\";\n\n<Table caption=\"Documents\">\n  <THead>\n  <Tr>\n  <Th>Name</Th>\n  <Th>Status</Th>\n  </Tr>\n  </THead>\n  <TBody>\n  <Tr>\n  <Td>Mutual NDA</Td>\n  <Td>Signed</Td>\n  </Tr>\n  </TBody>\n  </Table>",
+    "previewKey": "Table/Table"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/TBody",
+    "name": "TBody",
+    "code": "import { Table, THead, Tr, Th, TBody, Td } from \"@brand/react/Table\";\n\n<Table caption=\"Documents\">\n  <THead>\n  <Tr>\n  <Th>Name</Th>\n  <Th>Status</Th>\n  </Tr>\n  </THead>\n  <TBody>\n  <Tr>\n  <Td>Mutual NDA</Td>\n  <Td>Signed</Td>\n  </Tr>\n  </TBody>\n  </Table>",
+    "previewKey": "Table/Table"
+  },
+  {
+    "page": "/table-kit",
+    "section": "Table",
+    "key": "Table/Td",
+    "name": "Td",
+    "code": "import { Table, THead, Tr, Th, TBody, Td } from \"@brand/react/Table\";\n\n<Table caption=\"Documents\">\n  <THead>\n  <Tr>\n  <Th>Name</Th>\n  <Th>Status</Th>\n  </Tr>\n  </THead>\n  <TBody>\n  <Tr>\n  <Td>Mutual NDA</Td>\n  <Td>Signed</Td>\n  </Tr>\n  </TBody>\n  </Table>",
+    "previewKey": "Table/Table"
+  },
+  {
+    "page": "/lists-kit",
+    "section": "List",
+    "key": "List/ListItem",
+    "name": "ListItem",
+    "code": "import { List, ListItem } from \"@brand/react/List\";\n\n<List label=\"Documents\">\n  <ListItem title=\"Mutual NDA\" sub=\"Sent today\" href=\"/documents/nda\" />\n  </List>",
+    "previewKey": "List/List"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Dialog",
+    "key": "Dialog/DialogTrigger",
+    "name": "DialogTrigger",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\nimport { buttonClass, Button } from \"@brand/react/controls\";\nimport { Field } from \"@brand/react/Form\";\nimport { Textarea } from \"@brand/react/inputs\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass({ variant: \"primary\" })}>Send for signature</DialogTrigger>\n  <DialogContent>\n  <form>\n  <DialogTitle>Send Mutual NDA, Lumenworks</DialogTitle>\n  <DialogDescription>Priya Raman signs first, then Marcus Ellery.</DialogDescription>\n  <Field label=\"Message to signers\">\n  <Textarea name=\"message\" />\n  </Field>\n  <DialogFooter>\n  <DialogClose className={buttonClass()}>Cancel</DialogClose>\n  <Button type=\"submit\" variant=\"primary\">Send to 2 signers</Button>\n  </DialogFooter>\n  </form>\n  </DialogContent>\n  </Dialog>",
+    "previewKey": "Dialog/Dialog"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Dialog",
+    "key": "Dialog/DialogContent",
+    "name": "DialogContent",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\nimport { buttonClass, Button } from \"@brand/react/controls\";\nimport { Field } from \"@brand/react/Form\";\nimport { Textarea } from \"@brand/react/inputs\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass({ variant: \"primary\" })}>Send for signature</DialogTrigger>\n  <DialogContent>\n  <form>\n  <DialogTitle>Send Mutual NDA, Lumenworks</DialogTitle>\n  <DialogDescription>Priya Raman signs first, then Marcus Ellery.</DialogDescription>\n  <Field label=\"Message to signers\">\n  <Textarea name=\"message\" />\n  </Field>\n  <DialogFooter>\n  <DialogClose className={buttonClass()}>Cancel</DialogClose>\n  <Button type=\"submit\" variant=\"primary\">Send to 2 signers</Button>\n  </DialogFooter>\n  </form>\n  </DialogContent>\n  </Dialog>",
+    "previewKey": "Dialog/Dialog"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Dialog",
+    "key": "Dialog/DialogTitle",
+    "name": "DialogTitle",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\nimport { buttonClass, Button } from \"@brand/react/controls\";\nimport { Field } from \"@brand/react/Form\";\nimport { Textarea } from \"@brand/react/inputs\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass({ variant: \"primary\" })}>Send for signature</DialogTrigger>\n  <DialogContent>\n  <form>\n  <DialogTitle>Send Mutual NDA, Lumenworks</DialogTitle>\n  <DialogDescription>Priya Raman signs first, then Marcus Ellery.</DialogDescription>\n  <Field label=\"Message to signers\">\n  <Textarea name=\"message\" />\n  </Field>\n  <DialogFooter>\n  <DialogClose className={buttonClass()}>Cancel</DialogClose>\n  <Button type=\"submit\" variant=\"primary\">Send to 2 signers</Button>\n  </DialogFooter>\n  </form>\n  </DialogContent>\n  </Dialog>",
+    "previewKey": "Dialog/Dialog"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Dialog",
+    "key": "Dialog/DialogDescription",
+    "name": "DialogDescription",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\nimport { buttonClass, Button } from \"@brand/react/controls\";\nimport { Field } from \"@brand/react/Form\";\nimport { Textarea } from \"@brand/react/inputs\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass({ variant: \"primary\" })}>Send for signature</DialogTrigger>\n  <DialogContent>\n  <form>\n  <DialogTitle>Send Mutual NDA, Lumenworks</DialogTitle>\n  <DialogDescription>Priya Raman signs first, then Marcus Ellery.</DialogDescription>\n  <Field label=\"Message to signers\">\n  <Textarea name=\"message\" />\n  </Field>\n  <DialogFooter>\n  <DialogClose className={buttonClass()}>Cancel</DialogClose>\n  <Button type=\"submit\" variant=\"primary\">Send to 2 signers</Button>\n  </DialogFooter>\n  </form>\n  </DialogContent>\n  </Dialog>",
+    "previewKey": "Dialog/Dialog"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Dialog",
+    "key": "Dialog/DialogFooter",
+    "name": "DialogFooter",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\nimport { buttonClass, Button } from \"@brand/react/controls\";\nimport { Field } from \"@brand/react/Form\";\nimport { Textarea } from \"@brand/react/inputs\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass({ variant: \"primary\" })}>Send for signature</DialogTrigger>\n  <DialogContent>\n  <form>\n  <DialogTitle>Send Mutual NDA, Lumenworks</DialogTitle>\n  <DialogDescription>Priya Raman signs first, then Marcus Ellery.</DialogDescription>\n  <Field label=\"Message to signers\">\n  <Textarea name=\"message\" />\n  </Field>\n  <DialogFooter>\n  <DialogClose className={buttonClass()}>Cancel</DialogClose>\n  <Button type=\"submit\" variant=\"primary\">Send to 2 signers</Button>\n  </DialogFooter>\n  </form>\n  </DialogContent>\n  </Dialog>",
+    "previewKey": "Dialog/Dialog"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Dialog",
+    "key": "Dialog/DialogClose",
+    "name": "DialogClose",
+    "code": "import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogFooter, DialogClose } from \"@brand/react/Dialog\";\nimport { buttonClass, Button } from \"@brand/react/controls\";\nimport { Field } from \"@brand/react/Form\";\nimport { Textarea } from \"@brand/react/inputs\";\n\n<Dialog>\n  <DialogTrigger className={buttonClass({ variant: \"primary\" })}>Send for signature</DialogTrigger>\n  <DialogContent>\n  <form>\n  <DialogTitle>Send Mutual NDA, Lumenworks</DialogTitle>\n  <DialogDescription>Priya Raman signs first, then Marcus Ellery.</DialogDescription>\n  <Field label=\"Message to signers\">\n  <Textarea name=\"message\" />\n  </Field>\n  <DialogFooter>\n  <DialogClose className={buttonClass()}>Cancel</DialogClose>\n  <Button type=\"submit\" variant=\"primary\">Send to 2 signers</Button>\n  </DialogFooter>\n  </form>\n  </DialogContent>\n  </Dialog>",
+    "previewKey": "Dialog/Dialog"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Drawer",
+    "key": "Dialog/DrawerHeader",
+    "name": "DrawerHeader",
+    "code": "import { useState } from \"react\";\nimport { Button } from \"@brand/react/controls\";\nimport { Drawer, DrawerHeader } from \"@brand/react/Dialog\";\nimport { Timeline, TimelineEvent } from \"@brand/react/Timeline\";\n\nfunction ActivityDrawer() {\n  const [open, setOpen] = useState(false);\n  return <>\n    <Button onClick={() => setOpen(true)}>Show activity</Button>\n    <Drawer open={open} onClose={() => setOpen(false)}>\n      <DrawerHeader title=\"Activity\" subtitle=\"Mutual NDA, Lumenworks\" />\n      <Timeline timeZone=\"Europe/London\"><TimelineEvent at=\"2026-11-02T11:42:00Z\" title=\"Signed\" by=\"Priya Raman\">Mutual NDA, Lumenworks</TimelineEvent></Timeline>\n    </Drawer>\n  </>;\n}\n\n<ActivityDrawer />",
+    "previewKey": "Dialog/Drawer"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Popover",
+    "key": "Popover/PopoverTrigger",
+    "name": "PopoverTrigger",
+    "code": "import { Popover, PopoverTrigger, PopoverContent } from \"@brand/react/Popover\";\nimport { buttonClass } from \"@brand/react/controls\";\nimport { Person } from \"@brand/react/Avatar\";\n\n<Popover>\n  <PopoverTrigger className={buttonClass()}>Signing order</PopoverTrigger>\n  <PopoverContent aria-label=\"Signing order\">\n  <Person name=\"Priya Raman\" detail=\"Signed at 11:42\" />\n  </PopoverContent>\n  </Popover>",
+    "previewKey": "Popover/Popover"
+  },
+  {
+    "page": "/actions-kit",
+    "section": "Popover",
+    "key": "Popover/PopoverContent",
+    "name": "PopoverContent",
+    "code": "import { Popover, PopoverTrigger, PopoverContent } from \"@brand/react/Popover\";\nimport { buttonClass } from \"@brand/react/controls\";\nimport { Person } from \"@brand/react/Avatar\";\n\n<Popover>\n  <PopoverTrigger className={buttonClass()}>Signing order</PopoverTrigger>\n  <PopoverContent aria-label=\"Signing order\">\n  <Person name=\"Priya Raman\" detail=\"Signed at 11:42\" />\n  </PopoverContent>\n  </Popover>",
+    "previewKey": "Popover/Popover"
+  },
+  {
+    "page": "/forms",
+    "section": "ActionForm and SubmitButton",
+    "key": "ActionForm/ActionForm",
+    "name": "ActionForm",
+    "code": "import { ActionForm, SubmitButton } from \"@brand/react/ActionForm\";\nimport { buttonClass } from \"@brand/react/controls\";\n\n<ActionForm action={async () => ({ ok: true })}>\n  <SubmitButton className={buttonClass({ variant: \"primary\" })} pendingLabel=\"Sending\">Send for signature</SubmitButton>\n  </ActionForm>",
+    "previewKey": "ActionForm/SubmitButton"
+  }
+]

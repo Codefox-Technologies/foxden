@@ -1,0 +1,54 @@
+services:
+  app:
+    # SKIP_BUILD_TYPECHECK is passed from the shell when it is set (Dockerfile). pampas verify's smoke test sets it:
+    # its `checks` job has type-checked the same code, as the deploy's image build relies on.
+    build: &build { context: ., args: [SKIP_BUILD_TYPECHECK] }
+    # Container port is always 3000; APP_PORT only moves the host binding
+    # (scripts/smoke.sh uses it when 3000 is taken on the host).
+    ports: ["${APP_PORT:-3000}:3000"]
+    environment: &env
+      DATABASE_URL: postgres://pampas:pampas@db:5432/pampas
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      # lib/origins.ts (Origin header) and proxy.ts (Host header) both
+      # compare the incoming request against these values verbatim, so they
+      # have to match whatever host:port a client actually reaches the app
+      # on — hence keyed to APP_PORT rather than hardcoded to 3000.
+      BASE_URL: http://localhost:${APP_PORT:-3000}
+      # Required since 4 Nov 2026 (no codefox.ai default). A local box admits nobody
+      # by domain unless you name yours.
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:-example.com}
+      FORMS_ORIGIN: http://localhost:${APP_PORT:-3000}
+      ORG_NAME: ${ORG_NAME:-Pampas Dev}
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-none}
+      # The e2e backstage (app/api/dev/api-key): set it in the shell for e2e; a plain `up` leaves it shut.
+      E2E_BACKSTAGE: ${E2E_BACKSTAGE:-}
+      PAMPAS_SETUP_TOKEN: ${PAMPAS_SETUP_TOKEN:-}
+      STORAGE_DIR: /data
+    volumes: ["pampas-data:/data"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  worker:
+    build: *build
+    command: ["npm", "run", "worker"]
+    environment: *env
+    volumes: ["pampas-data:/data"] # shared with app
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  migrate:
+    build: *build
+    command: ["npm", "run", "db:migrate"]
+    environment: *env
+    depends_on: { db: { condition: service_healthy } }
+  # One-shot: `docker compose run --rm seed` (or `--profile seed up`)
+  # publishes the contact form via the committed dev-seed script, so the
+  # public API has something to serve without a dashboard (not built yet).
+  seed:
+    build: *build
+    command: ["npm", "run", "dev-seed"]
+    environment: *env
+    profiles: ["seed"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: pampas, POSTGRES_PASSWORD: pampas, POSTGRES_DB: pampas }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U pampas"], interval: 2s, retries: 30 }
+    volumes: ["pampas-pg:/var/lib/postgresql/data"]
+volumes: { pampas-data: {}, pampas-pg: {} }

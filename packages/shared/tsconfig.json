@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["esnext", "dom"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    // This package ships TypeScript source and is compiled by its consumers, so
+    // its internal specifiers name the files that actually exist (`./domains.ts`).
+    // The `.js` form tsc and tsx remap is invisible to Turbopack and to webpack,
+    // which resolve the literal path — so the first *value* import from a bundled
+    // app would fail to resolve. `.ts` is also the only variant bare Node ESM
+    // accepts, which the plain-Node assertion client needs. Requires `noEmit`.
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts"]
+}

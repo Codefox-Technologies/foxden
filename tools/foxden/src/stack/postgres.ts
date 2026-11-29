@@ -1,0 +1,330 @@
+/**
+ * Each product's own Postgres, read the way `deploy/pg-major-upgrade.sh` reads it (owner decision: no shared
+ * database server, one Postgres per product). What `foxden db status`, three doctor rows and `foxden init`'s guard
+ * all stand on: which major the compose file runs, which major the data directory holds, which major the server
+ * reports, whether the app logs in as a superuser, and whether the restore drill follows the compose image.
+ *
+ * Every read is a read: `docker exec` of `cat` and of a read-only psql session over the container's socket, `docker
+ * container|image inspect`, and, only for a stopped `db`, a one-off container that mounts the volume read-only with
+ * no network and never pulls. No password is read: the app's login is cut out of its DATABASE_URL inside the app's
+ * own container, so only the user name crosses the runner. Every reader degrades to `null` on its own.
+ */
+import type { Manifest } from "../manifest/schema.ts";
+import type { FsPort } from "../ports/fs.ts";
+import type { CommandRunner } from "../ports/runner.ts";
+import { composeBaseArgv, presentComposeFiles, readComposeEnv } from "./compose.ts";
+import { hasStackFile, pgMajorUpgradeScript, stackFile, stackFilePaths } from "./files.ts";
+
+/** The database service in every product's compose file, and the data directory the official image uses. */
+export const DB_SERVICE = "db";
+export const APP_SERVICE = "app";
+export const PG_DATA = "/var/lib/postgresql/data";
+/** The upgrade script's place in an install dir, and the products it knows (its `case $PRODUCT`). */
+export const PG_UPGRADE_SCRIPT = "deploy/pg-major-upgrade.sh";
+export const PG_UPGRADE_PRODUCTS: readonly string[] = ["pampas", "corsac", "cape"];
+/** The drill script every product stages. */
+export const DRILL_SCRIPT = "deploy/restore-verify.sh";
+
+/**
+ * Postgres image digests the suite's compose files pin, by major. A digest says nothing about its major until the
+ * image is pulled, and `foxden init` must decide before it pulls anything; the stack-files test fails a compose file
+ * this binary embeds whose db image is in neither this table nor the `postgres:<N>` tag form, so a re-pin lands here.
+ */
+export const KNOWN_PG_DIGESTS: Readonly<Record<string, number>> = {
+  // postgres:16-alpine, what Pampas and Cape pinned before M0a.6.
+  "sha256:cf78e76683b9ca8c5733cbbdce6c9262b45b6767934dd0a95e671f9a0fc20685": 16,
+  // postgres:17-alpine, Admin, Arctic, Cape, Corsac and Pampas.
+  "sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b": 17,
+  // postgres:17-alpine, Fennec's pin.
+  "sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73": 17,
+  // The suite's own image (packages/postgres): 17.11 with pgvector, Library's pin. The image's own digest, not the
+  // index its build pushed.
+  "sha256:8b9d9fb3e18fe54b0de5aea60113f56693c84533d9ad51a3caf4d97c7b283c35": 17,
+  // The same image by that index: what a box installed before the pin moved still names, until an update stages
+  // the new compose file. Kept so the major guard and `foxden db status` still read the box's major.
+  "sha256:8048424705abcae819abf36a0c002bfacc3a6baa323fcd16278af0e9b91fd548": 17,
+};
+
+/**
+ * A service's `image:` line, as written. The same reading as the script's `compose_db_image`: two-space service
+ * indentation under `services:`, the first four-space `image:` inside it, a trailing comment and quotes dropped.
+ * Anything else answers null, and the callers say "unknown" rather than guess.
+ */
+export function composeServiceImage(text: string, service: string): string | null {
+  let inServices = false;
+  let inService = false;
+  for (const line of text.split("\n")) {
+    if (/^services:\s*$/.test(line)) {
+      inServices = true;
+      continue;
+    }
+    if (inServices && /^[^\s#]/.test(line)) inServices = false;
+    if (!inServices) continue;
+    if (line === `  ${service}:` || new RegExp(`^  ${service}:\\s*$`).test(line)) {
+      inService = true;
+      continue;
+    }
+    if (inService && /^ {2}[^\s#]/.test(line)) inService = false;
+    if (inService && line.startsWith("    image:")) {
+      const value = line.slice("    image:".length).replace(/\s+#.*$/, "").replace(/["']/g, "").trim();
+      return value === "" ? null : value;
+    }
+  }
+  return null;
+}
+
+/** The Postgres major an image reference names without asking docker: `postgres:17-alpine`, `postgres:16`, or a
+ * digest in `KNOWN_PG_DIGESTS`. Null for anything else. */
+export function imageMajor(ref: string): number | null {
+  const at = ref.indexOf("@");
+  if (at !== -1) {
+    const known = KNOWN_PG_DIGESTS[ref.slice(at + 1)];
+    if (known !== undefined) return known;
+  }
+  const tag = /^(?:[^@]*\/)?postgres:(\d+)(?:[.\-@]|$)/.exec(ref);
+  return tag ? Number(tag[1]) : null;
+}
+
+/** The db image this binary's compose file for the product runs, and its major; null when it embeds none. */
+export function stagedDbImage(manifest: Manifest): { file: string; image: string; major: number | null } | null {
+  const embedded = new Set(stackFilePaths(manifest.id));
+  for (const file of manifest.stack.composeFiles) {
+    if (!embedded.has(file)) continue;
+    const image = composeServiceImage(stackFile(manifest.id, file), DB_SERVICE);
+    if (image !== null) return { file, image, major: imageMajor(image) };
+  }
+  return null;
+}
+
+/** The upgrade script this binary carries for a product the script knows, or null for any other. */
+export function embeddedUpgradeScript(productId: string): string | null {
+  if (!PG_UPGRADE_PRODUCTS.includes(productId)) return null;
+  return hasStackFile(productId, PG_UPGRADE_SCRIPT) ? stackFile(productId, PG_UPGRADE_SCRIPT) : pgMajorUpgradeScript();
+}
+
+/** What the restore drill on the box will start its throwaway Postgres from. */
+export type DrillImage =
+  /** The resolver that reads the compose file's db image on every run (M0a.4). */
+  | { state: "follows-compose" }
+  /** An older script falling back to a fixed `postgres:<N>`. */
+  | { state: "hard-coded"; major: number }
+  | { state: "absent" }
+  | { state: "unknown" };
+
+/** Judged from the script's text, never by running it: an older drill script ignores `--print-pg-image` and runs a
+ * whole drill, and a failing one pages whoever `BACKUP_ALERT_CMD` names. */
+export function drillImageOf(script: string | null): DrillImage {
+  if (script === null) return { state: "absent" };
+  if (script.includes("--print-pg-image")) return { state: "follows-compose" };
+  const fixed = /PG_IMAGE:-postgres:(\d+)/.exec(script);
+  return fixed ? { state: "hard-coded", major: Number(fixed[1]) } : { state: "unknown" };
+}
+
+export interface DbFacts {
+  /** The compose file on the box that declares `db`, and the image it names. */
+  composeFile: string;
+  composeImage: string;
+  composeMajor: number | null;
+  /** This binary's own compose file for the product: what `foxden init` would stage. */
+  staged: { image: string; major: number | null } | null;
+  /** A `db` container exists (running or stopped). */
+  container: boolean;
+  running: boolean;
+  volume: string | null;
+  /** `PG_VERSION` in the data directory. */
+  dataMajor: number | null;
+  /** `server_version` as the running server reports it, and its major. */
+  serverVersion: string | null;
+  serverMajor: number | null;
+  /** The login the database was created with (POSTGRES_USER). */
+  owner: string | null;
+  /** The user name in the app's DATABASE_URL, and whether that role is a superuser. */
+  appLogin: string | null;
+  appSuperuser: boolean | null;
+  /** Why the app half is unknown, when it is. */
+  appNote: string | null;
+  drill: DrillImage;
+  /** `deploy/pg-major-upgrade.sh` is on the box. */
+  upgradeScript: boolean;
+}
+
+/** A Postgres identifier the reads below may pass on: plain, unquoted, the shape every product's roles take. */
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
+
+const firstLine = (s: string): string => s.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+
+/** `PG_MAJOR` an image on the box declares, or null (not pulled, not an official image). */
+async function boxImageMajor(runner: CommandRunner, image: string, timeoutMs: number): Promise<number | null> {
+  const res = await runner.run(["docker", "image", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", image], { timeoutMs });
+  if (res.code !== 0) return null;
+  const m = /^PG_MAJOR=(\d+)$/m.exec(res.stdout);
+  return m ? Number(m[1]) : null;
+}
+
+/** The app's login, cut out of DATABASE_URL inside the app's own container, so the password never leaves it. */
+const APP_LOGIN_SCRIPT = 'u=${DATABASE_URL#*://}; u=${u%%@*}; printf "%s" "${u%%:*}"';
+
+/** The server's version and whether `:app` is a superuser, from a read-only session as the owner over the socket.
+ * The login goes in as a psql variable (`:'app'` quotes it), never spliced into SQL. */
+const SERVER_SQL =
+  "SELECT current_setting('server_version') || '|' || coalesce((SELECT rolsuper::text FROM pg_roles WHERE rolname = :'app'), 'missing');\n";
+
+/** Read one product's database facts; null when the product has no install here or no `db` service. */
+export async function readDbFacts(
+  runner: CommandRunner,
+  fs: FsPort,
+  manifest: Manifest,
+  installDir: string,
+  timeoutMs: number,
+): Promise<DbFacts | null> {
+  const files = await presentComposeFiles(fs, installDir, manifest);
+  if (!files.installed) return null;
+  let composeFile: string | null = null;
+  let composeImage: string | null = null;
+  for (const file of files.present) {
+    const image = composeServiceImage(await fs.readFile(`${installDir}/${file}`), DB_SERVICE);
+    if (image !== null) {
+      composeFile = file;
+      composeImage = image;
+      break;
+    }
+  }
+  if (composeFile === null || composeImage === null) return null;
+
+  const staged = stagedDbImage(manifest);
+  const facts: DbFacts = {
+    composeFile,
+    composeImage,
+    composeMajor: imageMajor(composeImage),
+    staged: staged ? { image: staged.image, major: staged.major } : null,
+    container: false,
+    running: false,
+    volume: null,
+    dataMajor: null,
+    serverVersion: null,
+    serverMajor: null,
+    owner: null,
+    appLogin: null,
+    appSuperuser: null,
+    appNote: null,
+    drill: { state: "unknown" },
+    upgradeScript: false,
+  };
+  const drillPath = `${installDir}/${DRILL_SCRIPT}`;
+  const [drillText, upgradeScript] = await Promise.all([
+    fs.exists(drillPath).then((there) => (there ? fs.readFile(drillPath) : null)).catch(() => undefined),
+    fs.exists(`${installDir}/${PG_UPGRADE_SCRIPT}`).catch(() => false),
+  ]);
+  facts.drill = drillText === undefined ? { state: "unknown" } : drillImageOf(drillText);
+  facts.upgradeScript = upgradeScript;
+  if (facts.composeMajor === null) facts.composeMajor = await boxImageMajor(runner, composeImage, timeoutMs).catch(() => null);
+
+  const env = await readComposeEnv(fs, installDir).catch(() => ({}));
+  const base = composeBaseArgv(installDir, files.present);
+  const ps = await runner.run([...base, "ps", "-aq", DB_SERVICE], { env, timeoutMs }).catch(() => null);
+  const id = ps?.code === 0 ? firstLine(ps.stdout) : "";
+  if (id === "") return facts;
+  facts.container = true;
+
+  const inspect = await runner
+    .run(
+      [
+        "docker",
+        "container",
+        "inspect",
+        "-f",
+        `{{.State.Running}}|{{.Image}}|{{range .Mounts}}{{if eq .Destination "${PG_DATA}"}}{{.Type}} {{.Name}}{{end}}{{end}}`,
+        id,
+      ],
+      { timeoutMs },
+    )
+    .catch(() => null);
+  if (!inspect || inspect.code !== 0) return facts;
+  const [runningWord, imageId, mount] = firstLine(inspect.stdout).split("|");
+  facts.running = runningWord === "true";
+  const [mountType, volume] = (mount ?? "").split(" ");
+  if (mountType === "volume" && volume) facts.volume = volume;
+
+  // PG_VERSION: from the running server's own filesystem, else a read-only, offline look at the volume.
+  const version = facts.running
+    ? await runner.run(["docker", "exec", id, "cat", `${PG_DATA}/PG_VERSION`], { timeoutMs }).catch(() => null)
+    : facts.volume && imageId
+      ? await runner
+          .run(
+            ["docker", "run", "--rm", "--pull", "never", "--network", "none", "-v", `${facts.volume}:/d:ro`, "--entrypoint", "cat", imageId, "/d/PG_VERSION"],
+            { timeoutMs },
+          )
+          .catch(() => null)
+      : null;
+  if (version?.code === 0 && /^\d+$/.test(firstLine(version.stdout))) facts.dataMajor = Number(firstLine(version.stdout));
+
+  if (!facts.running) {
+    facts.appNote = "the database is stopped";
+    return facts;
+  }
+
+  const owner = await runner
+    .run(["docker", "exec", id, "sh", "-c", 'printf "%s" "${POSTGRES_USER:-postgres}"'], { timeoutMs })
+    .catch(() => null);
+  if (owner?.code === 0 && IDENT.test(owner.stdout.trim())) facts.owner = owner.stdout.trim();
+
+  const appPs = await runner.run([...base, "ps", "-q", APP_SERVICE], { env, timeoutMs }).catch(() => null);
+  const appId = appPs?.code === 0 ? firstLine(appPs.stdout) : "";
+  if (appId === "") {
+    facts.appNote = "the app is not running, so its login was not read";
+  } else {
+    const login = await runner.run(["docker", "exec", appId, "sh", "-c", APP_LOGIN_SCRIPT], { timeoutMs }).catch(() => null);
+    const name = login?.code === 0 ? login.stdout.trim() : "";
+    if (IDENT.test(name)) facts.appLogin = name;
+    else facts.appNote = "the app's DATABASE_URL could not be read";
+  }
+
+  if (facts.owner === null) return facts;
+  const server = await runner
+    .run(
+      [
+        "docker",
+        "exec",
+        "-i",
+        "-e",
+        "PGOPTIONS=-c default_transaction_read_only=on",
+        id,
+        "psql",
+        "-X",
+        "-q",
+        "-At",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-v",
+        `app=${facts.appLogin ?? ""}`,
+        "-U",
+        facts.owner,
+        "-d",
+        "postgres",
+      ],
+      { stdin: SERVER_SQL, timeoutMs },
+    )
+    .catch(() => null);
+  const row = server?.code === 0 ? firstLine(server.stdout) : "";
+  const [serverVersion, superuser] = row.split("|");
+  if (serverVersion && /^\d+(\.\d+)*/.test(serverVersion)) {
+    facts.serverVersion = serverVersion.split(" ")[0]!;
+    facts.serverMajor = Number(/^\d+/.exec(serverVersion)![0]);
+  }
+  if (facts.appLogin !== null) {
+    if (superuser === "true") facts.appSuperuser = true;
+    else if (superuser === "false") facts.appSuperuser = false;
+    else facts.appNote = superuser === "missing" ? `no role ${facts.appLogin} on the server` : "the server did not say";
+  }
+  return facts;
+}
+
+/** The commands that move a product's data to the compose file's major, in the words every refusal uses; null when
+ * no script in this release covers the product. */
+export function upgradeCommands(productWord: string, productId: string): { dryRun: string; apply: string } | null {
+  if (!PG_UPGRADE_PRODUCTS.includes(productId)) return null;
+  return {
+    dryRun: `foxden db upgrade --product ${productWord}`,
+    apply: `foxden db upgrade --product ${productWord} --apply`,
+  };
+}

@@ -1,0 +1,507 @@
+/* The graph (design §7.4): the screen, its map, home's constellation, a space's and a page's.
+   Light, in the live graph's colours (the owner): the map is drawn on the page's own white, a white card
+   like every working surface of the canon (§4.3), each space in its hue, and its chrome is the chassis (fx-* and its
+   roles). The map's inks are components/graph/palette.ts's; the inks of the HTML laid over the canvas are made here
+   from the same den canon v9 tokens, and palette.test.ts fails when the two disagree. The three hues are turned in
+   OKLCH, which only palette.ts does: a swatch takes its colour from there. No colour is typed: each is a token or a
+   mix of tokens. */
+
+:root {
+  --lib-graph-canvas: var(--brand-v9-paper);
+  --lib-graph-ink: var(--brand-v9-ink);
+  --lib-graph-muted: var(--brand-v9-muted);
+  /* An agent's ring: the canon's neutral grey mark, never ink (ink is text and "now"). */
+  --lib-graph-ai: var(--brand-v9-grey-mark);
+  /* A space with no colour of its own: the muted ink, darker and quieter than the three hues. */
+  --lib-graph-neutral: var(--brand-v9-muted);
+  /* The time control's bars and a record's rim: the quiet grey of the canon's controls. */
+  --lib-graph-quiet: var(--brand-v9-control-line);
+  --lib-graph-record: var(--brand-v9-grey-soft);
+  --lib-graph-accent: var(--brand-v9-accent);
+  /* A typed link in the key: the muted ink's arrow (on the map, each is its page's colour, deeper). */
+  --lib-graph-typed: var(--brand-v9-muted);
+}
+
+/* ---------- the screen ----------
+   The instrument is the whole page beside the rail, edge to edge, and dark in both themes. Its controls
+   float over it as one glass material, so the chassis roles are re-pointed at the den's ink canvas here:
+   every fx-* control inside (the field, Filter and its panel, the segmented controls, the list) wears
+   the dark cut without a fork. Only brand tokens and mixes of them, as above. */
+.lib-graph-screen, .fx-shell:has(.lib-graph-screen) > .lib-preview-panel, .lib-graph-mini-stage {
+  --fx-ground: var(--lib-graph-canvas);
+  --fx-surface: var(--brand-den-surface-dark);
+  --fx-surface-2: color-mix(in srgb, var(--brand-den-ink-dark) 6%, var(--brand-den-surface-dark));
+  --fx-ink: var(--brand-den-ink-dark);
+  --fx-line: var(--brand-den-border-dark);
+  --fx-line-soft: color-mix(in srgb, var(--brand-den-border-dark) 70%, var(--brand-den-surface-dark));
+  --fx-line-strong: color-mix(in srgb, var(--brand-den-ink-dark) 16%, var(--brand-den-surface-dark));
+  --fx-muted: var(--lib-graph-muted);
+  --fx-muted-soft: color-mix(in srgb, var(--brand-den-ink-dark) 58%, var(--lib-graph-canvas));
+  --fx-accent: var(--brand-accent-dark);
+  --fx-accent-ink: var(--brand-accent-dark);
+  --fx-accent-soft: color-mix(in srgb, var(--brand-accent-dark) 16%, var(--brand-den-surface-dark));
+  --fx-focus: var(--brand-accent-dark);
+  --fx-shadow-sm: 0 1px 2px color-mix(in srgb, var(--brand-machine-ink) 40%, transparent);
+  --fx-shadow-md: 0 4px 16px color-mix(in srgb, var(--brand-machine-ink) 55%, transparent);
+  --fx-shadow-lg: 0 12px 40px color-mix(in srgb, var(--brand-machine-ink) 70%, transparent);
+  /* Dark glass, more opaque than light glass; its lip catches light, so the edge is drawn from the ink. */
+  --fx-material: color-mix(in srgb, var(--brand-den-surface-dark) 74%, transparent);
+  --fx-material-thick: color-mix(in srgb, var(--brand-den-surface-dark) 90%, transparent);
+  --fx-material-edge: color-mix(in srgb, var(--brand-den-ink-dark) 11%, transparent);
+  /* The glass every floating control wears: the stage's pane where it
+     defines one (graph-stage.css), else the dark material above. The hairline and the lip are the ink at 8% and 6%. */
+  --lib-graph-pane: var(--lib-graph-glass, var(--fx-material));
+  --lib-graph-hair: color-mix(in srgb, var(--fx-ink) 8%, transparent);
+  --lib-graph-lip: color-mix(in srgb, var(--fx-ink) 6%, transparent);
+  --lib-graph-lift: 0 12px 40px color-mix(in srgb, var(--lib-graph-stage-rim, var(--brand-machine-ink)) 50%, transparent);
+  /* Where the floating chrome ends on the right: the views and the zoom stack under them. Panels open below it. */
+  --lib-graph-top: 56px;
+  color-scheme: dark; color: var(--fx-ink);
+}
+.lib-graph-screen {
+  /* The screen under the phone and tablet bar (--fx-topbar-h, set under 900px), so the map never runs past the window. */
+  position: relative; box-sizing: border-box; width: 100%; height: calc(100dvh - var(--fx-topbar-h, 0px)); min-height: 480px; overflow: hidden; isolation: isolate;
+  /* The stage is the ground for every view, the List included: its words are drawn for the dark. */
+  background: var(--lib-graph-stage, var(--lib-graph-panel));
+}
+
+/* The one glass: a pane, a hairline, a lit top edge, a long soft shadow. Radius is each control's own. */
+.lib-graph-glass, .lib-graph-capsule, .lib-graph-tool, .lib-graph-card, .lib-graph-tray, .lib-graph-key ul, .lib-graph-key-toggle,
+.lib-graph-tray-toggle, .lib-graph-time, .lib-graph-suggest, .lib-graph-play {
+  border: 1px solid var(--lib-graph-hair); background: var(--lib-graph-pane);
+  -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%);
+  box-shadow: inset 0 1px 0 var(--lib-graph-lip), var(--lib-graph-lift);
+}
+
+/* The bar: the query capsule and its scope sentence at the left, the lenses at the centre, the views at the right. */
+.lib-graph-bar { position: absolute; z-index: 6; top: 12px; left: 12px; right: 12px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 8px 12px; pointer-events: none; }
+.lib-graph-bar > * { pointer-events: auto; }
+.lib-graph-bar-left { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 6px; min-width: 0; pointer-events: none; }
+.lib-graph-bar-left > * { pointer-events: auto; }
+.lib-graph-lens, .lib-graph-views { box-sizing: border-box; padding: 3px; border-radius: 10px; }
+.lib-graph-views { justify-self: end; }
+/* The list is the graph as text, for a keyboard or a screen reader: its door is drawn when it holds focus. */
+.lib-graph-as-list { position: absolute; z-index: 8; top: 12px; left: 12px; }
+.lib-graph-as-list:not(:focus-visible) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* Inside the glass the controls drop their own boxes: one material, never stacked. */
+.lib-graph-glass .fx-seg, .lib-graph-capsule .fx-filter { border-color: transparent; background: color-mix(in srgb, var(--fx-ink) 7%, transparent); }
+.lib-graph-glass .fx-seg { border-radius: 8px; }
+.lib-graph-glass .fx-seg-thumb { background: color-mix(in srgb, var(--fx-ink) 16%, var(--brand-den-surface-dark)); box-shadow: var(--fx-shadow-sm); border-radius: 6px; }
+/* Every lens reads at rest, not only the one chosen; under them, the sentence for the one chosen. */
+.lib-graph-glass .fx-seg-item { color: color-mix(in srgb, var(--fx-ink) 78%, transparent); }
+.lib-graph-glass .fx-seg-item:hover, .lib-graph-glass .fx-seg-item[aria-checked="true"] { color: var(--fx-ink); }
+.lib-graph-lens-help { margin: 6px 8px 3px; white-space: nowrap; color: color-mix(in srgb, var(--fx-ink) 78%, transparent); font-size: var(--fx-text-sm); line-height: 1.4; text-align: center; }
+@media (max-width: 760px) { .lib-graph-lens-help { white-space: normal; text-wrap: balance; } }
+.lib-graph-choose { display: grid; gap: var(--fx-space-3); padding: var(--fx-space-4); }
+.lib-graph-choose ol { display: grid; gap: var(--fx-space-2); margin: 0; padding: 0; list-style: none; }
+.lib-graph-choose li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr); gap: var(--fx-space-2); }
+.lib-graph-choose li > span, .lib-graph-choose li > i { color: var(--fx-muted); }
+.lib-graph-choose li > b { overflow: hidden; font-weight: var(--fx-weight-label); text-overflow: ellipsis; white-space: nowrap; }
+.lib-graph-choose .fx-btn { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.lib-graph-capsule .fx-filter[data-active] { background: var(--fx-accent-soft); }
+/* The lens keys show while the bar is pointed at or held; they stay in each button's name. */
+.lib-graph-lens .fx-seg-hint { display: inline-block; max-width: 0; margin-left: 0; overflow: hidden; vertical-align: bottom; opacity: 0; transition: max-width var(--fx-motion) var(--fx-ease), margin-left var(--fx-motion) var(--fx-ease), opacity var(--fx-motion) var(--fx-ease); }
+.lib-graph-lens:hover .fx-seg-hint, .lib-graph-lens:focus-within .fx-seg-hint { max-width: 2ch; margin-left: 6px; opacity: 1; }
+
+/* The query capsule: chips and the word being typed, the count, Clear, and Filter at its right end. */
+.lib-graph-query { position: relative; box-sizing: border-box; width: 100%; max-width: 560px; min-width: 0; }
+/* It wraps when a query and an active filter do not fit one line (at 1440 the capsule is a third of the bar): Filter
+   and its chips take a second line inside it, where before they slid out from under it and beneath the lenses, and the
+   words typed shrank to nothing. */
+.lib-graph-capsule { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 5px 6px 5px 12px; border-radius: 12px; color: var(--fx-ink); }
+/* The field keeps room for "Find a page" (beside a page's preview it squashed to "Find a pa"); Filter wraps
+   to the capsule's second line before the field gives that up. */
+.lib-graph-capsule-field { display: flex; flex: 1 1 0; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: min(100%, 9rem); overflow: hidden; }
+.lib-graph-capsule-input { flex: 1 1 8rem; min-width: 6rem; min-height: 28px; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fx-text-ui); }
+.lib-graph-capsule-input::placeholder { color: var(--fx-muted-soft); }
+.lib-graph-capsule:focus-within { border-color: color-mix(in srgb, var(--fx-ink) 22%, transparent); }
+.lib-graph-capsule-count { flex: none; white-space: nowrap; padding-inline: 4px; }
+.lib-graph-capsule-filter { flex: none; }
+/* The suggestions: the pages to go to first, then the words that narrow, on the same glass. */
+.lib-graph-suggest { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; box-sizing: border-box; width: max-content; min-width: 280px; max-width: min(420px, calc(100vw - 24px)); max-height: min(22rem, 60dvh); margin: 0; padding: 4px; list-style: none; overflow-y: auto; border-radius: 12px; background: var(--fx-material-thick); }
+.lib-graph-suggest[hidden] { display: none; }
+.lib-graph-suggest-row { list-style: none; }
+.lib-graph-suggest-head { display: block; padding: 6px 10px 2px; color: var(--fx-muted); font-size: var(--fx-text-xs); font-weight: 600; letter-spacing: 0.02em; }
+.lib-graph-suggest-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--fx-weight-label); }
+.lib-graph-suggest-title mark { background: none; color: var(--fx-accent-ink); }
+
+/* The scope sentence: one 12px line of muted ink under the capsule, wrapping to a second rather than cut. Haloed in the
+   stage so a thread under it never cuts a word. */
+.lib-graph-scope {
+  display: block; box-sizing: border-box; max-width: 100%; margin: 0; padding-inline: 4px;
+  color: var(--fx-muted); font-size: 12px; line-height: 18px; font-variant-numeric: tabular-nums;
+  text-shadow: var(--lib-graph-stage-shadow, 0 0 4px var(--lib-graph-canvas));
+}
+.lib-graph-scope b { font-weight: 600; color: var(--fx-ink); }
+/* Its parts are told apart by a dot after each but the last, so a line that wraps never starts with one. */
+.lib-graph-scope > span:not(:last-child)::after { content: " ·"; white-space: pre; }
+/* It breaks between its parts, never inside one, and its two lines come out even. */
+.lib-graph-scope { text-wrap: balance; }
+.lib-graph-scope > :is(b, span) { display: inline-block; margin-right: 6px; white-space: nowrap; }
+
+/* ---------- the map ---------- */
+.lib-graph-stage { position: relative; flex: 1 1 auto; min-height: 420px; overflow: hidden; isolation: isolate; color: var(--lib-graph-muted); background: var(--lib-graph-stage, var(--lib-graph-canvas)); }
+.lib-graph-screen > .lib-graph-stage { position: absolute; inset: 0; min-height: 0; }
+/* No ring round the whole stage for a pointer; a keyboard gets one drawn inside its edge, above the map. */
+.lib-graph-stage:focus { outline: none; }
+.lib-graph-stage:focus-visible::after { content: ""; position: absolute; inset: 0; z-index: 7; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 var(--fx-focus-width) var(--fx-focus); }
+.lib-graph-loading { position: absolute; inset: 0; background: var(--lib-graph-stage, var(--lib-graph-canvas)); }
+.lib-graph-empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; }
+.lib-graph-loading::after { content: ""; position: absolute; inset: 0; background: radial-gradient(30% 30% at 50% 50%, color-mix(in srgb, var(--lib-graph-stage-ink, var(--lib-graph-quiet)) 6%, transparent), transparent 70%); animation: lib-graph-breathe 1.6s var(--fx-ease) infinite alternate; }
+@keyframes lib-graph-breathe { from { opacity: 0.3; } to { opacity: 1; } }
+.lib-graph-view, .lib-graph-canvas { position: absolute; inset: 0; }
+.lib-graph-regions { position: absolute; top: 0; left: 0; pointer-events: none; }
+.lib-graph-canvas { cursor: grab; }
+.lib-graph-canvas:active { cursor: grabbing; }
+/* 3D (orbit.ts): one canvas the size of the view; a page under the pointer sets its own cursor. */
+.lib-graph-orbit { position: absolute; inset: 0; display: block; touch-action: none; }
+
+/* The names of places, laid over the canvas by canvas.ts and thinned so they never collide or repeat. */
+.lib-graph-labels { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.lib-graph-label {
+  position: absolute; top: 0; left: 0; white-space: nowrap; opacity: 0;
+  font-size: var(--fx-text-xs); font-weight: 600; color: var(--lib-graph-muted);
+  text-shadow: 0 0 2px var(--lib-graph-canvas), 0 0 4px var(--lib-graph-canvas), 0 0 8px var(--lib-graph-canvas);
+  transition: opacity 120ms var(--fx-ease);
+}
+/* Sections read first: a space is a chip of the stage's glass with its colour as a dot and its name in the ink at 17px; a branch
+   is a smaller chip, a deeper branch a plain name. Every one keeps the halo above, so a thread under it never cuts a word. */
+.lib-graph-label[data-tier="0"], .lib-graph-label[data-tier="1"] { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--lib-graph-hair); background: color-mix(in srgb, var(--lib-graph-stage-rim, var(--lib-graph-canvas)) 72%, transparent); color: var(--lib-graph-stage-ink, var(--lib-graph-ink)); }
+.lib-graph-label[data-tier="0"] { padding: 4px 12px 4px 10px; border-radius: 999px; font-family: var(--brand-font-display), sans-serif; font-size: 17px; font-weight: 700; letter-spacing: var(--fx-track-title); }
+.lib-graph-label[data-tier="1"] { padding: 2px 9px 2px 8px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.lib-graph-label[data-tier="0"]::before, .lib-graph-label[data-tier="1"]::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--lib-label-hue, var(--lib-graph-muted)); box-shadow: 0 0 8px color-mix(in srgb, var(--lib-label-hue, transparent) 70%, transparent); }
+.lib-graph-label[data-tier="1"]::before { width: 7px; height: 7px; }
+.lib-graph-label[data-tier="2"] { font-weight: 500; color: var(--lib-graph-stage-muted, var(--lib-graph-muted)); }
+.lib-graph-label span { margin-left: 2px; font-family: var(--brand-font-body), sans-serif; font-size: var(--fx-text-xs); font-weight: 500; letter-spacing: 0; color: var(--lib-graph-stage-muted, var(--lib-graph-muted)); font-variant-numeric: tabular-nums; }
+.lib-graph-label[data-shown="true"] { opacity: 1; }
+/* While a page is lit, the places fall back with everything else. */
+.lib-graph-labels[data-dim="true"] .lib-graph-label[data-shown="true"] { opacity: 0.3; }
+
+/* What sits over the map is the glass above; its controls are the chassis' quiet button. */
+.lib-graph-tool, .lib-graph-tray-toggle, .lib-graph-key-toggle, .lib-graph-play, .lib-graph-mini-open {
+  color: var(--fx-ink); cursor: pointer;
+  transition: background-color var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease), transform var(--fx-motion-press) var(--fx-ease);
+}
+.lib-graph-mini-open { border: 1px solid var(--fx-line-strong); background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); }
+.lib-graph-tool:hover, .lib-graph-tray-toggle:hover, .lib-graph-key-toggle:hover, .lib-graph-play:hover { background: color-mix(in srgb, var(--fx-ink) 12%, var(--lib-graph-pane)); border-color: color-mix(in srgb, var(--fx-ink) 18%, transparent); }
+.lib-graph-mini-open:hover { background: var(--fx-hover); border-color: var(--fx-control-line); }
+.lib-graph-tool:active, .lib-graph-tray-toggle:active, .lib-graph-key-toggle:active, .lib-graph-play:active { transform: scale(var(--fx-press-scale)); }
+.lib-graph-stage :focus-visible, .lib-graph-mini :focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+
+/* Fit and zoom: a small icon stack under the views. */
+.lib-graph-zoom { position: absolute; z-index: 3; top: 56px; right: 12px; display: grid; gap: 4px; }
+.lib-graph-tool { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 8px; }
+
+/* The page pointed at, or focused. */
+/* A panel opens under the lenses, which reach past the views' line (to 77px) and would cover its head where they meet
+   it (the graph narrower than about 1210px: a laptop with the sidebar open). */
+.lib-graph-card { position: absolute; z-index: 4; top: 88px; right: 52px; box-sizing: border-box; width: 320px; max-height: calc(100% - 172px); overflow: auto; padding: var(--fx-space-3) var(--fx-space-4); border-radius: 12px; color: var(--fx-ink); font-size: var(--fx-text-sm); }
+.lib-graph-card header { position: relative; padding-right: 24px; }
+.lib-graph-card-path { margin: 0 0 2px; overflow: hidden; color: var(--fx-muted); font-size: var(--fx-text-xs); text-overflow: ellipsis; white-space: nowrap; }
+.lib-graph-card h2 { margin: 0; font-family: var(--brand-font-display), sans-serif; font-size: 16px; font-weight: 600; line-height: var(--fx-leading-title); }
+.lib-graph-card h2 a { color: var(--fx-ink); text-decoration: none; }
+.lib-graph-card h2 a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-graph-card-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 0; color: var(--fx-muted); }
+.lib-graph-card-ai { display: inline-flex; align-items: center; gap: 6px; color: var(--fx-ink); }
+/* An agent: the machine mark (canon 7.6) in the neutral grey mark, as the map's ring is. */
+.lib-graph-card-ai > svg { flex: none; color: var(--lib-graph-ai); }
+.lib-graph-card-close { position: absolute; top: -4px; right: -8px; color: var(--fx-muted); }
+.lib-graph-card-links { display: grid; gap: var(--fx-space-3); margin: var(--fx-space-3) 0 0; padding: var(--fx-space-3) 0 0; list-style: none; border-top: 1px solid var(--lib-graph-hair); }
+.lib-graph-card-links li { display: grid; grid-template-columns: 14px 1fr; gap: 2px 6px; align-items: baseline; }
+.lib-graph-card-way { color: var(--fx-muted); }
+.lib-graph-card-other { justify-self: start; padding: 0; border: 0; background: none; color: var(--fx-ink); font: inherit; font-weight: var(--fx-weight-label); text-align: left; text-decoration: none; cursor: pointer; }
+.lib-graph-card-other:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-graph-card-types { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+/* A typed link's name, and a record's state: the quiet chip, tinted from the card's own ink (the suite's panel is a
+   light ground, and the stage's quiet words on it read at under 2:1). */
+.lib-graph-card-type { justify-self: start; padding: 0 8px; border-radius: var(--fx-radius-pill); background: color-mix(in srgb, var(--fx-ink) 9%, transparent); color: var(--fx-muted); font-size: var(--fx-text-xs); font-weight: 500; line-height: 20px; }
+.lib-graph-card-place { grid-column: 2; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.lib-graph-card-links q { grid-column: 2; display: -webkit-box; overflow: hidden; color: var(--fx-muted); line-height: var(--fx-leading-body); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+/* A line, never a bar that may not resolve: "Loading" while a card's links come, and the way to ask again. */
+.lib-graph-card-status { margin: var(--fx-space-3) 0 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-graph-card-status b { color: var(--fx-ink); font-weight: var(--fx-weight-label); }
+.lib-graph-card-retry { padding: 0; border: 0; background: none; color: var(--fx-ink); font: inherit; font-weight: var(--fx-weight-label); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.lib-graph-card-retry:hover { color: var(--fx-accent-ink); }
+/* Past the first few, a page's other links open in place on its card. */
+.lib-graph-card-more { display: block; margin: var(--fx-space-2) 0 0; padding: 0; border: 0; background: none; color: var(--fx-muted); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--fx-line-strong); text-underline-offset: 3px; cursor: pointer; }
+.lib-graph-card-more:hover { color: var(--lib-graph-ink); text-decoration-color: currentColor; }
+.lib-graph-card footer { margin-top: var(--fx-space-3); }
+
+/* The key: a chip at the bottom left that opens into each mark as the map draws it. Nothing is bound to ? for it. */
+.lib-graph-key { position: absolute; z-index: 3; left: 12px; bottom: 12px; display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 6px; }
+/* Open, the key stands over the pills beside it (the pages not linked yet, the Timeline), which it reaches on a phone. */
+.lib-graph-key:has(> .lib-graph-key-toggle[aria-expanded="true"]) { z-index: 4; }
+.lib-graph-key-toggle { padding: 0 14px; min-height: 32px; border-radius: 8px; font-size: var(--fx-text-sm); font-weight: 500; }
+.lib-graph-key-toggle[aria-expanded="true"] { background: color-mix(in srgb, var(--fx-ink) 12%, var(--lib-graph-pane)); }
+.lib-graph-key ul { display: grid; gap: 6px; margin: 0; padding: 10px 12px; list-style: none; border-radius: 12px; color: var(--fx-ink); font-size: var(--fx-text-sm); }
+.lib-graph-key li { display: flex; align-items: center; gap: 8px; }
+.lib-graph-swatch { box-sizing: border-box; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+/* A square and a diamond of a disc's area, as shapes.ts draws them. */
+.lib-graph-swatch[data-shape="1"] { width: 9px; height: 9px; margin: 0 0.5px; border-radius: 1px; }
+.lib-graph-swatch[data-shape="2"] { width: 9px; height: 9px; margin: 0 0.5px; border-radius: 1px; transform: rotate(45deg); }
+.lib-graph-form { flex: none; color: var(--lib-graph-stage-muted, var(--fx-muted)); }
+.lib-graph-swatch-ring { width: 11px; height: 11px; border: 2px solid; background: transparent; }
+.lib-graph-swatch-agent { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--lib-graph-ai); }
+.lib-graph-swatch-typed { position: relative; width: 16px; height: 2px; border-radius: 1px; background: var(--lib-graph-typed); }
+.lib-graph-swatch-typed::after { content: ""; position: absolute; right: -2px; top: -3px; border: 4px solid transparent; border-left: 5px solid var(--lib-graph-typed); border-right: 0; }
+/* A record in the suite: the grey tile in the neutral's rim, carrying its product's two-letter mark, as the map draws it. */
+.lib-graph-swatch-record { display: grid; place-items: center; width: 22px; height: 22px; margin: 0 -6px; border: 1px solid; color: var(--lib-graph-ink); font-size: 11px; font-weight: 700; line-height: 1; }
+.lib-graph-key-note { max-width: 240px; color: var(--fx-muted); }
+
+/* The pill at the bottom right: the door to Tend. And the tray of pages not linked yet, inside the Tend lens. */
+.lib-graph-tray-toggle { position: absolute; z-index: 3; right: 12px; bottom: 12px; padding: 0 14px; min-height: 32px; border-radius: 8px; font-size: var(--fx-text-sm); font-weight: 500; }
+.lib-graph-tray { position: absolute; z-index: 5; top: 88px; right: 52px; bottom: 56px; box-sizing: border-box; display: flex; flex-direction: column; width: 320px; padding: var(--fx-space-3) var(--fx-space-4); border-radius: 12px; color: var(--fx-ink); font-size: var(--fx-text-sm); }
+.lib-graph-tray header { display: flex; align-items: center; justify-content: space-between; }
+.lib-graph-tray h2 { margin: 0; color: var(--fx-ink); font-family: var(--brand-font-display), sans-serif; font-size: 16px; font-weight: 600; }
+.lib-graph-tray h2 span, .lib-graph-tray h3 span { margin-left: 6px; color: var(--fx-muted); font-family: var(--brand-font-body), sans-serif; font-weight: 400; font-variant-numeric: tabular-nums; }
+.lib-graph-tray header .fx-btn { color: var(--fx-muted); }
+.lib-graph-tray-note { margin: var(--fx-space-2) 0; color: var(--fx-muted); line-height: var(--fx-leading-body); }
+.lib-graph-tray-dust { display: flex; align-items: center; gap: 8px; margin-bottom: var(--fx-space-3); color: var(--fx-ink); }
+.lib-graph-tray-list { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--fx-line-soft); }
+.lib-graph-tray h3 { margin: var(--fx-space-3) 0 var(--fx-space-1); color: var(--fx-ink); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); }
+.lib-graph-tray ul { margin: 0; padding: 0; list-style: none; }
+.lib-graph-tray li { padding: 3px 0; }
+/* The panel's own light text: the graph keeps no --fx-ink-2 of its own, so it read the paper's dark grey. */
+.lib-graph-tray li a { color: var(--fx-ink); text-decoration: none; }
+.lib-graph-tray li a:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-graph-tray-list .fx-btn { margin: var(--fx-space-3) 0; }
+.lib-graph-tray-dust input { accent-color: var(--fx-accent); }
+.lib-graph-tray-files { margin-top: var(--fx-space-3); padding-top: var(--fx-space-2); border-top: 1px solid var(--fx-line-soft); }
+.lib-graph-tray-files summary { color: var(--fx-ink); font-weight: var(--fx-weight-label); cursor: pointer; }
+.lib-graph-tray-files summary span, .lib-graph-tray-files li span { color: var(--fx-muted); font-weight: 400; }
+
+/* The stats line's agents count is a filter: pressed, the map shows what agents wrote. */
+.lib-graph-agents { padding: 0 2px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--fx-line-strong); text-underline-offset: 3px; cursor: pointer; }
+.lib-graph-agents:hover, .lib-graph-agents[aria-pressed="true"] { color: var(--fx-ink); text-decoration-color: currentColor; }
+.lib-graph-agents:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+
+/* The time control, in the Replay lens alone: a glass strip floating at the map's foot, so the map never moves for it.
+   It lifts the key and the pill clear of it. */
+.lib-graph-screen[data-lens="replay"] .lib-graph-key, .lib-graph-screen[data-lens="replay"] .lib-graph-tray-toggle { bottom: 104px; }
+.lib-graph-screen[data-lens="replay"] .lib-graph-tray { bottom: 104px; }
+
+/* The time control: a glass strip at the map's foot, over a little room of its own. Play, the date and what is in view at
+   the playhead; weeks of births as bars that fill with the accent as the playhead passes them (and pop as it does); the
+   playhead a lit line with a bead on it; the speed and the way out at the right. It rises in; the bars rise after it. */
+.lib-graph-time { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 12px; box-sizing: border-box; display: grid; grid-template-columns: auto minmax(120px, auto) minmax(0, 1fr) auto; gap: 8px 18px; align-items: center; max-width: 1040px; margin-inline: auto; padding: 10px 12px 10px 12px; border-radius: 16px; animation: lib-time-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.lib-graph-play { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--fx-accent); color: var(--brand-den-surface-dark, #000); box-shadow: 0 0 0 0 color-mix(in srgb, var(--fx-accent) 50%, transparent), 0 6px 20px color-mix(in srgb, var(--fx-accent) 35%, transparent); }
+.lib-graph-play:hover { background: color-mix(in srgb, var(--fx-accent) 88%, white); border-color: transparent; }
+.lib-graph-time[data-playing] .lib-graph-play { animation: lib-time-beat 1.6s ease-out infinite; }
+.lib-graph-time-read { display: grid; gap: 1px; min-width: 0; font-variant-numeric: tabular-nums; }
+.lib-graph-time-read b { color: var(--fx-ink); font-family: var(--brand-font-display), sans-serif; font-size: 18px; font-weight: 700; letter-spacing: var(--fx-track-title); line-height: 22px; white-space: nowrap; }
+.lib-graph-time-read span { color: var(--fx-muted); font-size: var(--fx-text-xs); white-space: nowrap; }
+.lib-graph-time-end { display: flex; align-items: center; gap: 4px; }
+.lib-graph-speed { min-width: 40px; height: 28px; padding: 0 10px; border: 1px solid var(--lib-graph-hair); border-radius: 999px; background: color-mix(in srgb, var(--fx-ink) 7%, transparent); color: var(--fx-ink); font: inherit; font-size: var(--fx-text-xs); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--fx-motion) var(--fx-ease); }
+.lib-graph-speed:hover { background: color-mix(in srgb, var(--fx-ink) 14%, transparent); }
+.lib-graph-time-end .fx-btn { color: var(--fx-muted); }
+.lib-graph-track { position: relative; height: 54px; min-width: 0; }
+.lib-graph-past { position: absolute; left: 0; top: 0; height: 30px; border-radius: 6px 0 0 6px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fx-accent) 16%, transparent)); }
+/* The bead on the playhead: lit, and glowing. */
+.lib-graph-past::after { content: ""; position: absolute; top: -3px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: var(--fx-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-accent) 28%, transparent), 0 0 14px var(--fx-accent); }
+.lib-graph-bars { position: absolute; left: 0; right: 0; top: 0; height: 28px; display: flex; align-items: flex-end; gap: 2px; padding-top: 2px; }
+.lib-graph-bars i { flex: 1; border-radius: 3px 3px 1px 1px; background: color-mix(in srgb, var(--fx-ink) 14%, transparent); transform-origin: 50% 100%; animation: lib-bar-rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(120ms + var(--i, 0) * 7ms); transition: background-color 240ms var(--fx-ease); }
+.lib-graph-bars i[data-past] { background: linear-gradient(to top, color-mix(in srgb, var(--fx-accent) 55%, transparent), var(--fx-accent)); }
+/* A week the playhead has just passed pops: a quick swell and a flash, then it is part of the past. */
+.lib-graph-bars i[data-past] { animation: lib-bar-rise 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both, lib-bar-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1); animation-delay: calc(120ms + var(--i, 0) * 7ms), 0ms; }
+/* A week agents wrote in: its bar capped in the agent's neutral, as an agent's page is ringed in it. */
+.lib-graph-bars i[data-past][data-ai] { box-shadow: inset 0 2px 0 var(--lib-graph-ai); }
+.lib-graph-range { position: absolute; left: 0; right: 0; top: 20px; width: 100%; height: 16px; margin: 0; background: none; accent-color: var(--fx-accent); cursor: pointer; -webkit-appearance: none; appearance: none; }
+.lib-graph-range::-webkit-slider-runnable-track { height: 1px; background: var(--fx-line-strong); }
+.lib-graph-range::-moz-range-track { height: 1px; background: var(--fx-line-strong); }
+.lib-graph-range::-webkit-slider-thumb { -webkit-appearance: none; width: 3px; height: 34px; margin-top: -26px; border-radius: 2px; background: var(--fx-accent); box-shadow: 0 0 10px color-mix(in srgb, var(--fx-accent) 70%, transparent); }
+.lib-graph-range::-moz-range-thumb { width: 3px; height: 34px; border: 0; border-radius: 2px; background: var(--fx-accent); box-shadow: 0 0 10px color-mix(in srgb, var(--fx-accent) 70%, transparent); }
+.lib-graph-axis { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; color: var(--fx-muted); font-size: var(--fx-text-xs); font-variant-numeric: tabular-nums; }
+@keyframes lib-time-in { from { opacity: 0; transform: translateY(18px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes lib-bar-rise { from { transform: scaleY(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes lib-bar-pop { 0% { transform: scaleY(1.28); filter: brightness(1.9); } 100% { transform: none; filter: none; } }
+@keyframes lib-time-beat { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--fx-accent) 55%, transparent), 0 6px 20px color-mix(in srgb, var(--fx-accent) 35%, transparent); } 70%, 100% { box-shadow: 0 0 0 14px transparent, 0 6px 20px color-mix(in srgb, var(--fx-accent) 35%, transparent); } }
+
+/* The door to the time control, at the foot of the map: a glass pill that brings it back. */
+.lib-graph-timeline-open { position: absolute; z-index: 3; bottom: 12px; left: 50%; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px 0 14px; transform: translateX(-50%); border: 1px solid var(--lib-graph-hair); border-radius: 999px; background: var(--lib-graph-pane); -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); box-shadow: inset 0 1px 0 var(--lib-graph-lip), var(--lib-graph-lift); color: var(--fx-ink); font: inherit; font-size: var(--fx-text-sm); font-weight: 500; cursor: pointer; animation: lib-time-pill 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transition: background-color var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease); }
+.lib-graph-timeline-open:hover { background: color-mix(in srgb, var(--fx-ink) 12%, var(--lib-graph-pane)); border-color: color-mix(in srgb, var(--fx-ink) 20%, transparent); }
+.lib-graph-timeline-open svg { color: var(--fx-accent); }
+@keyframes lib-time-pill { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* ---------- the list ---------- */
+.lib-graph-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 var(--fx-space-4) var(--fx-space-4); }
+.lib-graph-list > ul { margin: 0; padding: 0; list-style: none; }
+.lib-graph-list li { padding: var(--fx-space-3) 0; border-bottom: 1px solid var(--fx-line-soft); }
+.lib-graph-list-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--fx-space-3); }
+.lib-graph-list-title { color: var(--fx-ink); font-weight: var(--fx-weight-label); text-decoration: none; }
+.lib-graph-list-title:hover { color: var(--fx-accent-ink); text-decoration: underline; }
+.lib-graph-list-meta { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-graph-list p { margin: var(--fx-space-1) 0 0; color: var(--fx-ink); font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); }
+.lib-graph-list p > span:first-child { color: var(--fx-muted); margin-right: 4px; }
+.lib-graph-list p a { color: var(--fx-ink); }
+.lib-graph-list > .fx-btn { margin-top: var(--fx-space-3); }
+
+/* The list is the text twin: it sits under the bar, which floats as it does over the map. */
+.lib-graph-screen[data-view="list"] { display: flex; flex-direction: column; }
+.lib-graph-screen[data-view="list"] > .lib-graph-list { padding-top: 112px; }
+
+/* ---------- motion ----------
+   The card and the tray slide in 16px with a fade over 200ms, only when something is focused, and the places'
+   names fade over 120ms. The positions never move for any of it, and all of it is off under reduced motion. */
+@keyframes lib-graph-slide { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+.lib-graph-card[data-pinned], .lib-graph-card[data-slide], .lib-graph-tray { animation: lib-graph-slide 200ms var(--fx-ease) both; }
+
+@media (max-width: 1100px) {
+  .lib-graph-bar { grid-template-columns: minmax(0, 1fr) auto; }
+  .lib-graph-lens { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: 100%; overflow-x: auto; }
+  /* The lenses are a second line (ending by 171px), so a panel opens under that. */
+  .lib-graph-card, .lib-graph-tray { top: 184px; }
+  .lib-graph-card { max-height: calc(100% - 268px); }
+}
+@media (max-width: 700px) {
+  .lib-graph-screen { min-height: 560px; }
+  .lib-graph-bar { grid-template-columns: minmax(0, 1fr); left: 8px; right: 8px; top: 8px; }
+  .lib-graph-views { grid-row: 3; justify-self: start; }
+  .lib-graph-lens { grid-row: 2; }
+  .lib-graph-capsule-count { display: none; }
+  /* A phone gives the map the room: the counts stay for a screen reader, the lenses and the views share what is left. */
+  .lib-graph-scope { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lib-graph-zoom { top: auto; bottom: 56px; }
+  .lib-graph-card { left: 8px; right: 52px; top: auto; bottom: 56px; width: auto; max-height: 48%; }
+  /* Under the bar's three lines (the views end by 217px). */
+  .lib-graph-tray { top: 228px; left: 8px; right: 52px; width: auto; }
+  .lib-graph-time { left: 8px; right: 8px; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .lib-graph-track { grid-column: 1 / -1; grid-row: 2; }
+  /* The key and the unlinked pages' toggle fill the bottom row (phone.css): the timeline's pill sits just above it. */
+  .lib-graph-timeline-open { bottom: 64px; }
+  .lib-graph-screen[data-view="list"] > .lib-graph-list { padding-top: 188px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lib-graph-loading::after { animation: none; }
+  .lib-graph-label, .lib-graph-lens .fx-seg-hint { transition: none; }
+  .lib-graph-card[data-pinned], .lib-graph-card[data-slide], .lib-graph-tray { animation: none; }
+}
+
+/* ---------- the small maps: home's constellation, a space's, a page's local graph ----------
+   The same white card as the screen's; a constellation's words and its way to the whole graph are a line of their
+   own above the map, so nothing the map draws sits under them. */
+.lib-graph-mini { position: relative; }
+.lib-graph-mini-stage {
+  position: relative; display: flex; flex-direction: column; overflow: hidden; isolation: isolate;
+  border-radius: var(--fx-radius-lg); color: var(--lib-graph-stage-muted);
+  /* The same dark stage as the graph screen (owner): the map's inks are made for it, and were unreadable on white. */
+  background: var(--lib-graph-stage);
+}
+.lib-graph-mini-stage > .lib-graph-canvas { position: relative; inset: auto; flex: 1 1 auto; min-height: 0; cursor: pointer; }
+/* Its way to the whole graph: the control's corner, as every button is, never a pill. */
+.lib-graph-mini-open { position: absolute; z-index: 3; right: 10px; bottom: 10px; padding: 4px 12px; border-radius: var(--fx-radius); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); line-height: 20px; text-decoration: none; white-space: nowrap; }
+
+.lib-graph-band { margin-top: var(--fx-space-5); }
+.lib-graph-band .lib-graph-mini-stage { height: clamp(300px, 46vh, 460px); }
+.lib-graph-band-text { order: -1; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px var(--fx-space-3); min-height: 30px; padding: 10px 10px 4px 16px; }
+.lib-graph-band-text .lib-graph-mini-open { position: static; }
+/* Its key: what changed lately is drawn a deeper cut of its colour on the map, and keyed by such a dot (its colour from palette.ts). */
+.lib-graph-band-key { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--lib-graph-stage-muted); font-size: var(--fx-text-sm); }
+.lib-graph-band-key i { width: 7px; height: 7px; border-radius: 50%; }
+/* Next to no links: one line in place of the map, and the way on. */
+.lib-graph-few { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-4); padding: 10px 10px 10px 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-graph-few > p { flex: 1 1 200px; margin: 0; }
+.lib-graph-few > .lib-graph-mini-open { position: static; }
+
+/* A space: its tree beside its constellation. */
+.lib-space-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: var(--fx-space-6); align-items: start; }
+.lib-space-body > .lib-graph-band { position: sticky; top: var(--fx-space-6); margin-top: var(--fx-space-8); }
+.lib-space-body > .lib-graph-band .lib-graph-mini-stage { height: 300px; }
+
+/* A page: its local graph beside what links here, under the doc. */
+.lib-connections-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--fx-space-5); align-items: start; }
+.lib-connections-grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); max-width: 560px; }
+.lib-connections-list h3 { margin: 0 0 var(--fx-space-2); color: var(--fx-muted); font-size: var(--fx-text-sm); font-weight: var(--fx-weight-label); }
+.lib-graph-local .lib-graph-mini-stage { height: 260px; }
+.lib-graph-mini-head { display: flex; align-items: center; justify-content: space-between; gap: var(--fx-space-2); margin-bottom: var(--fx-space-2); }
+.lib-graph-mini-count { color: var(--fx-muted); font-size: var(--fx-text-sm); }
+
+@media (max-width: 900px) {
+  .lib-space-body { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lib-space-body > .lib-graph-band { position: static; order: -1; margin-top: var(--fx-space-5); }
+  .lib-space-body > .lib-graph-band .lib-graph-mini-stage { height: 200px; }
+}
+@media (max-width: 700px) {
+  .lib-connections-grid { grid-template-columns: minmax(0, 1fr); }
+  .lib-graph-band .lib-graph-mini-stage { height: 220px; }
+  .lib-graph-local .lib-graph-mini-stage { height: 240px; }
+}
+
+/* A space's colour, chosen in its settings. */
+.lib-colour-choice { display: inline-flex; align-items: center; gap: 8px; }
+.lib-colour-choice .lib-graph-swatch { width: 11px; height: 11px; box-shadow: 0 0 0 2px var(--lib-graph-canvas); }
+
+/* The points travelling along links, and every page's and typed link's name, over sigma's own canvases. */
+.lib-graph-flow, .lib-graph-ink { position: absolute; top: 0; left: 0; z-index: 1; pointer-events: none; }
+
+/* ---------- the page held, drawn at its cube (3D) ----------
+   The card is not a column at the side: it stands beside the cube it is about, on a hairline from the cube's edge, and
+   follows it through every turn and flight (orbit.ts `setAnchor` writes its place each frame; React never moves it).
+   It opens from the cube: a small scale and fade from the hairline's end. */
+.lib-graph-anchor { position: absolute; z-index: 4; top: 0; left: 0; width: 300px; max-width: calc(100% - 24px); visibility: hidden; will-change: transform; pointer-events: none; }
+.lib-graph-anchor > * { pointer-events: auto; }
+.lib-graph-anchor .lib-graph-card { position: relative; top: auto; right: auto; width: 100%; max-height: min(60dvh, 480px); animation: lib-graph-pop 240ms var(--lib-graph-ease, cubic-bezier(0.2, 0.8, 0.2, 1)) both; transform-origin: 0 var(--lib-anchor-y, 24px); }
+.lib-graph-anchor[data-side="left"] .lib-graph-card { transform-origin: 100% var(--lib-anchor-y, 24px); }
+/* The hairline: from the card's edge to the cube's, ending in a point on the cube. */
+.lib-graph-anchor::before, .lib-graph-anchor::after { content: ""; position: absolute; pointer-events: none; top: var(--lib-anchor-y, 24px); }
+.lib-graph-anchor::before { height: 1px; width: var(--lib-anchor-reach, 0px); background: linear-gradient(90deg, color-mix(in srgb, var(--fx-ink) 40%, transparent), color-mix(in srgb, var(--fx-ink) 10%, transparent)); }
+.lib-graph-anchor[data-side="left"]::before { left: 100%; }
+.lib-graph-anchor:not([data-side="left"])::before { right: 100%; }
+.lib-graph-anchor::after { content: ""; position: absolute; pointer-events: none; top: var(--lib-anchor-y, 24px); }
+.lib-graph-anchor::before { height: 1px; width: var(--lib-anchor-reach, 0px); background: linear-gradient(90deg, color-mix(in srgb, var(--fx-ink) 40%, transparent), color-mix(in srgb, var(--fx-ink) 10%, transparent)); }
+.lib-graph-anchor[data-side="left"]::before { right: 100%; transform: scaleX(-1); transform-origin: 100% 50%; }
+.lib-graph-anchor:not([data-side="left"])::before { right: 100%; left: auto; transform: scaleX(-1); }
+.lib-graph-anchor::after { width: 5px; height: 5px; margin-top: -2px; border-radius: 50%; background: var(--lib-graph-stage-select, var(--fx-ink)); box-shadow: 0 0 10px var(--lib-graph-stage-bloom, transparent); }
+.lib-graph-anchor:not([data-side="left"])::after { right: calc(100% + var(--lib-anchor-reach, 0px) - 2px); }
+.lib-graph-anchor[data-side="left"]::after { left: calc(100% + var(--lib-anchor-reach, 0px) - 2px); }
+@keyframes lib-graph-pop { from { opacity: 0; transform: scale(0.94) translateX(-10px); } to { opacity: 1; transform: none; } }
+.lib-graph-anchor[data-side="left"] .lib-graph-card { animation-name: lib-graph-pop-left; }
+@keyframes lib-graph-pop-left { from { opacity: 0; transform: scale(0.94) translateX(10px); } to { opacity: 1; transform: none; } }
+
+/* ---------- the top bar steps aside, the page panel wears the graph ----------
+   The graph is the whole window (den-v9.css hides the shell's bar here). A page opened from it is read in the graph's own
+   glass, floating over the map's right rather than taking a column from it: the map does not resize for it, so nothing
+   reflows while it comes and goes; the controls that sit at the right slide clear of it. The panel's roles are re-pointed
+   at the stage's ink above, so every control and the page's own text inside it wear the dark cut with no fork. */
+@media (min-width: 900px) {
+  .fx-shell:has(.lib-graph-screen) { --lib-graph-panel-w: min(var(--lib-preview-w, clamp(360px, 34vw, 560px)), calc(100vw - 420px)); }
+  .fx-shell:has(.lib-graph-screen) > .lib-preview-panel {
+    position: fixed; z-index: 40; top: 12px; right: 12px; bottom: 12px; height: auto; flex: none; width: var(--lib-graph-panel-w);
+    border: 1px solid var(--lib-graph-hair); border-radius: 16px;
+    background: color-mix(in srgb, var(--lib-graph-stage-rim) 84%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+    box-shadow: inset 0 1px 0 var(--lib-graph-lip), 0 24px 64px color-mix(in srgb, var(--lib-graph-stage-rim) 80%, transparent);
+    animation: lib-graph-panel-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .fx-shell:has(.lib-graph-screen) > .lib-preview-panel[data-leaving] { animation: lib-graph-panel-out 200ms cubic-bezier(0.4, 0, 1, 1) both; pointer-events: none; }
+  .fx-shell:has(.lib-graph-screen) > .lib-preview-panel .lib-preview-panel-head { border-bottom-color: var(--lib-graph-hair); }
+  .fx-shell:has(.lib-graph-screen) > .lib-preview-panel .lib-preview-panel-title { font-size: 22px; }
+  .fx-shell:has(.lib-graph-screen) > .lib-preview-panel .lib-preview-panel-wait { background: linear-gradient(90deg, color-mix(in srgb, var(--fx-ink) 5%, transparent), color-mix(in srgb, var(--fx-ink) 12%, transparent), color-mix(in srgb, var(--fx-ink) 5%, transparent)); background-size: 200% 100%; animation: lib-graph-shimmer 1.4s linear infinite; }
+  /* The map's controls move clear of the panel as it opens. */
+  .lib-graph-bar, .lib-graph-zoom, .lib-graph-tray-toggle, .lib-graph-time, .lib-graph-card:not(.lib-graph-anchor .lib-graph-card), .lib-graph-tray { transition: right 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .fx-shell:has(.lib-graph-screen):has(> .lib-preview-panel:not([data-leaving])) .lib-graph-bar { right: calc(var(--lib-graph-panel-w) + 24px); }
+  .fx-shell:has(.lib-graph-screen):has(> .lib-preview-panel:not([data-leaving])) .lib-graph-zoom { right: calc(var(--lib-graph-panel-w) + 24px); }
+  .fx-shell:has(.lib-graph-screen):has(> .lib-preview-panel:not([data-leaving])) .lib-graph-tray-toggle { right: calc(var(--lib-graph-panel-w) + 24px); }
+  .fx-shell:has(.lib-graph-screen):has(> .lib-preview-panel:not([data-leaving])) .lib-graph-time { right: calc(var(--lib-graph-panel-w) + 24px); margin-inline: 0; }
+  .fx-shell:has(.lib-graph-screen):has(> .lib-preview-panel:not([data-leaving])) .lib-graph-timeline-open { left: calc((100% - var(--lib-graph-panel-w) - 24px) / 2); }
+  .fx-shell:has(.lib-graph-screen):has(> .lib-preview-panel:not([data-leaving])) .lib-graph-card:not(.lib-graph-anchor .lib-graph-card), .fx-shell:has(.lib-graph-screen):has(> .lib-preview-panel:not([data-leaving])) .lib-graph-tray { right: calc(var(--lib-graph-panel-w) + 64px); }
+}
+@keyframes lib-graph-panel-in { from { opacity: 0; transform: translateX(32px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes lib-graph-panel-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(24px) scale(0.985); } }
+@keyframes lib-graph-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .lib-graph-anchor .lib-graph-card, .fx-shell:has(.lib-graph-screen) > .lib-preview-panel, .fx-shell:has(.lib-graph-screen) > .lib-preview-panel .lib-preview-panel-wait { animation: none; }
+  .lib-graph-bar, .lib-graph-zoom, .lib-graph-tray-toggle, .lib-graph-tray { transition: none; }
+  .lib-graph-time, .lib-graph-time[data-playing] .lib-graph-play, .lib-graph-bars i, .lib-graph-bars i[data-past], .lib-graph-timeline-open { animation: none; }
+}
+
+/* The head of a lens panel (Path, Tend): its name and the way out, held at the top as the panel scrolls. */
+.lib-graph-card-bar { position: sticky; z-index: 2; top: calc(-1 * var(--fx-space-3)); display: flex; align-items: flex-start; justify-content: space-between; gap: var(--fx-space-3); margin: calc(-1 * var(--fx-space-3)) calc(-1 * var(--fx-space-4)) var(--fx-space-3); padding: var(--fx-space-3) var(--fx-space-3) var(--fx-space-2) var(--fx-space-4); border-bottom: 1px solid var(--lib-graph-hair); background: color-mix(in srgb, var(--lib-graph-stage-rim, var(--fx-surface)) 94%, transparent); }
+.lib-graph-card-bar h2 { margin: 0; font-size: 16px; }
+.lib-graph-card-bar p { margin: 2px 0 0; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.lib-graph-card-bar .fx-btn { flex: none; color: var(--fx-muted); }
+
+/* Each row of the key is its switch: a click hides what it names, and the row stays, faded, to bring it back. */
+.lib-graph-key-row { display: flex; align-items: center; gap: 8px; width: 100%; margin: -2px -4px; padding: 2px 4px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: opacity 120ms var(--fx-ease), background-color 120ms var(--fx-ease); }
+.lib-graph-key-row:hover { background: color-mix(in srgb, var(--fx-ink) 8%, transparent); }
+.lib-graph-key-row:focus-visible { outline: 2px solid var(--fx-focus); outline-offset: 1px; }
+.lib-graph-key-row[data-off] { opacity: 0.45; text-decoration: line-through; }

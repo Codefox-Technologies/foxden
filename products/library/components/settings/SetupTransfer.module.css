@@ -1,0 +1,39 @@
+/* Settings, Setup file: the preview's changes. Chassis roles only. */
+
+.changes {
+  display: grid;
+  gap: var(--fx-space-4);
+  max-height: 55vh;
+  margin-top: var(--fx-space-3);
+  overflow-y: auto;
+}
+
+.changes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius);
+}
+
+.change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--fx-space-1) var(--fx-space-3);
+  padding: var(--fx-space-2) var(--fx-space-3);
+  font-size: var(--fx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.change + .change {
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.warnings {
+  margin: 0;
+  padding: var(--fx-space-2) var(--fx-space-3) var(--fx-space-2) var(--fx-space-5);
+  border-left: 3px solid var(--fx-warn);
+  background: var(--fx-surface-2);
+  border-radius: 0 var(--fx-radius) var(--fx-radius) 0;
+}

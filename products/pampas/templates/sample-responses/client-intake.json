@@ -1,0 +1,902 @@
+[
+  {
+    "answers": {
+      "name": "Avery North",
+      "email": "avery.north@example.com",
+      "organisation": "Harbor Metrics",
+      "role": "Operations lead",
+      "service": "strategy",
+      "current_situation": "The team has grown quickly and the current handover process now depends on scattered documents.",
+      "desired_outcome": "A clear operating plan with owners, milestones and decisions that the whole team can use.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "Handover preparation takes less than one hour.",
+      "dependencies": "The finance lead must approve spend and the data supplier needs two weeks of notice.",
+      "budget_band": "under_10k",
+      "deadline_known": true,
+      "target_date": "2026-09-10",
+      "decision_makers": "The founder makes the final decision after input from product and finance.",
+      "working_style": [
+        "workshops",
+        "weekly"
+      ],
+      "contact_preference": "email",
+      "anything_else": "Please include the person who will own the work after handover."
+    },
+    "submittedAgoDays": 0
+  },
+  {
+    "answers": {
+      "name": "Rowan Field",
+      "email": "rowan.field@example.com",
+      "organisation": "Cedar Studio",
+      "role": "Product director",
+      "service": "design",
+      "current_situation": "Customer requests arrive through several channels and nobody has one reliable view of priorities.",
+      "desired_outcome": "A regional rollout plan that protects the core experience while meeting local requirements.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "Every active request has one owner and a visible next step.",
+      "dependencies": "The internal team can provide access, but the current vendor owns part of the documentation.",
+      "budget_band": "10k_25k",
+      "deadline_known": false,
+      "decision_makers": "The programme sponsor and operations lead approve scope together.",
+      "working_style": [
+        "async",
+        "weekly"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1001",
+      "anything_else": "A short written outline before the call would help us prepare."
+    },
+    "submittedAgoDays": 1
+  },
+  {
+    "answers": {
+      "name": "Quinn Harbor",
+      "email": "quinn.harbor@example.com",
+      "organisation": "Northline Systems",
+      "role": "Founder",
+      "service": "engineering",
+      "current_situation": "A successful pilot needs to become a stable service without losing the speed of the small team.",
+      "desired_outcome": "An evidence-based recommendation that separates urgent risks from improvements that can wait.",
+      "priorities": [
+        "cost",
+        "quality",
+        "speed",
+        "autonomy"
+      ],
+      "success_metric": "The team completes two clean releases without emergency support.",
+      "dependencies": "The launch depends on a policy review and a scheduled customer communication window.",
+      "budget_band": "25k_75k",
+      "deadline_known": true,
+      "target_date": "2026-11-12",
+      "decision_makers": "The leadership team approves budget; the product director owns day-to-day decisions.",
+      "working_style": [
+        "embedded",
+        "workshops"
+      ],
+      "contact_preference": "video",
+      "anything_else": "We can share detailed process maps once confidentiality terms are in place."
+    },
+    "submittedAgoDays": 2
+  },
+  {
+    "answers": {
+      "name": "Morgan Vale",
+      "email": "morgan.vale@example.com",
+      "organisation": "Vale Operations",
+      "role": "Programme manager",
+      "service": "operations",
+      "current_situation": "The operating model was designed for one market and now has to support three regions.",
+      "desired_outcome": "A completed migration with rehearsed rollback steps and a confident internal owner.",
+      "priorities": [
+        "autonomy",
+        "quality",
+        "speed",
+        "cost"
+      ],
+      "success_metric": "All three regional teams complete the same core workflow.",
+      "dependencies": "No external dependency; the main constraint is availability from subject-matter experts.",
+      "budget_band": "75k_plus",
+      "deadline_known": true,
+      "target_date": "2026-12-13",
+      "decision_makers": "The department head is accountable and two team leads provide subject input.",
+      "working_style": [
+        "async"
+      ],
+      "contact_preference": "email",
+      "anything_else": "The team works across three time zones, so written decisions matter."
+    },
+    "submittedAgoDays": 3
+  },
+  {
+    "answers": {
+      "name": "Jordan Pike",
+      "email": "jordan.pike@example.com",
+      "organisation": "Fieldwork Labs",
+      "role": "Technology lead",
+      "service": "mixed",
+      "current_situation": "Reporting takes two days each month because data is copied between tools by hand.",
+      "desired_outcome": "A production-ready service with documented deployment, monitoring and support responsibilities.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "Monthly reporting is ready by the second working day.",
+      "dependencies": "A parallel brand project will supply final copy and visual assets.",
+      "budget_band": "not_set",
+      "deadline_known": false,
+      "decision_makers": "Procurement approves the supplier while the technology lead approves the approach.",
+      "working_style": [
+        "workshops",
+        "embedded",
+        "weekly"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1004",
+      "anything_else": "We are open to narrowing the first phase if that creates a faster proof point."
+    },
+    "submittedAgoDays": 4
+  },
+  {
+    "answers": {
+      "name": "Taylor Moss",
+      "email": "taylor.moss@example.com",
+      "organisation": "Moss & Pine",
+      "role": "Operations lead",
+      "service": "strategy",
+      "current_situation": "The existing website no longer explains the full service or supports qualified enquiries well.",
+      "desired_outcome": "A focused website journey that helps the right prospects understand the offer and take the next step.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "Qualified enquiry completion increases without lowering fit.",
+      "dependencies": "The finance lead must approve spend and the data supplier needs two weeks of notice.",
+      "budget_band": "under_10k",
+      "deadline_known": true,
+      "target_date": "2026-10-15",
+      "decision_makers": "The founder makes the final decision after input from product and finance.",
+      "working_style": [
+        "workshops",
+        "weekly"
+      ],
+      "contact_preference": "video",
+      "anything_else": "Please include the person who will own the work after handover."
+    },
+    "submittedAgoDays": 5
+  },
+  {
+    "answers": {
+      "name": "Casey Brook",
+      "email": "casey.brook@example.com",
+      "organisation": "Brook Platform",
+      "role": "Product director",
+      "service": "design",
+      "current_situation": "A new leadership team needs an independent view before committing to the next delivery phase.",
+      "desired_outcome": "A shared lifecycle model with reporting that teams trust and can explain.",
+      "priorities": [
+        "cost",
+        "quality",
+        "speed",
+        "autonomy"
+      ],
+      "success_metric": "Leadership approves the next phase using the final recommendation.",
+      "dependencies": "The internal team can provide access, but the current vendor owns part of the documentation.",
+      "budget_band": "10k_25k",
+      "deadline_known": true,
+      "target_date": "2026-11-16",
+      "decision_makers": "The programme sponsor and operations lead approve scope together.",
+      "working_style": [
+        "async",
+        "weekly"
+      ],
+      "contact_preference": "email",
+      "anything_else": "A short written outline before the call would help us prepare."
+    },
+    "submittedAgoDays": 7
+  },
+  {
+    "answers": {
+      "name": "Riley Stone",
+      "email": "riley.stone@example.com",
+      "organisation": "Stonepath Digital",
+      "role": "Founder",
+      "service": "engineering",
+      "current_situation": "The service works, but routine changes require too many approvals and repeated manual checks.",
+      "desired_outcome": "One dependable workflow that reduces duplicate work and makes progress visible to leadership.",
+      "priorities": [
+        "autonomy",
+        "quality",
+        "speed",
+        "cost"
+      ],
+      "success_metric": "Routine changes move from request to approval within two days.",
+      "dependencies": "The launch depends on a policy review and a scheduled customer communication window.",
+      "budget_band": "25k_75k",
+      "deadline_known": false,
+      "decision_makers": "The leadership team approves budget; the product director owns day-to-day decisions.",
+      "working_style": [
+        "embedded",
+        "workshops"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1007",
+      "anything_else": "We can share detailed process maps once confidentiality terms are in place."
+    },
+    "submittedAgoDays": 8
+  },
+  {
+    "answers": {
+      "name": "Devon Birch",
+      "email": "devon.birch@example.com",
+      "organisation": "Birch Ledger",
+      "role": "Programme manager",
+      "service": "operations",
+      "current_situation": "Different teams use different definitions for the same customer stages and results are hard to compare.",
+      "desired_outcome": "Automated monthly reporting with a traceable source for every figure.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "Weekly reports reconcile across sales, service and finance.",
+      "dependencies": "No external dependency; the main constraint is availability from subject-matter experts.",
+      "budget_band": "75k_plus",
+      "deadline_known": true,
+      "target_date": "2026-09-18",
+      "decision_makers": "The department head is accountable and two team leads provide subject input.",
+      "working_style": [
+        "async"
+      ],
+      "contact_preference": "video",
+      "anything_else": "The team works across three time zones, so written decisions matter."
+    },
+    "submittedAgoDays": 10
+  },
+  {
+    "answers": {
+      "name": "Jamie Lake",
+      "email": "jamie.lake@example.com",
+      "organisation": "Lakehouse Tools",
+      "role": "Technology lead",
+      "service": "mixed",
+      "current_situation": "A supplier change creates a fixed migration window and the internal team needs specialist support.",
+      "desired_outcome": "A simpler approval path with clear controls and fewer handoffs for routine changes.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "The migration completes inside the agreed maintenance window.",
+      "dependencies": "A parallel brand project will supply final copy and visual assets.",
+      "budget_band": "not_set",
+      "deadline_known": true,
+      "target_date": "2026-10-19",
+      "decision_makers": "Procurement approves the supplier while the technology lead approves the approach.",
+      "working_style": [
+        "workshops",
+        "embedded",
+        "weekly"
+      ],
+      "contact_preference": "email",
+      "anything_else": "We are open to narrowing the first phase if that creates a faster proof point."
+    },
+    "submittedAgoDays": 12
+  },
+  {
+    "answers": {
+      "name": "Cameron Reed",
+      "email": "cameron.reed@example.com",
+      "organisation": "Harbor Metrics",
+      "role": "Operations lead",
+      "service": "strategy",
+      "current_situation": "The team has grown quickly and the current handover process now depends on scattered documents.",
+      "desired_outcome": "A clear operating plan with owners, milestones and decisions that the whole team can use.",
+      "priorities": [
+        "cost",
+        "quality",
+        "speed",
+        "autonomy"
+      ],
+      "success_metric": "Handover preparation takes less than one hour.",
+      "dependencies": "The finance lead must approve spend and the data supplier needs two weeks of notice.",
+      "budget_band": "under_10k",
+      "deadline_known": false,
+      "decision_makers": "The founder makes the final decision after input from product and finance.",
+      "working_style": [
+        "workshops",
+        "weekly"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1010",
+      "anything_else": "Please include the person who will own the work after handover."
+    },
+    "submittedAgoDays": 14
+  },
+  {
+    "answers": {
+      "name": "Skyler West",
+      "email": "skyler.west@example.com",
+      "organisation": "Cedar Studio",
+      "role": "Product director",
+      "service": "design",
+      "current_situation": "Customer requests arrive through several channels and nobody has one reliable view of priorities.",
+      "desired_outcome": "A regional rollout plan that protects the core experience while meeting local requirements.",
+      "priorities": [
+        "autonomy",
+        "quality",
+        "speed",
+        "cost"
+      ],
+      "success_metric": "Every active request has one owner and a visible next step.",
+      "dependencies": "The internal team can provide access, but the current vendor owns part of the documentation.",
+      "budget_band": "10k_25k",
+      "deadline_known": true,
+      "target_date": "2026-12-21",
+      "decision_makers": "The programme sponsor and operations lead approve scope together.",
+      "working_style": [
+        "async",
+        "weekly"
+      ],
+      "contact_preference": "video",
+      "anything_else": "A short written outline before the call would help us prepare."
+    },
+    "submittedAgoDays": 15
+  },
+  {
+    "answers": {
+      "name": "Robin Frost",
+      "email": "robin.frost@example.com",
+      "organisation": "Northline Systems",
+      "role": "Founder",
+      "service": "engineering",
+      "current_situation": "A successful pilot needs to become a stable service without losing the speed of the small team.",
+      "desired_outcome": "An evidence-based recommendation that separates urgent risks from improvements that can wait.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "The team completes two clean releases without emergency support.",
+      "dependencies": "The launch depends on a policy review and a scheduled customer communication window.",
+      "budget_band": "25k_75k",
+      "deadline_known": true,
+      "target_date": "2026-09-22",
+      "decision_makers": "The leadership team approves budget; the product director owns day-to-day decisions.",
+      "working_style": [
+        "embedded",
+        "workshops"
+      ],
+      "contact_preference": "email",
+      "anything_else": "We can share detailed process maps once confidentiality terms are in place."
+    },
+    "submittedAgoDays": 17
+  },
+  {
+    "answers": {
+      "name": "Parker Glen",
+      "email": "parker.glen@example.com",
+      "organisation": "Vale Operations",
+      "role": "Programme manager",
+      "service": "operations",
+      "current_situation": "The operating model was designed for one market and now has to support three regions.",
+      "desired_outcome": "A completed migration with rehearsed rollback steps and a confident internal owner.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "All three regional teams complete the same core workflow.",
+      "dependencies": "No external dependency; the main constraint is availability from subject-matter experts.",
+      "budget_band": "75k_plus",
+      "deadline_known": false,
+      "decision_makers": "The department head is accountable and two team leads provide subject input.",
+      "working_style": [
+        "async"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1013",
+      "anything_else": "The team works across three time zones, so written decisions matter."
+    },
+    "submittedAgoDays": 19
+  },
+  {
+    "answers": {
+      "name": "Ellis Shore",
+      "email": "ellis.shore@example.com",
+      "organisation": "Fieldwork Labs",
+      "role": "Technology lead",
+      "service": "mixed",
+      "current_situation": "Reporting takes two days each month because data is copied between tools by hand.",
+      "desired_outcome": "A production-ready service with documented deployment, monitoring and support responsibilities.",
+      "priorities": [
+        "cost",
+        "quality",
+        "speed",
+        "autonomy"
+      ],
+      "success_metric": "Monthly reporting is ready by the second working day.",
+      "dependencies": "A parallel brand project will supply final copy and visual assets.",
+      "budget_band": "not_set",
+      "deadline_known": true,
+      "target_date": "2026-11-24",
+      "decision_makers": "Procurement approves the supplier while the technology lead approves the approach.",
+      "working_style": [
+        "workshops",
+        "embedded",
+        "weekly"
+      ],
+      "contact_preference": "video",
+      "anything_else": "We are open to narrowing the first phase if that creates a faster proof point."
+    },
+    "submittedAgoDays": 21
+  },
+  {
+    "answers": {
+      "name": "Alex Cedar",
+      "email": "alex.cedar@example.com",
+      "organisation": "Moss & Pine",
+      "role": "Operations lead",
+      "service": "strategy",
+      "current_situation": "The existing website no longer explains the full service or supports qualified enquiries well.",
+      "desired_outcome": "A focused website journey that helps the right prospects understand the offer and take the next step.",
+      "priorities": [
+        "autonomy",
+        "quality",
+        "speed",
+        "cost"
+      ],
+      "success_metric": "Qualified enquiry completion increases without lowering fit.",
+      "dependencies": "The finance lead must approve spend and the data supplier needs two weeks of notice.",
+      "budget_band": "under_10k",
+      "deadline_known": true,
+      "target_date": "2026-12-10",
+      "decision_makers": "The founder makes the final decision after input from product and finance.",
+      "working_style": [
+        "workshops",
+        "weekly"
+      ],
+      "contact_preference": "email",
+      "anything_else": "Please include the person who will own the work after handover."
+    },
+    "submittedAgoDays": 22
+  },
+  {
+    "answers": {
+      "name": "Sam Hollow",
+      "email": "sam.hollow@example.com",
+      "organisation": "Brook Platform",
+      "role": "Product director",
+      "service": "design",
+      "current_situation": "A new leadership team needs an independent view before committing to the next delivery phase.",
+      "desired_outcome": "A shared lifecycle model with reporting that teams trust and can explain.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "Leadership approves the next phase using the final recommendation.",
+      "dependencies": "The internal team can provide access, but the current vendor owns part of the documentation.",
+      "budget_band": "10k_25k",
+      "deadline_known": false,
+      "decision_makers": "The programme sponsor and operations lead approve scope together.",
+      "working_style": [
+        "async",
+        "weekly"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1016",
+      "anything_else": "A short written outline before the call would help us prepare."
+    },
+    "submittedAgoDays": 24
+  },
+  {
+    "answers": {
+      "name": "Drew Maple",
+      "email": "drew.maple@example.com",
+      "organisation": "Stonepath Digital",
+      "role": "Founder",
+      "service": "engineering",
+      "current_situation": "The service works, but routine changes require too many approvals and repeated manual checks.",
+      "desired_outcome": "One dependable workflow that reduces duplicate work and makes progress visible to leadership.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "Routine changes move from request to approval within two days.",
+      "dependencies": "The launch depends on a policy review and a scheduled customer communication window.",
+      "budget_band": "25k_75k",
+      "deadline_known": true,
+      "target_date": "2026-10-12",
+      "decision_makers": "The leadership team approves budget; the product director owns day-to-day decisions.",
+      "working_style": [
+        "embedded",
+        "workshops"
+      ],
+      "contact_preference": "video",
+      "anything_else": "We can share detailed process maps once confidentiality terms are in place."
+    },
+    "submittedAgoDays": 26
+  },
+  {
+    "answers": {
+      "name": "Reese Dawn",
+      "email": "reese.dawn@example.com",
+      "organisation": "Birch Ledger",
+      "role": "Programme manager",
+      "service": "operations",
+      "current_situation": "Different teams use different definitions for the same customer stages and results are hard to compare.",
+      "desired_outcome": "Automated monthly reporting with a traceable source for every figure.",
+      "priorities": [
+        "cost",
+        "quality",
+        "speed",
+        "autonomy"
+      ],
+      "success_metric": "Weekly reports reconcile across sales, service and finance.",
+      "dependencies": "No external dependency; the main constraint is availability from subject-matter experts.",
+      "budget_band": "75k_plus",
+      "deadline_known": true,
+      "target_date": "2026-11-13",
+      "decision_makers": "The department head is accountable and two team leads provide subject input.",
+      "working_style": [
+        "async"
+      ],
+      "contact_preference": "email",
+      "anything_else": "The team works across three time zones, so written decisions matter."
+    },
+    "submittedAgoDays": 28
+  },
+  {
+    "answers": {
+      "name": "Finley Heath",
+      "email": "finley.heath@example.com",
+      "organisation": "Lakehouse Tools",
+      "role": "Technology lead",
+      "service": "mixed",
+      "current_situation": "A supplier change creates a fixed migration window and the internal team needs specialist support.",
+      "desired_outcome": "A simpler approval path with clear controls and fewer handoffs for routine changes.",
+      "priorities": [
+        "autonomy",
+        "quality",
+        "speed",
+        "cost"
+      ],
+      "success_metric": "The migration completes inside the agreed maintenance window.",
+      "dependencies": "A parallel brand project will supply final copy and visual assets.",
+      "budget_band": "not_set",
+      "deadline_known": false,
+      "decision_makers": "Procurement approves the supplier while the technology lead approves the approach.",
+      "working_style": [
+        "workshops",
+        "embedded",
+        "weekly"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1019",
+      "anything_else": "We are open to narrowing the first phase if that creates a faster proof point."
+    },
+    "submittedAgoDays": 30
+  },
+  {
+    "answers": {
+      "name": "Hayden Grove",
+      "email": "hayden.grove@example.com",
+      "organisation": "Harbor Metrics",
+      "role": "Operations lead",
+      "service": "strategy",
+      "current_situation": "The team has grown quickly and the current handover process now depends on scattered documents.",
+      "desired_outcome": "A clear operating plan with owners, milestones and decisions that the whole team can use.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "Handover preparation takes less than one hour.",
+      "dependencies": "The finance lead must approve spend and the data supplier needs two weeks of notice.",
+      "budget_band": "under_10k",
+      "deadline_known": true,
+      "target_date": "2026-09-15",
+      "decision_makers": "The founder makes the final decision after input from product and finance.",
+      "working_style": [
+        "workshops",
+        "weekly"
+      ],
+      "contact_preference": "video",
+      "anything_else": "Please include the person who will own the work after handover."
+    },
+    "submittedAgoDays": 32
+  },
+  {
+    "answers": {
+      "name": "Marley Ridge",
+      "email": "marley.ridge@example.com",
+      "organisation": "Cedar Studio",
+      "role": "Product director",
+      "service": "design",
+      "current_situation": "Customer requests arrive through several channels and nobody has one reliable view of priorities.",
+      "desired_outcome": "A regional rollout plan that protects the core experience while meeting local requirements.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "Every active request has one owner and a visible next step.",
+      "dependencies": "The internal team can provide access, but the current vendor owns part of the documentation.",
+      "budget_band": "10k_25k",
+      "deadline_known": true,
+      "target_date": "2026-10-16",
+      "decision_makers": "The programme sponsor and operations lead approve scope together.",
+      "working_style": [
+        "async",
+        "weekly"
+      ],
+      "contact_preference": "email",
+      "anything_else": "A short written outline before the call would help us prepare."
+    },
+    "submittedAgoDays": 34
+  },
+  {
+    "answers": {
+      "name": "Kendall Fern",
+      "email": "kendall.fern@example.com",
+      "organisation": "Northline Systems",
+      "role": "Founder",
+      "service": "engineering",
+      "current_situation": "A successful pilot needs to become a stable service without losing the speed of the small team.",
+      "desired_outcome": "An evidence-based recommendation that separates urgent risks from improvements that can wait.",
+      "priorities": [
+        "cost",
+        "quality",
+        "speed",
+        "autonomy"
+      ],
+      "success_metric": "The team completes two clean releases without emergency support.",
+      "dependencies": "The launch depends on a policy review and a scheduled customer communication window.",
+      "budget_band": "25k_75k",
+      "deadline_known": false,
+      "decision_makers": "The leadership team approves budget; the product director owns day-to-day decisions.",
+      "working_style": [
+        "embedded",
+        "workshops"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1022",
+      "anything_else": "We can share detailed process maps once confidentiality terms are in place."
+    },
+    "submittedAgoDays": 35
+  },
+  {
+    "answers": {
+      "name": "Blair Meadow",
+      "email": "blair.meadow@example.com",
+      "organisation": "Vale Operations",
+      "role": "Programme manager",
+      "service": "operations",
+      "current_situation": "The operating model was designed for one market and now has to support three regions.",
+      "desired_outcome": "A completed migration with rehearsed rollback steps and a confident internal owner.",
+      "priorities": [
+        "autonomy",
+        "quality",
+        "speed",
+        "cost"
+      ],
+      "success_metric": "All three regional teams complete the same core workflow.",
+      "dependencies": "No external dependency; the main constraint is availability from subject-matter experts.",
+      "budget_band": "75k_plus",
+      "deadline_known": true,
+      "target_date": "2026-12-18",
+      "decision_makers": "The department head is accountable and two team leads provide subject input.",
+      "working_style": [
+        "async"
+      ],
+      "contact_preference": "video",
+      "anything_else": "The team works across three time zones, so written decisions matter."
+    },
+    "submittedAgoDays": 37
+  },
+  {
+    "answers": {
+      "name": "Arden Coast",
+      "email": "arden.coast@example.com",
+      "organisation": "Fieldwork Labs",
+      "role": "Technology lead",
+      "service": "mixed",
+      "current_situation": "Reporting takes two days each month because data is copied between tools by hand.",
+      "desired_outcome": "A production-ready service with documented deployment, monitoring and support responsibilities.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "Monthly reporting is ready by the second working day.",
+      "dependencies": "A parallel brand project will supply final copy and visual assets.",
+      "budget_band": "not_set",
+      "deadline_known": true,
+      "target_date": "2026-09-19",
+      "decision_makers": "Procurement approves the supplier while the technology lead approves the approach.",
+      "working_style": [
+        "workshops",
+        "embedded",
+        "weekly"
+      ],
+      "contact_preference": "email",
+      "anything_else": "We are open to narrowing the first phase if that creates a faster proof point."
+    },
+    "submittedAgoDays": 40
+  },
+  {
+    "answers": {
+      "name": "Emery Hill",
+      "email": "emery.hill@example.com",
+      "organisation": "Moss & Pine",
+      "role": "Operations lead",
+      "service": "strategy",
+      "current_situation": "The existing website no longer explains the full service or supports qualified enquiries well.",
+      "desired_outcome": "A focused website journey that helps the right prospects understand the offer and take the next step.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "Qualified enquiry completion increases without lowering fit.",
+      "dependencies": "The finance lead must approve spend and the data supplier needs two weeks of notice.",
+      "budget_band": "under_10k",
+      "deadline_known": false,
+      "decision_makers": "The founder makes the final decision after input from product and finance.",
+      "working_style": [
+        "workshops",
+        "weekly"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1025",
+      "anything_else": "Please include the person who will own the work after handover."
+    },
+    "submittedAgoDays": 42
+  },
+  {
+    "answers": {
+      "name": "Sage Wood",
+      "email": "sage.wood@example.com",
+      "organisation": "Brook Platform",
+      "role": "Product director",
+      "service": "design",
+      "current_situation": "A new leadership team needs an independent view before committing to the next delivery phase.",
+      "desired_outcome": "A shared lifecycle model with reporting that teams trust and can explain.",
+      "priorities": [
+        "cost",
+        "quality",
+        "speed",
+        "autonomy"
+      ],
+      "success_metric": "Leadership approves the next phase using the final recommendation.",
+      "dependencies": "The internal team can provide access, but the current vendor owns part of the documentation.",
+      "budget_band": "10k_25k",
+      "deadline_known": true,
+      "target_date": "2026-11-21",
+      "decision_makers": "The programme sponsor and operations lead approve scope together.",
+      "working_style": [
+        "async",
+        "weekly"
+      ],
+      "contact_preference": "video",
+      "anything_else": "A short written outline before the call would help us prepare."
+    },
+    "submittedAgoDays": 45
+  },
+  {
+    "answers": {
+      "name": "Remy Cloud",
+      "email": "remy.cloud@example.com",
+      "organisation": "Stonepath Digital",
+      "role": "Founder",
+      "service": "engineering",
+      "current_situation": "The service works, but routine changes require too many approvals and repeated manual checks.",
+      "desired_outcome": "One dependable workflow that reduces duplicate work and makes progress visible to leadership.",
+      "priorities": [
+        "autonomy",
+        "quality",
+        "speed",
+        "cost"
+      ],
+      "success_metric": "Routine changes move from request to approval within two days.",
+      "dependencies": "The launch depends on a policy review and a scheduled customer communication window.",
+      "budget_band": "25k_75k",
+      "deadline_known": true,
+      "target_date": "2026-12-22",
+      "decision_makers": "The leadership team approves budget; the product director owns day-to-day decisions.",
+      "working_style": [
+        "embedded",
+        "workshops"
+      ],
+      "contact_preference": "email",
+      "anything_else": "We can share detailed process maps once confidentiality terms are in place."
+    },
+    "submittedAgoDays": 49
+  },
+  {
+    "answers": {
+      "name": "Lane Winter",
+      "email": "lane.winter@example.com",
+      "organisation": "Birch Ledger",
+      "role": "Programme manager",
+      "service": "operations",
+      "current_situation": "Different teams use different definitions for the same customer stages and results are hard to compare.",
+      "desired_outcome": "Automated monthly reporting with a traceable source for every figure.",
+      "priorities": [
+        "quality",
+        "speed",
+        "autonomy",
+        "cost"
+      ],
+      "success_metric": "Weekly reports reconcile across sales, service and finance.",
+      "dependencies": "No external dependency; the main constraint is availability from subject-matter experts.",
+      "budget_band": "75k_plus",
+      "deadline_known": false,
+      "decision_makers": "The department head is accountable and two team leads provide subject input.",
+      "working_style": [
+        "async"
+      ],
+      "contact_preference": "phone",
+      "phone": "+1 202 555 1028",
+      "anything_else": "The team works across three time zones, so written decisions matter."
+    },
+    "submittedAgoDays": 52
+  },
+  {
+    "answers": {
+      "name": "Dakota Spring",
+      "email": "dakota.spring@example.com",
+      "organisation": "Lakehouse Tools",
+      "role": "Technology lead",
+      "service": "mixed",
+      "current_situation": "A supplier change creates a fixed migration window and the internal team needs specialist support.",
+      "desired_outcome": "A simpler approval path with clear controls and fewer handoffs for routine changes.",
+      "priorities": [
+        "speed",
+        "quality",
+        "cost",
+        "autonomy"
+      ],
+      "success_metric": "The migration completes inside the agreed maintenance window.",
+      "dependencies": "A parallel brand project will supply final copy and visual assets.",
+      "budget_band": "not_set",
+      "deadline_known": true,
+      "target_date": "2026-10-24",
+      "decision_makers": "Procurement approves the supplier while the technology lead approves the approach.",
+      "working_style": [
+        "workshops",
+        "embedded",
+        "weekly"
+      ],
+      "contact_preference": "video",
+      "anything_else": "We are open to narrowing the first phase if that creates a faster proof point."
+    },
+    "submittedAgoDays": 56
+  }
+]

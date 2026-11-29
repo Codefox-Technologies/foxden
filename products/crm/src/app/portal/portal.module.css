@@ -1,0 +1,99 @@
+/* The partner portal's own look, drawn from the same chassis tokens as the CRM's
+   record pages (the accent band, the accent rule on a strip of numbers, the stage
+   journey) but kept here: the portal imports nothing from the CRM's record
+   components, which carry calling and CRM routes with them. */
+
+/* The accent band a header card opens with, and the face that overlaps it. */
+.band {
+  height: 4.5rem;
+  background:
+    radial-gradient(90% 160% at 0% 0%, color-mix(in srgb, var(--fx-accent) 22%, transparent), transparent 62%),
+    radial-gradient(70% 140% at 100% 100%, color-mix(in srgb, var(--fx-accent) 12%, transparent), transparent 60%),
+    linear-gradient(110deg, var(--fx-accent-soft), var(--fx-surface-tint) 55%, var(--fx-accent-soft));
+}
+.face { margin-top: -2.25rem; }
+.face :global(.fx-avatar) { width: 4.5rem; height: 4.5rem; font-size: 1.5rem; box-shadow: 0 0 0 4px var(--fx-surface); }
+
+/* The greeting band on the home screen: the same accent wash, with room for words. */
+.hello {
+  background:
+    radial-gradient(70% 140% at 0% 0%, color-mix(in srgb, var(--fx-accent) 18%, transparent), transparent 60%),
+    linear-gradient(110deg, var(--fx-accent-soft), var(--fx-surface-tint) 70%);
+}
+
+/* A strip of numbers: the accent rule on top, two across on a phone, all across
+   from 1024px. Labels never wrap (Dorian). */
+.strip {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 2px solid var(--fx-accent);
+}
+.strip > * { min-width: 0; padding: 1rem; border-color: var(--fx-line); }
+.strip > *:nth-child(odd) { border-right-width: 1px; }
+.strip > *:nth-child(-n + 2) { border-bottom-width: 1px; }
+/* An odd last tile takes the row on a phone rather than leaving a hole. */
+.strip > *:last-child:nth-child(odd) { grid-column: span 2; border-right-width: 0; }
+@media (min-width: 1024px) {
+  .strip { grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
+  .strip > * { padding: 1.25rem; border-bottom-width: 0 !important; border-right-width: 1px; }
+  .strip > *:last-child:nth-child(odd) { grid-column: auto; }
+  .strip > *:last-child { border-right-width: 0; }
+}
+.stripLabel { display: flex; align-items: center; gap: .5rem; color: var(--fx-muted); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stripLabel > svg { flex-shrink: 0; color: var(--fx-accent-ink); }
+.stripValue { margin-top: .625rem; font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stripHint { margin-top: .25rem; color: var(--fx-muted); font-size: .75rem; }
+a.stripLink:hover { background: var(--fx-accent-soft); }
+
+/* The four steps a referral moves through, left to right. The line into a step
+   is solid once the referral has been there. The last step is the outcome:
+   green for a win, red where it stopped. */
+.journey { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 .5rem; }
+.step { position: relative; min-width: 0; }
+.step::before {
+  content: ""; position: absolute; top: 15px; height: 2px;
+  left: calc(-100% - .5rem + 16px); right: calc(100% - 16px); background: var(--fx-line);
+}
+.step:first-child::before { display: none; }
+.step[data-line=solid]::before { background: var(--fx-accent); }
+.marker {
+  position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px;
+  border: 2px solid var(--fx-line); border-radius: 999px; background: var(--fx-surface);
+  color: var(--fx-muted); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.step[data-state=done] .marker { border-color: var(--fx-accent); background: var(--fx-accent); color: var(--fx-accent-fill-ink); }
+.step[data-state=current] .marker { border-color: var(--fx-accent); box-shadow: 0 0 0 4px var(--fx-accent-soft); font-size: 0; }
+.step[data-state=current] .marker::after { content: ""; position: absolute; width: 10px; height: 10px; border-radius: 999px; background: var(--fx-accent); }
+.step[data-state=won] .marker { border-color: var(--fx-success); background: var(--fx-success); color: var(--fx-surface); }
+.step[data-state=lost] .marker { border-color: var(--fx-danger); background: var(--fx-danger); color: var(--fx-surface); }
+.stepLabel { margin-top: .5rem; font-size: .875rem; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.step[data-state=current] .stepLabel { font-weight: 600; }
+.step[data-state=upcoming] .stepLabel { color: var(--fx-muted); }
+.step[data-state=lost] .stepLabel { color: var(--fx-danger-ink); }
+.stepMeta { margin-top: .125rem; color: var(--fx-muted); font-size: .75rem; line-height: 1.35; }
+.step[data-state=current] .stepMeta { color: var(--fx-accent-ink); font-weight: 500; }
+/* A count under a step, on the home screen's summary. */
+.stepCount { margin-top: .25rem; font-size: 1.5rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+a.stepLink { display: block; border-radius: var(--fx-radius); }
+a.stepLink:hover .stepLabel { color: var(--fx-accent-ink); }
+
+/* The same journey at row size: four short bars, filled as far as it got. */
+.mini { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; width: 100%; max-width: 9rem; }
+.mini > span { height: 5px; border-radius: 999px; background: var(--fx-line); }
+.mini > span[data-on] { background: var(--fx-accent); }
+.mini > span[data-won] { background: var(--fx-success); }
+.mini > span[data-lost] { background: var(--fx-danger); }
+
+/* The phone's tab bar: the portal's places at the thumb, under 640px only. */
+.tabbar {
+  position: fixed; inset: auto 0 0 0; z-index: 30; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  padding: .375rem .5rem calc(.375rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--fx-line); background: var(--fx-surface);
+}
+.tab {
+  display: flex; flex-direction: column; align-items: center; gap: .125rem; padding: .375rem 0; border-radius: var(--fx-radius);
+  color: var(--fx-muted); font-size: .6875rem; font-weight: 500;
+}
+.tab[aria-current=page] { color: var(--fx-accent-ink); }
+.tab[aria-current=page] > svg { stroke-width: 2.25; }
+.tabCta > svg { width: 2.25rem; height: 2.25rem; margin-top: -.25rem; padding: .5rem; border-radius: 999px; background: var(--fx-accent-fill); color: var(--fx-accent-fill-ink); }
+@media (min-width: 640px) { .tabbar { display: none; } }

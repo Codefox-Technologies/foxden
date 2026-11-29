@@ -1,0 +1,280 @@
+# Corsac Sign, production stack.
+# Lives at /opt/corsac; secrets come from /opt/corsac/.env (mode 0600,
+# hand-created on the box, never written by CI). Runs behind the HOST nginx
+# (deploy/nginx-sign.codefox.ai.conf) — the app publishes to loopback only.
+#
+# Two things that are load-bearing
+# and easy to undo by accident:
+#
+#  - `corsac-data` is mounted on BOTH `app` and `worker` (spec §3). The app
+#    writes uploads and the worker writes sealed artifact revisions into the
+#    same tree; splitting them makes seals land where nothing can serve them.
+#  - `migrate` runs to completion before `app` and `worker` boot. Schema
+#    changes reach this database only through the committed migration runner
+#    (AGENTS.md, "Database changes"), never by hand. It runs as the owner;
+#    app and worker connect as `corsac_app`, which it makes.
+# Cap container logs so the long-running services can't silently fill the 38G
+# box between deploys — json-file defaults to no limit, so a chatty worker over
+# months is a slow disk leak nothing rotates. 10M x 3 files ~ 30M per service,
+# worst case. The same policy the Fennec, Pampas, Pulse and Culpeo stacks carry;
+# this stack had none, and there is no daemon-wide default on the shared box to
+# fall back on.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    # postgres:17-alpine, pinned by digest (the one Admin and Arctic run on the
+    # shared box). Re-pin deliberately. A new MAJOR reaches a box only through
+    # deploy/pg-major-upgrade.sh: the deploy refuses to ship this line while the
+    # box's data is on another major (.github/actions/pg-major-guard).
+    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: corsac
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/corsac/.env}
+      POSTGRES_DB: corsac
+    volumes:
+      - corsac-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U corsac"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-corsac:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    # Loopback only — the host nginx is the sole public entry point.
+    ports:
+      - "127.0.0.1:3400:3000"
+    # What app and worker are given, key by key (never `env_file: .env`): the
+    # owner's password, CORSAC_DB_APP_PASSWORD as a key, the updater's secret
+    # and the registry token are not in it. They connect as `corsac_app`, which
+    # owns nothing (suite database plan §7.1); `migrate`, below, holds the
+    # owner's URL and makes that login. lib/config/env.test.ts pins this list.
+    environment: &env
+      NODE_ENV: production
+      DATABASE_URL: postgres://corsac_app:${CORSAC_DB_APP_PASSWORD:?set in /opt/corsac/.env}@db:5432/corsac
+      APP_SECRET: ${APP_SECRET:?set in /opt/corsac/.env — 48 hex chars}
+      # The one host this instance answers on, from /opt/corsac/.env. No
+      # default: it used to fall back to sign.codefox.ai, so a self-hosted box
+      # that never set it signed links as Codefox's host.
+      BASE_URL: ${BASE_URL:?set in /opt/corsac/.env, this instance's public origin (https://sign.your-org.com)}
+      ORG_NAME: ${ORG_NAME:-Codefox}
+      # Defaulted rather than pinned so a `foxden init` install boots before
+      # an operator has a Resend key: the CLI seeds EMAIL_BACKEND=none and the
+      # hand-over screen says how to switch it on. Codefox's box sets neither
+      # and keeps `resend` — lib/config/env.ts still refuses `resend` with no
+      # key, so the pair cannot half-apply.
+      EMAIL_BACKEND: ${EMAIL_BACKEND:-resend}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      # EMAIL_BACKEND=smtp's relay (smtp://user:pass@host:587). Blank unless
+      # the operator runs their own mail server; lib/config/env.ts refuses
+      # `smtp` without it, so the pair cannot half-apply either.
+      SMTP_URL: ${SMTP_URL:-}
+      # Resend's svix signing secret for POST /api/hooks/email. Optional: unset
+      # means the endpoint answers 501 and delivery/bounce truth never arrives.
+      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+      # MUST be set on this box. The derived default is
+      # `"${ORG_NAME}" <corsac@sign.codefox.ai>` (lib/email/transport.ts), and
+      # `sign.codefox.ai` is NOT a verified Resend sending domain — `codefox.ai`
+      # is. Leaving this empty makes every outbound email fail at Resend.
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      # Real RFC 3161 anchoring in production (spec §6). Defaulted rather than
+      # pinned so the documented kill switch is real: `TSA_ENABLED=false` in
+      # /opt/corsac/.env plus `docker compose up -d` turns anchoring off
+      # without editing a tracked file. Absent from .env, it stays "true".
+      TSA_ENABLED: ${TSA_ENABLED:-true}
+      # Comma-separated base64 SHA-256 SPKI pins for the configured TSAs.
+      # Blank (the default) = unpinned, which is what the shipped DigiCert /
+      # Sectigo URLs run under. Applies to outbound timestamp requests only.
+      TSA_SPKI_PINS: ${TSA_SPKI_PINS:-}
+      STORAGE_DIR: /data
+      # Named on /trust as this instance's host. Blank = no hosting row.
+      HOSTING_PROVIDER: ${HOSTING_PROVIDER:-}
+      # Operator mailbox for instance-level alerts (a dead job, a down worker)
+      # — the ones that belong to no document. Blank = not emailed.
+      OPS_EMAIL: ${OPS_EMAIL:-}
+      # --- Codefox Admin integration (optional; blank = the feature is off) ---
+      # Corsac's own Google OAuth client — sign-in works without it (password +
+      # invites are the break-glass path), so an unset pair must not fail boot.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
+      ENTRA_ALLOWED_TENANTS: ${ENTRA_ALLOWED_TENANTS:-}
+      # No default (it was codefox.ai, which admitted every @codefox.ai account).
+      ALLOWED_EMAIL_DOMAINS: ${ALLOWED_EMAIL_DOMAINS:?set in /opt/corsac/.env, your sign-in domain(s), comma-separated}
+      CODEFOX_AUTH_ORIGIN: ${CODEFOX_AUTH_ORIGIN:-}
+      # Central sign-in through Admin (login delegation; blank = the Google
+      # client above). Explicit like every other key here: this stack does
+      # not pass the whole .env through, so a key missing from this list is
+      # invisible to the app no matter what the box's .env says.
+      CODEFOX_AUTH_ISSUER: ${CODEFOX_AUTH_ISSUER:-}
+      # The first admin of a new install: that address's first sign-in, through
+      # Codefox or the Google client, while Corsac has no user (lib/auth/sso.ts).
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
+      # The password first boot's setup link token (/setup?token=…); unset, production keeps /setup shut.
+      CORSAC_SETUP_TOKEN: ${CORSAC_SETUP_TOKEN:-}
+      # Same value as FEED_SECRET_CORSAC on the admin stack. Nothing validates
+      # the match: a mismatch shows as `unauthorized` on the console's suite
+      # panel, never as an error here.
+      CODEFOX_AUTH_FEED_SECRET: ${CODEFOX_AUTH_FEED_SECRET:-}
+      # AI goes only through Admin's gateway, signed with the secret above:
+      # no AI key or model reaches this container.
+      # --- Suite bug-report button ---
+      # Both halves or nothing: the sidebar draws no button and the relay route
+      # 503s until each is set. Listed here for the reason the comment above
+      # gives — this stack does not pass the whole .env through, and every other
+      # product in the suite does, so a pair that works everywhere else is
+      # invisible in Corsac until it appears in this list.
+      PULSE_ORIGIN: ${PULSE_ORIGIN:-}
+      # The app switcher's list and addresses (`foxden init`).
+      CODEFOX_SUITE: ${CODEFOX_SUITE:-}
+      RECALL_ORIGIN: ${RECALL_ORIGIN:-}
+      FENNEC_ORIGIN: ${FENNEC_ORIGIN:-}
+      PAMPAS_ORIGIN: ${PAMPAS_ORIGIN:-}
+      COMMUNICATIONS_ORIGIN: ${COMMUNICATIONS_ORIGIN:-}
+      CAPE_ORIGIN: ${CAPE_ORIGIN:-}
+      PULSE_BUG_INTAKE_SECRET: ${PULSE_BUG_INTAKE_SECRET:-}
+      # shadow = the feed's answer is evaluated and logged, and denies nobody.
+      ACCESS_ENFORCEMENT: ${ACCESS_ENFORCEMENT:-shadow}
+      # Who manages people: blank is `corsac` (Settings → People); `admin` makes
+      # Codefox Admin the master and needs the pair above and `enforce`.
+      PEOPLE_MANAGED_BY: ${PEOPLE_MANAGED_BY:-}
+      # --- Suite apex (packages/shared/src/apps/registry.ts) ---
+      # A bare domain (`codefox.ai`, no scheme). lib/config/env.ts fills
+      # CODEFOX_AUTH_ORIGIN and PULSE_ORIGIN from it wherever those are blank;
+      # a named origin above still wins. It switches nothing on by itself: the
+      # Admin integration still waits for CODEFOX_AUTH_FEED_SECRET and the
+      # bug-report button for PULSE_BUG_INTAKE_SECRET (AGENTS.md: an apex must
+      # never silently enable a feature).
+      CODEFOX_APEX: ${CODEFOX_APEX:-}
+      # --- Suite exchange (self-hosters leave all four unset) ---
+      # Contract events to one peer, today Fennec's /api/webhooks/corsac
+      # (lib/suite/notify.ts). Both halves, or the bridge is off.
+      CODEFOX_EVENT_URL: ${CODEFOX_EVENT_URL:-}
+      CODEFOX_EVENT_SECRET: ${CODEFOX_EVENT_SECRET:-}
+      # The Fennec and Library links, written by foxden (lib/api/fennec-link.ts,
+      # lib/api/library-link.ts). Blank = no link.
+      FENNEC_SERVICE_KEY: ${FENNEC_SERVICE_KEY:-}
+      FENNEC_ACTIVITY_WEBHOOK_URL: ${FENNEC_ACTIVITY_WEBHOOK_URL:-}
+      FENNEC_ACTIVITY_WEBHOOK_SECRET: ${FENNEC_ACTIVITY_WEBHOOK_SECRET:-}
+      LIBRARY_SERVICE_KEY: ${LIBRARY_SERVICE_KEY:-}
+      LIBRARY_WEBHOOK_SECRET: ${LIBRARY_WEBHOOK_SECRET:-}
+      # Peers allowed to fetch this instance's files (app ids) and their
+      # `fennec=<secret>` pairs. Blank = the file endpoint serves nobody.
+      SUITE_FILE_READERS: ${SUITE_FILE_READERS:-}
+      SUITE_FILE_SECRETS: ${SUITE_FILE_SECRETS:-}
+      # Vulpes Library's door for signed documents in its rooms (/api/suite/library).
+      # The pair's one secret, the same on Library's box. Blank = the door is off.
+      LIBRARY_CORSAC_SECRET: ${LIBRARY_CORSAC_SECRET:-}
+      # Library's origin: with the secret, signed documents may be filed there (an admin's setting).
+      LIBRARY_ORIGIN: ${LIBRARY_ORIGIN:-}
+      # Library is where this product's files live: with the origin above
+      # and this secret (`foxden link set` writes it), every file is stored there. Blank = the local volume.
+      LIBRARY_FILES_SECRET: ${LIBRARY_FILES_SECRET:-}
+      # Origins allowed to frame /sign/* (embedded signing). Blank = the admin setting.
+      EMBED_ALLOWED_ORIGINS: ${EMBED_ALLOWED_ORIGINS:-}
+      # Private hosts a webhook may reach (Library on the office network). Blank = public addresses only.
+      SUITE_EVENTS_PRIVATE_TARGETS: ${SUITE_EVENTS_PRIVATE_TARGETS:-}
+    volumes:
+      - corsac-data:/data
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The one-shot schema runner, as the database's owner (`corsac`,
+  # POSTGRES_PASSWORD); then it makes or narrows back the runtime login
+  # `corsac_app` (scripts/runtime-role.mjs). With the database itself, the one
+  # service given the owner's password. It needs nothing of the app's
+  # environment: scripts/db-migrate.mjs reads DATABASE_URL and the password.
+  migrate:
+    image: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-corsac:${TAG:-latest}
+    command: ["npm", "run", "db:migrate"]
+    logging: *default-logging
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://corsac:${POSTGRES_PASSWORD}@db:5432/corsac
+      CORSAC_DB_APP_PASSWORD: ${CORSAC_DB_APP_PASSWORD:?set in /opt/corsac/.env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    image: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-corsac:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["npm", "run", "worker"]
+    environment: *env
+    volumes:
+      - corsac-data:/data # shared with app — spec §3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # The in-stack `backup` service (a postgres:16-alpine loop writing an
+  # unencrypted backups/corsac-YYYY-MM-DD.sql.gz nightly) was retired with the
+  # move to Postgres 17 (plan M0a.6): deploy/backup.sh is the nightly backup,
+  # and the deploy's pre-migration dump is the shared pre-migration-backup
+  # action's. Its old dumps stay in ./backups and nothing prunes them now.
+
+  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
+  # gate, and on a failed gate the dump goes back and the previous build comes
+  # up. `foxden update` drives it with a signed /apply; nothing else does.
+  #
+  # Behind the `updater` profile, so a stack that never asked for it does not
+  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
+  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
+  # The image is the updater at this same TAG — every Corsac build publishes
+  # one (.github/actions/build-updater).
+  #
+  # The product's constants are `environment:`, which env_file cannot override:
+  # which files, which database, which health URL, which app id the /apply is
+  # signed for. What an operator sets — the secret, the pull pair, the disk
+  # floor — comes from .env.
+  updater:
+    image: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-updater:${TAG:-latest}
+    profiles: ["updater"]
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env
+    environment:
+      # The files this install runs. Without it the sidecar reads
+      # docker-compose.yml, which is not this stack; an operator's own
+      # COMPOSE_FILE in .env still wins through the interpolation.
+      COMPOSE_FILE: ${COMPOSE_FILE:-compose.prod.yaml}
+      UPDATER_APP_ID: corsac-updater
+      # POSTGRES_USER / POSTGRES_DB (both `corsac`), read inside the db container.
+      UPDATER_SNAPSHOT: pg:db
+      # In-network, past nginx.
+      UPDATER_HEALTH_URL: http://app:3000/api/healthz
+      UPDATER_REGISTRY: ${CORSAC_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}
+      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
+      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
+      UPDATER_IMAGE: codefox-corsac
+    volumes:
+      # Root-equivalent access to the host's Docker daemon — what lets it pull
+      # and recreate its siblings. No ports: reachable only on this network.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/stack
+      - updater-state:/var/lib/updater
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  corsac-pg:
+  corsac-data:
+  updater-state:

@@ -1,0 +1,149 @@
+@import "tailwindcss";
+
+/* The suite chassis — @codefox/brand, reached through the packages/brand
+ * symlink. Pampas is a den-family product: the species accent (pampas-fox
+ * clay) on the paper, ink, borders, focus recipe, control geometry and
+ * motion curve that Corsac and Arctic use too. Nothing below re-derives a
+ * colour; the aliases in :root are Pampas' own names for chassis roles, kept
+ * so the 500-odd `text-muted` / `border-border` utilities already written
+ * against them keep meaning what they meant.
+ *
+ * Adopting the chassis corrected three drifts this file had accumulated: the
+ * ground was #faf7f0 where the brand ruled #FAF8F5, the accent #a06a49 where
+ * the registry ruled #A4604E, and controls rounded to 6px where the rest of
+ * the suite rounds to 8. */
+@import "../packages/brand/dist/core.css";
+@import "../packages/brand/dist/product-pampas.css";
+@import "../packages/brand/css/den.css";
+@import "../packages/brand/css/ui.css";
+@import "../packages/brand/css/shell.css";
+@import "../packages/brand/css/palette.css";
+/* The bug-report button and dialog. A separate file because it is the one
+   piece of chassis that also renders in the products with NO chassis, so every
+   colour in it is `var(--fx-*, <token>)`; here the vars above resolve and it
+   wears Pampas' clay accent. */
+@import "../packages/brand/css/bug-report.css";
+/* The suite's "updated to version" notice (react/Updates.tsx). */
+@import "../packages/brand/css/updates.css";
+/* The den canon v9 (locked),
+   after everything above, in the order den-v9.css documents: the v9
+   tokens, then den-v9.css, which re-points the --fx-* roles at them. Every
+   alias below reads those roles, so the whole app follows. Every v9 rule is
+   scoped under :root[data-den="v9"], which app/layout.tsx always sets: the
+   canon is light only, and it is Pampas' only look (the ink canvas,
+   den-dark.css, is not imported, so a dark OS draws the same page).
+   Then the den library's kit, whose families read
+   those roles and nothing else. It replaces charts.css, which it imports
+   itself. */
+@import "../packages/brand/dist/v9/core.css";
+@import "../packages/brand/dist/v9/product-pampas.css";
+@import "../packages/brand/css/den-v9.css";
+@import "../packages/brand/css/kit.css";
+
+:root {
+  /* The shell's top bar (packages/brand css/kit/frame.css' .fx-pagebar, one
+     row at the builder's widths), which the builder's workspace sits under. */
+  --pf-pagebar-h: 52px;
+  --bg: var(--fx-ground); --card: var(--fx-surface); --fg: var(--fx-ink);
+  --muted: var(--fx-muted); --border: var(--fx-line);
+  /* Three accent roles, not one. `--accent` is a graphic colour and follows
+     the theme; `--accent-fill` is what a primary button is filled with and
+     does NOT (white text over the light accent, both themes — the founder
+     ruling); `--accent-ink` is the accent as TEXT on paper, the only cut
+     gated at 4.5:1. A link uses accent-ink, an icon uses accent, a button
+     uses accent-fill: they are three different jobs and were one token. */
+  --accent: var(--fx-accent); --accent-ink: var(--fx-accent-ink);
+  --accent-fill: var(--fx-accent-fill); --accent-fg: var(--fx-accent-fill-ink);
+  --accent-soft: var(--fx-accent-soft);
+  /* Danger splits the same way the accent does: --danger is the text cut and
+     follows the theme, --danger-fill is the ground under --danger-fg and does
+     not (the ink canvas lifts danger to a colour white cannot sit on). */
+  --danger: var(--fx-danger); --danger-fill: var(--fx-danger-fill);
+  --danger-fg: var(--fx-danger-fill-ink);
+  --ring: var(--fx-focus);
+  /* Categorical - assigned in FIXED order, never cycled. A sixth series folds
+     into "Other"; it is never a generated hue. */
+  --chart-1: #b85c2e; --chart-2: #2a78d6; --chart-3: #b07b00;
+  --chart-4: #7b5ea7; --chart-5: #0f8f63;
+  --chart-other: #7d736a;
+  /* Sequential (matrix heat): one hue, light to dark. Never a rainbow. */
+  --chart-seq-1: #d2ae8c; --chart-seq-2: #bb8e66; --chart-seq-3: #a17048;
+  --chart-seq-4: #835434; --chart-seq-5: #623c24;
+  /* Diverging (NPS): two poles around a NEUTRAL grey midpoint, never a hue. */
+  --chart-neg: #c0362c; --chart-mid: #7d736a; --chart-pos: #2f7b68;
+  /* Recessive furniture. */
+  --chart-grid: var(--fx-line); --chart-track: var(--fx-surface-2);
+}
+/* The brand charts read --fx-series-*, --fx-sequential-* and --fx-diverging-*. Pampas keeps its own literal ramps
+   (above), so those roles point at them. Both selectors, because den-v9.css sets the same roles
+   under :root[data-den="v9"], and this block must win there too. */
+:root, :root[data-den="v9"] {
+  --fx-series-1: var(--chart-1); --fx-series-2: var(--chart-2); --fx-series-3: var(--chart-3);
+  --fx-series-4: var(--chart-4); --fx-series-5: var(--chart-other);
+  --fx-sequential-1: var(--chart-seq-1); --fx-sequential-2: var(--chart-seq-2); --fx-sequential-3: var(--chart-seq-3);
+  --fx-sequential-4: var(--chart-seq-4); --fx-sequential-5: var(--chart-seq-5);
+  --fx-diverging-1: var(--chart-neg); --fx-diverging-3: var(--chart-mid); --fx-diverging-5: var(--chart-pos);
+  --fx-stage-1: var(--chart-1); --fx-stage-2: var(--chart-2); --fx-stage-3: var(--chart-3);
+  --fx-stage-4: var(--chart-4); --fx-stage-5: var(--chart-other);
+  --fx-grey-mark: var(--chart-other);
+}
+@theme inline {
+  --color-bg: var(--bg); --color-card: var(--card); --color-fg: var(--fg);
+  --color-muted: var(--muted); --color-border: var(--border);
+  --color-accent: var(--accent); --color-accent-fg: var(--accent-fg);
+  --color-accent-ink: var(--accent-ink); --color-accent-fill: var(--accent-fill);
+  --color-accent-soft: var(--accent-soft); --color-danger: var(--danger);
+  --color-danger-fg: var(--danger-fg); --color-danger-fill: var(--danger-fill);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3); --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5); --color-chart-other: var(--chart-other);
+  --color-chart-seq-1: var(--chart-seq-1); --color-chart-seq-2: var(--chart-seq-2);
+  --color-chart-seq-3: var(--chart-seq-3); --color-chart-seq-4: var(--chart-seq-4);
+  --color-chart-seq-5: var(--chart-seq-5); --color-chart-neg: var(--chart-neg);
+  --color-chart-mid: var(--chart-mid); --color-chart-pos: var(--chart-pos);
+  --color-chart-grid: var(--chart-grid); --color-chart-track: var(--chart-track);
+  --radius-md: var(--fx-radius); --radius-lg: var(--fx-radius-lg);
+  --font-sans: var(--font-source-sans); --font-heading: var(--font-sora); --font-mono: var(--font-fragment-mono);
+}
+/* The dotted paper (den.css --fx-texture) under every page, including those drawn outside the shell. */
+body { background: var(--fx-texture, none), var(--bg); color: var(--fg); font-family: var(--font-source-sans), system-ui, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+@layer base {
+  /* Headings never strand one word on a line of its own. */
+  h1, h2, h3 { text-wrap: balance; }
+  /* A tap answers with the control's own :active state, not the grey flash
+     WebKit paints over it; manipulation drops the double-tap-zoom wait. */
+  a, button, summary, label, [role="button"], [role="option"] { -webkit-tap-highlight-color: transparent; }
+  button, [role="button"] { touch-action: manipulation; }
+}
+/* Press feedback for Pampas' own hand-drawn pressables (a link dressed as a
+   button, a preset or template card). `.fx-btn` already has this; the values
+   are its, token for token, so the suite presses by one amount everywhere. */
+@utility press {
+  transition: background-color var(--fx-motion) var(--fx-ease),
+    border-color var(--fx-motion) var(--fx-ease),
+    color var(--fx-motion) var(--fx-ease),
+    transform var(--fx-motion-press) var(--fx-ease);
+  &:active { transform: scale(var(--fx-press-scale)); }
+}
+/* A stacked list row (the chassis' fx-table-stack, below its 640px) is one
+   record, so it is one tap target: the title link marked `pf-row-link` covers
+   the whole row, and the controls on the title line (⋯, a target link) sit
+   above it. On a desk the table keeps its ordinary links. */
+@media (max-width: 639px) {
+  .fx-table-stack tbody tr:has(.pf-row-link) { position: relative; }
+  .fx-table-stack .pf-row-link::after { content: ""; position: absolute; inset: 0; }
+  .fx-table-stack .fx-cell-end :is(a, button):not(.pf-row-link) { position: relative; z-index: 1; }
+}
+/* den-v9.css names the body face by its family ("Source Sans 3"); Pampas
+   self-hosts it under --font-source-sans, so point the role at the face that
+   is actually loaded. The display face already reads --font-sora. */
+:root[data-den="v9"] { --fx-font-body: var(--font-source-sans), system-ui, sans-serif; }
+/* "by Codefox" under the rail's lockup is a v9 head (canon 4.2); den-v9.css
+   sizes it (and the lockup through --fx-lockup-h), and without the canon the
+   rail keeps today's head. */
+.fx-rail-byline { display: none; }
+:root[data-den="v9"] .fx-rail-byline { display: block; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

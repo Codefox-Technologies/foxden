@@ -1,0 +1,33 @@
+-- 0015_app_id_pampas: add the `pampas` label to the app_id enum.
+--
+-- Pampas Forms joined `APP_IDS` in the shared contract with the LLM-gateway
+-- pairing (deferred by Pampas Plan 8 ruling 1; this is that cross-product PR).
+-- `db/schema/enums.ts` builds `pgEnum("app_id", APP_IDS)` from that array by
+-- VALUE import, precisely so the contract and these columns cannot drift —
+-- which means the array growing is a migration, not just a code change. Same
+-- rule the `llm_tier` comment states; 0008 and 0009 set the precedent.
+--
+-- `app_id` types four columns: `app_identities.app`, `access_events.app`,
+-- `llm_app_limits.app` and `llm_routing_policy.app`. Without this label the
+-- integration suite's "app_id is exactly APP_IDS" assertion fails, and the
+-- gateway would pass `pampas` through `appIdSchema` only for every
+-- app_id-typed insert to error at the database.
+--
+-- Behaviourally inert on its own. `APP_ROLE_VOCABULARY.pampas` is empty, so
+-- `isRoleValid('pampas', …)` is false for every word and no pampas grant can
+-- be minted; Pampas authenticates against its own local admin and reads no
+-- access feed. That list fills when Pampas wires SSO — the same enum-first
+-- staging Corsac walked (0009 shipped ahead of its roles, 2026-08-19).
+--
+-- Ordering matters: the assertion compares `enumsortorder` against `APP_IDS`
+-- element for element. A bare ADD VALUE appends, and `pampas` is last in the
+-- array, so the two line up. Adding it anywhere else would need BEFORE/AFTER.
+--
+-- ADD VALUE inside the runner's per-migration transaction is fine on our
+-- Postgres (17; allowed since 12) because nothing here USES the new label —
+-- the seed that does is its own migration (0015_seed_pampas_llm_routing),
+-- which the runner applies in its own later transaction. IF NOT EXISTS keeps
+-- a hand-applied hotfix from failing the checksum-ledgered run later.
+-- Additive only; no backfill, no seed rows.
+
+ALTER TYPE app_id ADD VALUE IF NOT EXISTS 'pampas';

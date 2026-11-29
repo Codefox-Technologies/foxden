@@ -1,0 +1,120 @@
+/* Record bands, reading, rail search, document viewing and client connections.
+ * New opt-in furniture; existing component output stays unchanged. */
+@layer components {
+  /* Dividers sit in the flex gap. Clipping hides the leading divider on every
+     wrapped row, with room outside the box for the chassis focus ring. */
+  .fx-facts-strip { display: flex; flex-wrap: wrap; width: 100%; box-sizing: border-box; gap: 12px 32px; container-type: normal; padding: 12px 0 0; border: 0; border-top: 1px solid var(--fx-line-soft); background: transparent; overflow: clip; overflow-clip-margin: 4px; }
+  .fx-facts-strip > .fx-key-fact { position: relative; flex: 1 1 auto; min-width: min(100%, 80px); max-width: 100%; padding: 0; border: 0; background: transparent; }
+  .fx-facts-strip > .fx-key-fact::before { content: ""; position: absolute; inset-inline-start: -16px; top: 0; bottom: 0; width: 1px; background: var(--fx-line-soft); }
+  .fx-facts-strip .fx-key-fact-value, .fx-facts-strip .fx-key-fact-sub { overflow-wrap: break-word; }
+  .fx-facts-strip .fx-key-fact-value { flex-wrap: wrap; font: 600 15px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-facts-strip > .fx-key-fact[data-mono] .fx-key-fact-value { font: 400 14px/1.5 var(--fx-instrument-mono, "Fragment Mono", monospace); }
+  .fx-facts-strip .fx-person-name { font: 600 15px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-facts-strip .fx-fact-link { min-width: 0; font: inherit; }
+
+  .fx-reading-frame { container: fx-reading / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-reading { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; min-width: 0; align-items: start; font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-reading-body { min-width: 0; width: 100%; max-width: 68ch; font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-reading-aside { min-width: 0; display: grid; gap: 20px; }
+  @container fx-reading (min-width: 860px) {
+    .fx-reading[data-aside] { grid-template-columns: minmax(0, 68ch) minmax(180px, 240px); }
+    .fx-reading-body { grid-column: 1; grid-row: 1; }
+    .fx-reading-aside { grid-column: 2; grid-row: 1; position: sticky; top: 20px; }
+  }
+  .fx-prose { min-width: 0; max-width: 68ch; font: 400 15px/1.6 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink-2, var(--fx-ink)); overflow-wrap: break-word; }
+  .fx-prose > :first-child { margin-top: 0; }
+  .fx-prose > :last-child { margin-bottom: 0; }
+  .fx-prose :where(p, ul, ol, dl, blockquote, figure, pre, table) { margin-block: 0 16px; }
+  .fx-prose :where(h1, h2, h3, h4, h5, h6) { color: var(--fx-ink); font-weight: 600; scroll-margin-top: 80px; }
+  .fx-prose :where(h1) { font-family: var(--fx-font-display, "Sora", sans-serif); font-size: 24px; line-height: 1.3; letter-spacing: -0.022em; margin-block: 28px 16px; }
+  .fx-prose :where(h2) { font-family: var(--fx-font-display, "Sora", sans-serif); font-size: 18px; line-height: 1.4; margin-block: 28px 12px; }
+  .fx-prose :where(h3, h4, h5, h6) { font-family: var(--fx-font-body, "Source Sans 3", sans-serif); font-size: 16px; line-height: 1.4; margin-block: 24px 8px; }
+  .fx-prose :where(strong, b, dt) { font-weight: 600; }
+  .fx-prose :where(ul, ol) { padding-inline-start: 24px; }
+  .fx-prose :where(li + li) { margin-top: 6px; }
+  .fx-prose :where(li > ul, li > ol) { margin-block: 6px 0; }
+  .fx-prose :where(blockquote) { margin-inline: 0; border-inline-start: 3px solid var(--fx-line-strong); padding: 8px 20px; color: var(--fx-muted); }
+  .fx-prose :where(blockquote > :last-child) { margin-bottom: 0; }
+  .fx-prose :where(a:not([class])) { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 3px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-prose :where(code:not([class])) { font-family: var(--fx-font-mono, "Fragment Mono", monospace); font-size: 12px; font-weight: 400; background: var(--fx-panel, var(--fx-surface-2)); color: var(--fx-ink); padding: 1px 5px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-prose :where(pre:not([class])) { overflow-x: auto; padding: 16px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-panel, var(--fx-surface-2)); font: 400 12px/1.7 var(--fx-font-mono, "Fragment Mono", monospace); }
+  .fx-prose :where(pre > code) { padding: 0; background: none; }
+  .fx-prose :where(table:not([class])) { display: table; width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-prose :where(table:not([class]) caption) { text-align: start; margin-bottom: 8px; color: var(--fx-muted); font: 600 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-prose :where(table:not([class]) th, table:not([class]) td) { padding: 10px 12px; text-align: start; border-bottom: 1px solid var(--fx-line-soft); }
+  .fx-prose :where(table:not([class]) th) { font-size: 12px; font-weight: 600; color: var(--fx-muted); background: var(--fx-panel, var(--fx-surface-2)); }
+  .fx-prose :where(figure:not([class])) { margin-inline: 0; }
+  .fx-prose :where(img) { display: block; max-width: 100%; height: auto; border-radius: var(--fx-radius); }
+  .fx-prose :where(figcaption:not([class])) { margin-top: 8px; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-prose :where(sup) { font-size: 12px; line-height: 1; }
+  .fx-prose :where([data-footnotes], [role="doc-endnotes"]) { border-top: 1px solid var(--fx-line); padding-top: 16px; color: var(--fx-muted); font-size: 13px; }
+  .fx-prose :where(hr) { margin-block: 24px; border: 0; border-top: 1px solid var(--fx-line); }
+  .fx-prose :where(a, pre, table):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); border-radius: var(--fx-radius-sm, 4px); }
+
+  .fx-rail-search-frame { container: fx-rail-search / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-rail-search { --fx-pressed-ground: var(--fx-rail-raise, var(--fx-accent-soft)); --fx-pressed-edge: var(--fx-rail-mark, var(--fx-accent)); --fx-focus: var(--fx-rail-mark, var(--fx-accent-ink)); position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; min-height: var(--fx-control-h); padding-inline: 10px; border: 1px solid var(--fx-rail-ink-2, var(--fx-muted)); border-radius: var(--fx-radius); background: var(--fx-rail-raise, var(--fx-surface-2)); color: var(--fx-rail-ink, var(--fx-ink)); font: 400 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-rail-search-glyph { flex: none; width: 16px; height: 16px; pointer-events: none; color: var(--fx-rail-ink-2, var(--fx-muted)); }
+  .fx-rail-search-input { appearance: none; border: 0; background: transparent; color: inherit; font: inherit; min-width: 0; width: 100%; height: var(--fx-control-h); border-radius: var(--fx-radius-sm, 4px); padding: 0; text-overflow: ellipsis; }
+  .fx-rail-search-input::placeholder { color: var(--fx-rail-ink-2, var(--fx-muted)); opacity: 1; }
+  .fx-rail-search-palette { display: inline-flex; flex: none; align-items: center; width: fit-content; padding: 3px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: var(--fx-rail-ink-2, var(--fx-muted)); cursor: pointer; white-space: nowrap; }
+  .fx-rail-search-palette .fx-kbd { background: transparent; border-color: currentColor; color: inherit; margin-inline: 1px; }
+  .fx-rail-search:not([data-disabled]):hover, .fx-rail-search-palette:not(:disabled):hover { background: var(--fx-rail-hover, var(--fx-surface-2)); }
+  .fx-rail-search-palette:not(:disabled):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-rail-search-input:focus-visible, .fx-rail-search-palette:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-rail-search[data-collapsed] { width: 44px; height: 44px; min-height: 44px; box-sizing: border-box; padding: 0; border: 0; background: transparent; }
+  .fx-rail-collapsed .fx-rail-search { flex-shrink: 0; }
+  .fx-rail-search[data-collapsed] .fx-rail-search-glyph, .fx-rail-search-input[hidden] { display: none; }
+  .fx-rail-search-expand { --fx-pressed-ground: var(--fx-rail-raise, var(--fx-accent-soft)); --fx-pressed-edge: var(--fx-rail-mark, var(--fx-accent)); display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--fx-rail-line, var(--fx-line)); border-radius: var(--fx-radius); background: transparent; color: var(--fx-rail-ink-2, var(--fx-muted)); cursor: pointer; }
+  .fx-rail-search-expand:not(:disabled):hover { background: var(--fx-rail-hover, var(--fx-surface-2)); }
+  .fx-rail-search-expand:not(:disabled):active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-rail-search-expand:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-rail-search-expand:disabled { cursor: default; color: var(--fx-rail-ink-2, var(--fx-muted-soft)); box-shadow: none; }
+  @container fx-rail-search (max-width: 179px) { .fx-rail-search-palette { display: none; } }
+
+  .fx-rail-search[data-disabled] { color: var(--fx-rail-ink-2, var(--fx-muted-soft)); border-color: var(--fx-rail-line, var(--fx-line)); background: transparent; box-shadow: none; }
+  .fx-rail-search-palette:disabled { color: inherit; background: transparent; box-shadow: none; cursor: default; }
+
+  .fx-pdf-frame { container: fx-pdf / inline-size; inline-size: 100%; min-inline-size: 0; min-width: 0;  box-sizing: border-box; }
+  .fx-pdf { min-width: 0; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-panel, var(--fx-surface-2)); color: var(--fx-ink); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-pdf-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px; border-bottom: 1px solid var(--fx-line); }
+  .fx-pdf-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .fx-pdf-controls:first-child:dir(rtl) .fx-icon { transform: scaleX(-1); }
+  .fx-pdf-position { font: 500 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fx-pdf-body { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .fx-pdf-thumbnails { display: none; overflow-y: auto; max-height: var(--fx-pdf-viewport-height, 640px); padding: 8px; border-inline-end: 1px solid var(--fx-line); }
+  @container fx-pdf (min-width: 720px) {
+    .fx-pdf-body[data-thumbnails] { grid-template-columns: 112px minmax(0, 1fr); }
+    .fx-pdf-thumbnails { display: grid; align-content: start; gap: 8px; }
+  }
+  .fx-pdf-thumbnail { display: grid; justify-items: center; gap: 6px; width: 100%; padding: 8px 4px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: var(--fx-muted); cursor: pointer; font: 500 12px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-pdf-thumbnail:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-pdf-thumbnail[aria-current="page"] { background: var(--fx-accent-soft); color: var(--fx-accent-ink); }
+  .fx-pdf-thumbnail[aria-current="page"] .fx-pdf-thumbnail-paper { box-shadow: 0 0 0 1.5px var(--fx-accent), var(--fx-shadow-sm); }
+  .fx-pdf-thumbnail-detail { margin-top: -4px; color: var(--fx-muted); font-weight: 400; }
+  .fx-pdf-strip { display: grid; align-content: start; gap: 8px; inline-size: fit-content; min-width: 0; max-inline-size: 100%; }
+  .fx-pdf-thumbnail-paper { position: relative; display: block; background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); pointer-events: none; }
+  /* flow: the pages are the surface, in the page's own scroll (a signing ceremony, a builder's canvas). */
+  .fx-pdf-flow > .fx-pdf-pages { justify-items: center; gap: 16px; padding: 0; }
+  .fx-pdf-viewport { min-width: 0; height: var(--fx-pdf-viewport-height, 640px); max-height: 75vh; overflow: auto; overscroll-behavior: contain; border-radius: 0 0 var(--fx-radius-lg) var(--fx-radius-lg); }
+  .fx-pdf-pages { display: grid; justify-items: center; gap: 20px; padding: 16px; box-sizing: content-box; }
+  .fx-pdf-page { position: relative; background: var(--fx-surface); box-shadow: var(--fx-shadow-md); }
+  .fx-pdf-canvas { display: block; width: 100%; height: 100%; }
+  .fx-pdf-canvas[hidden] { display: none; }
+  .fx-pdf-skeleton { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; padding: 12%; box-sizing: border-box; background: var(--fx-surface); }
+  .fx-pdf-skeleton span { display: block; height: 12px; border-radius: var(--fx-radius-sm, 4px); background: var(--fx-line); }
+  .fx-pdf-skeleton span:first-child { width: 60%; height: 24px; margin-bottom: 12%; }
+  .fx-pdf-skeleton span:last-child { width: 75%; }
+  .fx-pdf-message { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: center; gap: 12px; margin: 0; padding: 20px; color: var(--fx-muted); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-pdf-page > .fx-pdf-message { height: 100%; box-sizing: border-box; }
+  .fx-pdf-loading { position: relative; min-height: 280px; padding: 20px; color: var(--fx-muted); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-pdf-loading .fx-pdf-skeleton { top: 56px; }
+  /* A crop: its region's shape at the frame's width, the page's edge drawn as the crop's own, over the canvas. */
+  .fx-pdf-crop { position: relative; display: block; inline-size: 100%; min-inline-size: 0; overflow: hidden; border-radius: var(--fx-radius); background: var(--fx-surface); }
+  .fx-pdf-crop::after { content: ""; position: absolute; inset: 0; border: 1px solid var(--fx-line); border-radius: inherit; pointer-events: none; }
+  .fx-pdf-crop-page { position: absolute; }
+  /* A page's skeleton lines sit at its own top, so in a crop they would be stray bars: the crop waits as blank paper. */
+  .fx-pdf-crop-page > .fx-pdf-skeleton { display: none; }
+  .fx-pdf-thumbnail:focus-visible, .fx-pdf-viewport:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); }
+  .fx-pdf-toolbar button:disabled { background: transparent; border-color: var(--fx-line); color: var(--fx-muted-soft); box-shadow: none; }
+
+}

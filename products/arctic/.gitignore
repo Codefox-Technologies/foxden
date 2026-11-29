@@ -1,0 +1,81 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Next.js
+.next/
+next-env.d.ts
+out/
+
+# Env
+.env
+.env.local
+.env*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local Apple-secrets helper (not for the repo)
+setup-apple-secrets.sh
+
+# Bot runtime artifacts (the Google profile lives in a Docker volume, not here)
+bot-debug/
+bot-debug-*/
+bot-profile/
+# Never commit a live CSRC topology trace, even if it was copied under a
+# differently named local directory. Only minimized synthetic fixtures belong
+# in tests.
+**/csrc-topology-trace/
+**/csrc-topology-trace*.jsonl
+
+# Build artifacts
+*.tsbuildinfo
+
+# Playwright E2E (seeded DB + minted session + run artifacts)
+e2e/.data/
+e2e/.auth/
+test-results/
+playwright-report/
+
+# pnpm 10/11 auto-writes a bare pnpm-workspace.yaml (build-script prompt) when run
+# without corepack; pnpm 9 (our pinned version) then errors on it. It's never ours.
+pnpm-workspace.yaml
+
+# local, machine-specific compose overrides
+bot-service/docker-compose.override.yml
+.claude/
+docs/*.pdf
+
+# playwright e2e: seeded db/auth state and reports are per-run artifacts
+e2e/.data/
+e2e/.auth/
+test-results/
+playwright-report/
+
+# Claude Code session handoffs
+.handoff.md
+handoff.md
+
+# Tier 2 diarization rig output (callbacks, clips, debug shots — never commit)
+bot-service/rig/out-tier2/
+
+# Schedule visual-record shots (design review artifacts, never commit)
+e2e/.shots/

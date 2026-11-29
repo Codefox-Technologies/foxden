@@ -1,0 +1,14 @@
+/* Signature status is a small badge on the face, never a replacement person hue.
+   The unbadged avatar keeps ui.css geometry and markup. */
+@layer components {
+  .fx-avatar-badged { isolation: isolate; }
+  .fx-avatar-stack > .fx-avatar + .fx-avatar { margin-left: 0; margin-inline-start: -4px; }
+  .fx-avatar-status { position: absolute; inset-inline-end: -3px; bottom: -3px; z-index: 1; display: grid; place-items: center; width: 12px; height: 12px; border-radius: var(--fx-radius-pill); background: var(--fx-surface); color: var(--fx-muted); box-shadow: 0 0 0 2px var(--fx-surface); }
+  .fx-avatar-badged .fx-avatar-tier { top: 0; bottom: auto; }
+  .fx-avatar-status > svg { width: 12px; height: 12px; }
+  .fx-avatar-badged[data-status="signed"] .fx-avatar-status { background: var(--fx-success-solid, color-mix(in srgb, var(--fx-success) 75%, var(--fx-surface))); color: var(--fx-accent-fill-ink); }
+  .fx-avatar-badged[data-status="viewed"] .fx-avatar-status { background: var(--fx-info-soft, var(--fx-surface-2)); color: var(--fx-info, var(--fx-muted)); }
+  .fx-avatar-badged[data-status="declined"] .fx-avatar-status { background: var(--fx-danger-fill); color: var(--fx-danger-fill-ink); }
+  .fx-avatar-badged[data-status="waiting"] .fx-avatar-status { box-sizing: border-box; border: 1.5px solid var(--fx-tag-grey-mark, var(--fx-muted)); }
+  .fx-avatar-badged:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+}

@@ -1,0 +1,12 @@
+{
+  "about": "Library's picker asking Fennec, as the writer, for records named like \"apex\", and the records Fennec lets them see.",
+  "app": "fennec",
+  "request": { "v": 1, "op": "find", "q": "apex", "types": ["company", "deal"], "limit": 20 },
+  "answer": {
+    "v": 1,
+    "records": [
+      { "ref": "deal/dl_0kzq3v9a1apexrigging", "title": "Apex Rigging", "detail": "Proposal", "url": "https://crm.example.test/deals/dl_0kzq3v9a1apexrigging" },
+      { "ref": "company/cmp_0kzq3v9a1apexholdings", "title": "Apex Holdings", "detail": "apex.example", "url": "https://crm.example.test/companies/cmp_0kzq3v9a1apexholdings" }
+    ]
+  }
+}

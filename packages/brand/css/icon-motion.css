@@ -1,0 +1,49 @@
+/* The icon-motion vocabulary — the `ico-*` keyframes every den-family product
+ * and Pulse animate their rail icons with.
+ *
+ * Four stylesheets carried a copy of this list: this package's `shell.css`
+ * (13), Fennec's `src/app/globals.css` (11), Arctic's `app/globals.css` (17)
+ * and Pulse's `src/styles.css` (17). Every name that appeared twice appeared
+ * character for character the same, so the union below — 18 names — is the
+ * whole vocabulary and no product loses or gains a curve by importing it.
+ *
+ * **Only the keyframes are here, and that is deliberate.** The two rules that
+ * sit either side of them in every copy are NOT the same rules:
+ *
+ * - the `transform-box: fill-box` preamble is
+ *   `[data-icon-motion] :is(svg.lucide, svg[data-ico]) > *` in `shell.css`,
+ *   inside `@layer components`, and the plainer `[data-icon-motion]
+ *   svg.lucide > *` — unlayered — in the three products;
+ * - the hover floor excludes `.fx-rail-collapse-btn` in `shell.css` (in the
+ *   selector, on purpose — see the comment there) and `.lucide-chevron-down`
+ *   in the three products, and reaches `svg[data-ico]` only in `shell.css`.
+ *
+ * Folding either of those together would be a behaviour change for one side
+ * or the other, not a de-duplication, so each stylesheet keeps its own — as
+ * it keeps its own per-icon `.lucide-<name> > :nth-child(n)` rules, whose
+ * indices are read from that product's OWN installed lucide and cannot be
+ * shared at all.
+ *
+ * Keyframes are global and unlayered here so a consumer's layer order cannot
+ * change which definition wins: there is only one.
+ * `tests/icon-motion.test.mjs` fails a consumer that redeclares an `ico-*`.
+ */
+
+@keyframes ico-pop { 0%, 100% { scale: 1; } 40% { scale: var(--ico-peak, 1.2); } 70% { scale: calc(1 - (var(--ico-peak, 1.2) - 1) * 0.3); } }
+@keyframes ico-draw { from { stroke-dashoffset: var(--ico-len); } to { stroke-dashoffset: 0; } }
+@keyframes ico-nudge-x { 0%, 100% { translate: 0 0; } 40% { translate: var(--ico-dx) 0; } 70% { translate: calc(var(--ico-dx) * -0.3) 0; } }
+@keyframes ico-nudge-y { 0%, 100% { translate: 0 0; } 40% { translate: 0 var(--ico-dy); } 70% { translate: 0 calc(var(--ico-dy) * -0.3); } }
+@keyframes ico-exit-x { 0%, 100% { translate: 0 0; opacity: 1; } 45% { translate: var(--ico-dx) 0; opacity: 0; } 46% { translate: calc(var(--ico-dx) * -1) 0; opacity: 0; } }
+@keyframes ico-grow-x { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes ico-grow-y { from { scale: 1 0; } to { scale: 1 1; } }
+@keyframes ico-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+@keyframes ico-scan { 0%, 100% { translate: 0 0; } 35% { translate: 0 -6px; } 70% { translate: 0 6px; } }
+@keyframes ico-squash { 0%, 100% { scale: 1 1; } 40% { scale: 1.06 0.9; } 70% { scale: 0.98 1.03; } }
+@keyframes ico-stretch-y { 0%, 100% { scale: 1 1; } 40% { scale: 1 1.6; } 70% { scale: 1 0.9; } }
+@keyframes ico-sweep { from { rotate: 0deg; } to { rotate: 360deg; } }
+@keyframes ico-spin-half { 0% { rotate: 0deg; scale: 1; } 50% { scale: 0.75; } 100% { rotate: 180deg; scale: 1; } }
+@keyframes ico-spin-ccw { from { rotate: 0deg; } to { rotate: -360deg; } }
+@keyframes ico-wiggle { 0%, 100% { rotate: 0deg; } 25% { rotate: -24deg; } 55% { rotate: 14deg; } 80% { rotate: -5deg; } }
+@keyframes ico-drop { 0%, 100% { translate: 0 0; rotate: 0deg; } 30% { translate: 0 -3px; rotate: -20deg; } 60% { translate: 0 1px; rotate: 0deg; } 80% { translate: 0 -0.5px; } }
+@keyframes ico-lift { 0%, 100% { translate: 0 0; rotate: 0deg; } 40% { translate: 0 var(--ico-dy); rotate: var(--ico-rot, 0deg); } 70% { translate: 0 calc(var(--ico-dy) * -0.2); rotate: 0deg; } }
+@keyframes ico-search { 0%, 100% { translate: 0 0; } 25% { translate: -2px -1px; } 50% { translate: 1px -2px; } 75% { translate: 2px 1px; } }

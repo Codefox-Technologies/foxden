@@ -1,0 +1,217 @@
+# CI/CD deployment compose — mirrors docker-compose.yml but pulls prebuilt
+# images from GHCR instead of building on the box. Used by the GitHub Actions
+# deploy job:  TAG=<sha> docker compose -f docker-compose.deploy.yml up -d
+# Run from /opt/codefox-crm so the project name (and pgdata volume) match the
+# original on-box-build deployment.
+
+# Cap container logs so the long-running services can't silently fill the 38G
+# box between deploys. The deploy job already prunes old *images* (`docker image
+# prune -af`); this is the other unbounded grower — json-file logs default to no
+# limit, so a chatty worker over months is a slow disk leak nothing rotates.
+# 10M × 3 files ≈ 30M per service, worst case. Anchored so every service shares
+# one policy and a change is one line.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    # postgres:17-alpine, pinned by digest — this file is staged onto customer boxes
+    # by `foxden init`, so a mutable tag is somebody else's upgrade decision
+    # taken on our behalf. Re-pin deliberately.
+    image: postgres@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/codefox-crm/.env}
+      POSTGRES_DB: codefox_crm
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d codefox_crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # The migrations, then the first start (scripts/bootstrap.mjs): a database
+  # with no organisation gets one, with a pipeline; any other is only read.
+  # A flag, so an older image ignores it and a rollback still starts. Only
+  # SEED_ORG_NAME is passed: env_file would hand this container every secret.
+  migrate:
+    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies}/codefox-crm:${TAG:-latest}
+    command: ["node", "scripts/db-migrate.mjs", "--bootstrap"]
+    environment:
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+      SEED_ORG_NAME: ${SEED_ORG_NAME:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies}/codefox-crm:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:3010:3000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+    # Uploaded proposal files (Andrew's Proposals) live on the named volume
+    # below, at the path the app uses in production (`proposalsDir()`), and so
+    # do a client's documents, under documents/ (21 Oct 2026). The app serves
+    # and writes them; the mcp service writes documents too.
+    volumes:
+      - proposals-data:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies}/codefox-crm:${TAG:-latest}
+    restart: unless-stopped
+    # The worker drains the job it is holding before it exits (SHUTDOWN_GRACE_MS
+    # in src/worker/index.ts). Docker's default is 10s, which would SIGKILL a
+    # transcription mid-flight and leave its lease held until the reaper — the
+    # exact thing the drain exists to stop. Keep this above that value.
+    stop_grace_period: 120s
+    logging: *default-logging
+    command: ["npx", "tsx", "src/worker/index.ts"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    # Also joins the recall stack's network so it can reach the self-hosted
+    # Whisper (recall-stt) for call-audio transcription — see the networks block.
+    networks:
+      - default
+      - recall-stt
+
+  # Fennec MCP server over HTTP — lets teammates/agents reach the CRM with a
+  # personal API key (generated in Settings → MCP access) instead of an SSH shell
+  # on the box. A normal always-on service: `docker compose up -d` starts it with
+  # app/worker (listens on 127.0.0.1:3011). Add an nginx `location /mcp` block
+  # proxying the public hostname to 127.0.0.1:3011 to expose it. Auth is the
+  # DB-backed per-user keys (no MCP secret to set); each key's owner is the actor
+  # for their writes. DNS-rebind protection allows APP_ORIGIN's host unless
+  # MCP_ALLOWED_HOSTS in .env names others.
+  mcp:
+    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies}/codefox-crm:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["npx", "tsx", "src/mcp/http.ts"]
+    ports:
+      - "127.0.0.1:3011:3100"
+    # 21 Oct 2026: add_document and add_document_version store a client's files
+    # on the app's uploads volume (under documents/), so the app's downloads and
+    # deploy/backup.sh, which tars the volume through the app, both see them.
+    # The worker writes no files and does not mount it.
+    volumes:
+      - proposals-data:/app/uploads
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # There is deliberately no `backup` service here. Backups are `deploy/
+  # backup.sh` on the host, run from cron — it encrypts (gpg AES256), ships
+  # off-site (rclone), alerts, and is proved restorable by
+  # `deploy/restore-verify.sh`. A compose service could not do any of that
+  # without holding the passphrase and the rclone config, and a second
+  # unencrypted copy of the whole database resting in the same directory would
+  # undo the reason that script shreds its plaintext.
+
+  # Automated lead sourcing (LinkedIn jobs / company websites). Needs only
+  # ACQUISITION_WORKER_SECRET from .env — no external API keys.
+  acquisition-worker:
+    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies}/codefox-crm-acquisition-worker:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    # Reaches the app at http://app:3000 and spools to the volume below; both
+    # are fixed in acquisition_worker/config.py.
+    env_file: .env
+    volumes:
+      - acquisition-spool:/var/lib/acquisition-worker
+    depends_on:
+      app:
+        condition: service_started
+
+  # The suite's updater sidecar (packages/updater): pull, pg_dump, up -d, health
+  # gate, and on a failed gate the dump goes back and the previous build comes
+  # up. `foxden update` drives it with a signed /apply; nothing else does.
+  #
+  # Behind the `updater` profile, so a stack that never asked for it does not
+  # run a root-equivalent container: COMPOSE_PROFILES=updater in .env turns it
+  # on, and `foxden update` writes that (with UPDATER_SECRET) the first time.
+  # The image is the updater at this same TAG — every Fennec build publishes
+  # one (.github/actions/build-updater).
+  #
+  # The product's constants are `environment:`, which env_file cannot override:
+  # which files, which database, which health URL, which app id the /apply is
+  # signed for. What an operator sets — the secret, the pull pair, the disk
+  # floor — comes from .env.
+  updater:
+    image: ${CRM_REGISTRY:-ghcr.io/codefox-technologies}/codefox-updater:${TAG:-latest}
+    profiles: ["updater"]
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    env_file: .env
+    environment:
+      # The files this install runs. Without it the sidecar reads
+      # docker-compose.yml, which is not this stack; an operator's own
+      # COMPOSE_FILE in .env still wins through the interpolation.
+      COMPOSE_FILE: ${COMPOSE_FILE:-docker-compose.deploy.yml}
+      UPDATER_APP_ID: fennec-updater
+      # POSTGRES_USER `crm` / POSTGRES_DB `codefox_crm`, read inside the db container.
+      UPDATER_SNAPSHOT: pg:db
+      # In-network, past nginx.
+      UPDATER_HEALTH_URL: http://app:3000/api/health
+      UPDATER_REGISTRY: ${CRM_REGISTRY:-ghcr.io/codefox-technologies}
+      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
+      # Whose `:latest` automatic updates follow (UPDATER_AUTO_UPDATE=1 in .env).
+      UPDATER_IMAGE: codefox-crm
+    volumes:
+      # Root-equivalent access to the host's Docker daemon — what lets it pull
+      # and recreate its siblings. No ports: reachable only on this network.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/stack
+      - updater-state:/var/lib/updater
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9010/cgi-bin/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  # Default project network (codefox-crm_default) — every service uses it.
+  default: {}
+  # The self-hosted Whisper STT (recall-stt) lives in the recall stack's network.
+  # The CRM worker joins it (external) to transcribe call audio internally; the
+  # STT is never published to the host or the public internet. Requires the recall
+  # stack to be up (it always is) — AI_TRANSCRIBE_API_URL reaches recall-stt:9000,
+  # read only while Codefox Admin is not connected (connected, Admin transcribes).
+  recall-stt:
+    external: true
+    name: codefox-recall_default
+
+volumes:
+  pgdata:
+  acquisition-spool:
+  proposals-data:
+  updater-state:

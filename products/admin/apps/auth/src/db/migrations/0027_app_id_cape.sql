@@ -1,0 +1,37 @@
+-- 0027_app_id_cape: add the `cape` label to the app_id enum.
+--
+-- Cape Calls (the call centre, `products/cape`) joined `APP_IDS` in the shared
+-- contract when its scaffold landed. `db/schema/enums.ts` builds
+-- `pgEnum("app_id", APP_IDS)` from that array by VALUE import, precisely so the
+-- contract and these columns cannot drift — which means the array growing is a
+-- migration, not just a code change. 0015 (pampas) and 0018 (communications)
+-- set the precedent.
+--
+-- `app_id` types four columns: `app_identities.app`, `access_events.app`,
+-- `llm_app_limits.app` and `llm_routing_policy.app`. Without this label the
+-- integration suite's "app_id is exactly APP_IDS" assertion fails, and the
+-- gateway would pass `cape` through `appIdSchema` only for every app_id-typed
+-- insert to error at the database.
+--
+-- Behaviourally inert on its own, and deliberately so. `APP_ROLE_VOCABULARY.cape`
+-- is EMPTY, so `isRoleValid('cape', …)` is false for every word and no cape
+-- grant can be minted; Cape authenticates against its own local admin and reads
+-- no access feed. There is no `cape` client in `ESTATE_CLIENTS`; that list fills
+-- when Cape wires SSO at M1 — the same enum-first staging Corsac walked (0009,
+-- 2026-08-19). Cape does hold a `FEED_SECRET_CAPE` (config/env.ts, stage 10):
+-- only to sign its call summaries to the LLM gateway, seeded in 0028.
+--
+-- Numbered 0027 in the merge with main (it was 0020 on the Cape branch, which
+-- collided with main's 0020_mcp_oauth). Never applied outside a test spike, and
+-- idempotent if it was.
+--
+-- Ordering matters: the assertion compares `enumsortorder` against `APP_IDS`
+-- element for element. A bare ADD VALUE appends, and `cape` is last in the
+-- array, so the two line up. Adding it anywhere else would need BEFORE/AFTER.
+--
+-- ADD VALUE inside the runner's per-migration transaction is fine on our
+-- Postgres (17; allowed since 12) because nothing here USES the new label.
+-- IF NOT EXISTS keeps a hand-applied hotfix from failing the checksum-ledgered
+-- run later. Additive only; no backfill, no seed rows.
+
+ALTER TYPE app_id ADD VALUE IF NOT EXISTS 'cape';

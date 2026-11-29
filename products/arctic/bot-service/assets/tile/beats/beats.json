@@ -1,0 +1,26 @@
+{
+  "beats": [
+    {
+      "clip": "walk-in.webm",
+      "endCard": "codefox-card.png",
+      "holdMs": 2000,
+      "hero": true
+    },
+    {
+      "clip": "particle-morph.webm",
+      "reverse": "particle-morph-reverse.webm",
+      "endCard": "codefox-card.png",
+      "holdMs": 2000
+    },
+    {
+      "clip": "roar.webm",
+      "endCard": "codefox-card.png",
+      "holdMs": 2000
+    },
+    {
+      "clip": "wink.webm",
+      "endCard": "arctic-card.png",
+      "holdMs": 0
+    }
+  ]
+}

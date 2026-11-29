@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: communications-test-postgres
+    environment:
+      POSTGRES_DB: communications_test
+      POSTGRES_USER: communications_test
+      POSTGRES_PASSWORD: communications_test
+    ports:
+      - "127.0.0.1:54426:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U communications_test -d communications_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+    tmpfs:
+      - /var/lib/postgresql/data

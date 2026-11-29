@@ -1,0 +1,473 @@
+# Codefox Arctic — production stack (app + bot fleet + self-hosted STT).
+#
+# The canonical compose file for what Codefox actually runs in production:
+# app, a 4-instance bot-service fleet, and co-located self-hosted STT (Parakeet).
+# Folds together the former docker-compose.deploy.yml (CI/CD base) +
+# docker-compose.stt.yml (STT overlay) + docker-compose.scale.yml (replica
+# overlay) into one file, so `docker compose up -d` is the whole invocation —
+# no -f chain of three files to keep in sync. Compose auto-loads ./.env for
+# ${...} interpolation.
+#
+# Two services below (caddy, updater) sit behind compose profiles ("tls",
+# "updater") instead of being unconditional. With COMPOSE_PROFILES unset,
+# `docker compose up -d` renders exactly the pre-appliance stack — nothing
+# binds :80/:443, nothing mounts docker.sock, and every existing nginx
+# install + the prod deploy rings stay byte-identical to today. The installer
+# opts a new appliance box in by writing COMPOSE_PROFILES=tls,updater to .env.
+#
+# The database is Postgres, in the `db` service below (arctic-pg volume). Until
+# the Postgres build, Arctic kept everything in one SQLite file on the
+# recall-data volume; that volume and DATABASE_PATH stay on the app so the
+# first Postgres boot can import the file (scripts/migrate.mjs), and so a
+# rollback to an older image finds it where it left it. See the app's comments.
+#
+# RECALL_REGISTRY lets a mirror or a fork point every image pull at its own
+# registry without editing this file. TAG defaults to `latest`; the deploy workflow passes the git SHA.
+# The compose project name, which also prefixes every volume below. Set by the
+# deploy workflow to the basename of the install dir, so one box's stack and its
+# data volumes cannot collide with another's — and so deploy/backup.sh, which
+# derives the volume name the same way, keeps finding the database. The default
+# is the historical name: an existing box that exports nothing is untouched.
+name: ${STACK_NAME:-codefox-recall}
+
+# Cap container logs so the long-running services can't silently fill the disk
+# between deploys — json-file defaults to no limit, and a bot-service driving
+# Chromium is the chattiest thing on this box. 10M x 3 files ~ 30M per service,
+# worst case; the same policy the Fennec, Pampas, Pulse and Culpeo stacks carry.
+#
+# scripts/install.sh writes the same numbers into /etc/docker/daemon.json, but
+# only when that file does not already exist — so on a box where anything else
+# wrote one first (the shared Codefox box, where six stacks were installed by
+# hand) Arctic had no cap at all. Declaring it here does not depend on which
+# stack was installed first.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-bot-replica: &bot-replica
+  image: ${RECALL_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-recall-bot:${TAG:-latest}
+  pull_policy: always
+  restart: unless-stopped
+  logging: *default-logging
+  shm_size: "1gb"
+
+x-bot-replica-env: &bot-replica-env
+  BOT_SERVICE_SECRET: ${BOT_SERVICE_SECRET}
+  # Where to pull settings-managed configuration from at startup — mirrors the
+  # primary bot-service's APP_URL below. scale.yml originally omitted this key
+  # on replicas, so applyRemoteConfig no-oped on 3 of 4 fleet instances and
+  # they silently ignored Settings → Install.
+  APP_URL: ${BOT_APP_URL:-http://app:3000}
+  # Brand identity — the name the bot joins calls with, the product name it
+  # introduces itself as, and the in-meeting chat trigger word. Unset = Arctic.
+  # Set the SAME values on the app container, or the UI and the call disagree.
+  BRAND_NAME: ${BRAND_NAME:-}
+  BRAND_HANDLE: ${BRAND_HANDLE:-}
+  BOT_NAME: ${BOT_NAME:-}
+  BOT_ACCOUNT_NAME: ${BOT_ACCOUNT_NAME:-}
+  BRAND_BYLINE: ${BRAND_BYLINE:-}
+  # Break-glass Google password: lets the worker clear Google's "Verify it's
+  # you" wall itself instead of hanging the join (see join/meetSignInWall.ts).
+  BOT_GOOGLE_PASSWORD: ${BOT_GOOGLE_PASSWORD:-}
+  # The bot's Zoom account, for hosts that only admit signed-in Zoom users:
+  # the worker signs in once when Zoom asks (see join/zoomSignIn.ts).
+  BOT_ZOOM_EMAIL: ${BOT_ZOOM_EMAIL:-}
+  BOT_ZOOM_PASSWORD: ${BOT_ZOOM_PASSWORD:-}
+  # Client tile art (see the ./brand mount on bot-service). Identical on every
+  # instance: the app dispatches a meeting to whichever replica is free.
+  BOT_BRAND_IMAGE: ${BOT_BRAND_IMAGE:-/app/assets/fox.png}
+  BOT_BRAND_TILE_DIR: ${BOT_BRAND_TILE_DIR:-/app/assets/tile}
+
+services:
+  app:
+    # A process in this container can never gain privileges it did not start
+    # with (no setuid, no file capabilities). Not applied to the bot-service
+    # instances: Chrome falls back to its SUID sandbox helper on a box without
+    # unprivileged user namespaces, and no-new-privileges would disable the
+    # sandbox rather than harden it.
+    security_opt:
+      - no-new-privileges:true
+    # RECALL_REGISTRY indirection instead of a hardcoded ghcr.io path: lets a
+    # mirror or a fork point every image pull at its own registry without
+    # editing this file.
+    image: ${RECALL_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-recall-app:${TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    logging: *default-logging
+    # Operator settings (BOT_*, AUTH_*, RESEND_*, …) come from .env; the
+    # stack-internal addresses are the literals in `environment:` below.
+    env_file: .env
+    volumes:
+      # The SQLite file every pre-Postgres build kept its data in. The Postgres
+      # build only READS it: on its first boot scripts/migrate.mjs imports it
+      # into `db`, once, and leaves it where it is. It is the rollback copy — a
+      # rollback to the previous image reads this same file again, without
+      # anything written after the cutover. The operator removes it once the
+      # Postgres build has proved itself; on a
+      # fresh install it never exists and the volume stays empty.
+      - recall-data:/app/data
+      # Same host dir the bot mounts, so the UI and the in-call tile are
+      # rebranded from one place. Next serves public/ at the root, so a file
+      # dropped at ./brand/mark.svg is reachable as /brand-custom/mark.svg —
+      # set BRAND_MARK_URL / BRAND_LOCKUP_*_URL to that path. Mounted beside
+      # the shipped public/brand rather than over it: covering that directory
+      # would hide the stock Arctic art from every install that still uses it.
+      - ./brand:/app/public/brand-custom:ro
+    environment:
+      # Stack-internal addresses: the same on every install, so they live here
+      # and not in .env. AUTH_URL is APP_URL — one public origin, stated once.
+      #
+      # DATABASE_URL is the database. The app refuses to start in production
+      # without it (scripts/migrate.mjs exits 1), so a box that received a new
+      # image but not this file rolls back instead of running on an in-memory
+      # store. POSTGRES_PASSWORD is generated into .env by install.sh, `foxden
+      # init` and arctic-deploy.yml; it is hex, so it needs no URL escaping.
+      DATABASE_URL: postgres://arctic:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/arctic
+      # The pre-Postgres SQLite file, read once by the import (see volumes).
+      DATABASE_PATH: /app/data/recall.db
+      PUBLIC_BASE_URL: http://app:3000
+      BOT_SERVICE_URL: http://bot-service:8787
+      ARCTIC_UPDATER_URL: http://updater:9010/cgi-bin
+      AUTH_URL: ${APP_URL}
+      # CI always brings up the scale fleet (bot-service-2/3/4 below), so route
+      # across the full fleet by default — otherwise 3 of 4 paid replicas get zero
+      # traffic until someone remembers to set this in .env. The box's .env still
+      # wins when it sets BOT_SERVICE_URLS (compose loads ./.env for interpolation).
+      BOT_SERVICE_URLS: ${BOT_SERVICE_URLS:-http://bot-service:8787,http://bot-service-2:8787,http://bot-service-3:8787,http://bot-service-4:8787}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "require('http').get('http://127.0.0.1:3000/api/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Bound to localhost only; nginx on the host terminates TLS and proxies here.
+      - "127.0.0.1:3000:3000"
+
+  # The database. Reachable only in-network as db:5432 — no published port;
+  # an operator reads it with `docker exec <stack>-db-1 psql -U arctic arctic`.
+  #
+  # POSTGRES_PASSWORD is read by the image ONLY when the arctic-pg volume is
+  # empty, i.e. the first time it starts. Changing it in .env afterwards does
+  # not change the database's password — it breaks the app's DATABASE_URL.
+  db:
+    security_opt:
+      - no-new-privileges:true
+    # postgres:17-alpine, pinned by digest — the same image Fennec's deploy
+    # compose file pins, so the box already holds it. This file is staged onto
+    # customer boxes, and a mutable tag is somebody else's upgrade decision
+    # taken on our behalf. Re-pin deliberately; a major version is a dump and
+    # restore, never a tag bump.
+    image: postgres@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: arctic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: arctic
+      # Postgres 17's built-in C.UTF-8 locale: search normalisation in
+      # lib/schema.pg.sql uses [[:alnum:]], which a plain C ctype splits
+      # "Zürich" on; this keeps "zürich" whole on every host, independent of
+      # the image's libc locales. Read only when the volume is first
+      # initialised, like the password.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8"
+    volumes:
+      - arctic-pg:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, not the socket: while the image initialises an empty volume
+      # it runs a temporary server on the socket only, then restarts it. A
+      # socket check reports that one ready, and whatever connects next (the
+      # app, the updater's snapshot) meets the restart.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U arctic -d arctic"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Not published to the host — reachable only in-network.
+    expose:
+      - "5432"
+
+  # In-stack TLS edge (infra/caddy/Caddyfile), only created when COMPOSE_PROFILES
+  # includes "tls". An install that leaves the profile unset keeps running host
+  # nginx (infra/nginx/) against app's/bot-service's loopback ports above —
+  # this service is entirely absent, not merely idle.
+  caddy:
+    security_opt:
+      - no-new-privileges:true
+    # caddy:2-alpine, pinned by digest — this is the TLS edge, so "whatever
+    # :2-alpine points at today" is not a version anyone here has read.
+    image: caddy@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
+    profiles: ["tls"]
+    restart: unless-stopped
+    logging: *default-logging
+    # env_file, NOT environment: ARCTIC_BASIC_AUTH_HASH is a bcrypt hash and
+    # bcrypt hashes contain `$`. Compose interpolates `${...}` in BOTH forms —
+    # an `environment:` block AND env_file contents get the same treatment —
+    # so either way the operator must double every `$` to `$$` in .env (see
+    # .env.prod.example's comment on this var). `environment:` would ALSO make
+    # the value visible in `docker inspect`/`ps`; env_file at least keeps it
+    # out of that. Get the doubling wrong and the symptom is quiet: the
+    # container starts, reports healthy, and rejects every password.
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # ACME account state + issued certs MUST persist across restarts. An
+      # unpersisted /data re-issues from Let's Encrypt on every container
+      # restart and burns the 5-duplicate-certs-per-week rate limit for the
+      # domain in an afternoon.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+      - bot-service
+
+  bot-service:
+    # RECALL_REGISTRY indirection — see app's image comment above.
+    image: ${RECALL_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-recall-bot:${TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    logging: *default-logging
+    # Only the vars the bot-service needs (avoid leaking the Anthropic key here).
+    # Everything else — worker, concurrency, auto-leave, STT address, speaker
+    # identity, camera beats, recording tuning — is a constant in
+    # bot-service/src/config.ts at the production value (#1009). The brand
+    # layer follows the app's deployment mode; recording follows Settings.
+    environment:
+      BOT_SERVICE_SECRET: ${BOT_SERVICE_SECRET}
+      # Where to pull settings-managed configuration from at startup (the bot's
+      # Google password, video recording, deployment mode) —
+      # Settings → Install in the app. Same secret as above, used in the other
+      # direction.
+      #
+      # The compose service name, NOT the install's public APP_URL: the app is
+      # right here on this network, and routing the pull out through nginx and
+      # back would put a Basic-Auth prompt (and the public internet) between a
+      # container and its own configuration. BOT_APP_URL overrides it for a
+      # split topology where the fleet is not co-located with the app.
+      APP_URL: ${BOT_APP_URL:-http://app:3000}
+      # Brand identity — the name the bot joins calls with, the product name it
+      # introduces itself as, and the in-meeting chat trigger word. Unset = Arctic.
+      # Set the SAME values on the app container, or the UI and the call disagree.
+      BRAND_NAME: ${BRAND_NAME:-}
+      BRAND_HANDLE: ${BRAND_HANDLE:-}
+      BOT_NAME: ${BOT_NAME:-}
+      BOT_ACCOUNT_NAME: ${BOT_ACCOUNT_NAME:-}
+      BRAND_BYLINE: ${BRAND_BYLINE:-}
+      # Break-glass Google password: lets the worker clear Google's "Verify it's
+      # you" wall itself instead of hanging the join (see join/meetSignInWall.ts).
+      BOT_GOOGLE_PASSWORD: ${BOT_GOOGLE_PASSWORD:-}
+      # The bot's Zoom account, for hosts that only admit signed-in Zoom users:
+      # the worker signs in once when Zoom asks (see join/zoomSignIn.ts).
+      BOT_ZOOM_EMAIL: ${BOT_ZOOM_EMAIL:-}
+      BOT_ZOOM_PASSWORD: ${BOT_ZOOM_PASSWORD:-}
+      # Client tile art, from the ./brand mount below. Unset = the shipped art.
+      BOT_BRAND_IMAGE: ${BOT_BRAND_IMAGE:-/app/assets/fox.png}
+      BOT_BRAND_TILE_DIR: ${BOT_BRAND_TILE_DIR:-/app/assets/tile}
+    depends_on:
+      - stt
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "require('http').get('http://127.0.0.1:8787/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+      # Persistent Chromium profile = the bot's signed-in Google account (survives
+      # rebuilds). Plus join-failure screenshots for debugging.
+      - bot-profile:/app/profile
+      # Shared signed-in-profile master: a re-auth on any instance is published
+      # here and pulled by the others automatically (no manual re-seeding).
+      - bot-profile-master:/app/profile-master
+      - ./bot-debug:/app/debug
+      - bot-recordings:/app/recordings # meeting MP4s when recording is on (Settings)
+      # Client brand art, supplied by the operator rather than baked into the
+      # image — a rebrand must not require a rebuild, or "one shared image for
+      # every deployment" stops being true. Drop files in ./brand and point
+      # BOT_BRAND_IMAGE / BOT_BRAND_TILE_DIR at /app/brand/... An absent dir is
+      # created empty and the baked defaults still apply.
+      - ./brand:/app/brand:ro
+      # Host-visible bot state, shared by every instance: the service touches
+      # /app/state/last-auth on a browser-confirmed sign-in, which is what
+      # `foxden doctor`'s bot-session-age check reads (as
+      # /opt/recall/data/bot-service/last-auth — manifests/recall.yaml's
+      # sessionAgeCheckPath). Docker creates the host dir root-owned when it is
+      # missing; entrypoint.sh chowns it to the container user at start.
+      - ./data/bot-service:/app/state
+    shm_size: "1gb" # Chromium needs a roomy /dev/shm.
+    ports:
+      # Localhost only; nginx proxies /bot-connect/ here for the Connect (noVNC) UI,
+      # and the app reaches the API in-network via http://bot-service:8787.
+      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:6080:6080"
+
+  # Self-hosted speech-to-text: NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX), built
+  # from ./stt with every release like app and bot, and published with them as
+  # a public image. It speaks the OpenAI
+  # /v1/audio/transcriptions contract (word timing included), reachable only
+  # in-network at http://stt:9000, where the bot calls it. Fennec's and Cape's
+  # call transcription do not use it: they go through Admin's AI gateway.
+  #
+  # It replaced faster-whisper large-v3-turbo on 29 Sep 2026: about a third
+  # fewer errors on meeting audio (Open ASR Leaderboard, AMI 9.42 vs 13.88) at
+  # a fraction of the CPU. The weights are baked into the image, pinned by
+  # revision and sha256 (stt/Dockerfile), so nothing downloads at runtime and
+  # there is no weights volume. STT shares the box's CPU with the bot fleet.
+  stt:
+    security_opt:
+      - no-new-privileges:true
+    image: ${RECALL_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-recall-stt:${TAG:-latest}
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      # onnxruntime threads per request x requests decoded at once. 2 x 2 is
+      # half an 8-core box, leaving the rest to the Chromium fleet; a
+      # single-bot box on 2 vCPU sets STT_THREADS=1 in .env.
+      STT_THREADS: ${STT_THREADS:-2}
+      STT_PARALLEL: ${STT_PARALLEL:-2}
+    # Not published to the host — reachable only in-network as http://stt:9000.
+    expose:
+      - "9000"
+
+  # Horizontal scale fleet (docker-compose.scale.yml folded in): up to 4
+  # concurrent meetings on one box. One bot-service instance can only run ONE
+  # meeting (the worker uses a single Chromium profile + display —
+  # src/worker/real.ts), so concurrency = number of instances, all on the SAME
+  # bot Google account. The app load-balances across them (lib/bot/fleet.ts)
+  # and each runs one meeting at a time. Sign-in propagates automatically: a
+  # re-auth on any instance (via Connect) is published to the shared
+  # bot-profile-master volume above, and every instance pulls it in before its
+  # next meeting (see src/profile.ts) — no manual re-seeding needed.
+  bot-service-2:
+    <<: *bot-replica
+    environment: *bot-replica-env
+    volumes:
+      - bot-profile-2:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (see bot-service)
+      - ./bot-debug-2:/app/debug
+      - bot-recordings-2:/app/recordings # meeting MP4s when recording is on (Settings)
+      - ./data/bot-service:/app/state # last-auth marker for doctor (see bot-service)
+    ports:
+      - "127.0.0.1:8788:8787"
+      - "127.0.0.1:6081:6080"
+
+  bot-service-3:
+    <<: *bot-replica
+    environment: *bot-replica-env
+    volumes:
+      - bot-profile-3:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (see bot-service)
+      - ./bot-debug-3:/app/debug
+      - bot-recordings-3:/app/recordings # meeting MP4s when recording is on (Settings)
+      - ./data/bot-service:/app/state # last-auth marker for doctor (see bot-service)
+    ports:
+      - "127.0.0.1:8789:8787"
+      - "127.0.0.1:6082:6080"
+
+  bot-service-4:
+    <<: *bot-replica
+    environment: *bot-replica-env
+    volumes:
+      - bot-profile-4:/app/profile
+      - bot-profile-master:/app/profile-master # shared fleet master (see bot-service)
+      - ./bot-debug-4:/app/debug
+      - bot-recordings-4:/app/recordings # meeting MP4s when recording is on (Settings)
+      - ./data/bot-service:/app/state # last-auth marker for doctor (see bot-service)
+    ports:
+      - "127.0.0.1:8790:8787"
+      - "127.0.0.1:6083:6080"
+
+  # One-click update sidecar, only created when COMPOSE_PROFILES includes
+  # "updater". Mirrors the pull -> backup -> up -> health-gate -> rollback
+  # sequence arctic-deploy.yml already runs over SSH, but triggered from the
+  # admin Settings -> Updates panel instead of a workflow dispatch.
+  updater:
+    security_opt:
+      - no-new-privileges:true
+    image: ${RECALL_REGISTRY:-ghcr.io/codefox-technologies/foxden-suite}/codefox-recall-updater:${TAG:-latest}
+    profiles: ["updater"]
+    restart: unless-stopped
+    logging: *default-logging
+    env_file: .env
+    environment:
+      # The free-disk floor the pull has to leave, in GB. updater/config.sh
+      # defaults it to 0 — OFF — so without this line the one stack whose disk
+      # moves most is the only one of the five on the shared updater with no
+      # floor at all, and a pull that fills the box takes every other stack's
+      # Postgres writes and that night's backups with it. 4 G is the number the
+      # Fennec, Admin, Corsac and Pampas compose files already hold, and the
+      # same one the Corsac and Pulse deploys refuse below.
+      #
+      # Interpolated, not a literal: a box that needs a different floor (a small
+      # appliance install) sets UPDATER_MIN_FREE_GB in its own .env and that
+      # wins, the way it does on the other four stacks.
+      UPDATER_MIN_FREE_GB: ${UPDATER_MIN_FREE_GB:-4}
+      # The pre-update snapshot is a pg_dump of `db` (user and database
+      # arctic), made inside that container. A literal, not .env's: it names
+      # this file's own service. It replaces the sidecar's Arctic default,
+      # sqlite:/data/recall.db, which would snapshot the file the Postgres build
+      # no longer writes. On the update that first brings `db` in, the service
+      # has never run; update.sh starts it before the dump, so that snapshot is
+      # an empty database and a rollback restores exactly that while the
+      # previous image reads its SQLite file again.
+      UPDATER_SNAPSHOT: pg:db:arctic:arctic
+    # No ARCTIC_UPDATER_SERVICES literal here, deliberately. It used to name
+    # bot-service-2/3/4 in an `environment:` block, which an operator cannot
+    # override from .env (env_file loses to environment:) — so a single-bot
+    # install could not stop the sidecar starting the very fleet
+    # docker-compose.single-bot.yml exists to suppress. updater/update.sh now
+    # derives the list from `docker compose config --services`, which answers
+    # for the compose files and profiles this install actually runs, minus
+    # `updater` and `caddy`: the sidecar must never recreate itself
+    # mid-sequence (that kills the process running the sequence and leaves the
+    # journal stuck at "applying" forever) and must never bounce the TLS edge
+    # for an unrelated app update. Setting ARCTIC_UPDATER_SERVICES in .env
+    # still overrides the derivation, and update.sh refuses it if it names
+    # either of those two.
+    volumes:
+      # Root-equivalent access to the host's Docker daemon — this is why the
+      # sidecar accepts exactly one signed command (POST /apply) and publishes
+      # NO port to the host.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/stack
+      # No recall-data mount any more: the snapshot is taken inside `db` (see
+      # UPDATER_SNAPSHOT), and the SQLite file is nothing the sidecar touches.
+      - updater-state:/var/lib/arctic-updater
+    # No `ports:` — deliberate, not an omission. The updater is reachable only
+    # on the compose network (from app, over ARCTIC_UPDATER_URL), never from
+    # the host or the public internet.
+    healthcheck:
+      # docker:cli's alpine base has no curl; busybox wget is what's there.
+      # /cgi-bin/ because busybox httpd only executes CGI under that prefix —
+      # see updater/entrypoint.sh.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9010/cgi-bin/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  recall-data: # the pre-Postgres SQLite file, kept as the rollback copy (see app)
+  arctic-pg: # Postgres data directory (the `db` service)
+  bot-profile:
+  bot-profile-master: # shared across the fleet
+  bot-recordings:
+  bot-profile-2:
+  bot-profile-3:
+  bot-profile-4:
+  bot-recordings-2: # meeting MP4s (each replica serves its own via botOrigin)
+  bot-recordings-3:
+  bot-recordings-4:
+  caddy-data: # ACME account + issued certs — see the caddy service's comment
+  caddy-config:
+  updater-state: # the updater's journal (current/previous update sequence)

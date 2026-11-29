@@ -1,0 +1,79 @@
+/* Space types (0043; the owner's ruling): a capped type's rail group, a space's mark, the look picker and a
+   type's collection page. The group's rows are the shared rail's own (Rail's `rows`) in the tree's 12px gutter, so a
+   capped section lines up with the sections that draw page trees. */
+.lib-things { padding: 0 12px var(--fx-space-2); }
+
+/* A space's emoji in the icon's box, in the system's colour emoji (canon: decorative beside the name). */
+.lib-mark-emoji { display: inline-grid; place-items: center; inline-size: 18px; block-size: 18px; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-size: 15px; line-height: 1; }
+.lib-mark-emoji[data-size="row"] { inline-size: 16px; block-size: 16px; font-size: 14px; }
+/* A face in a tree row's lead slot takes the face's own 20px. */
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-tree-lead:has(.fx-face) { width: 20px; height: 20px; }
+
+/* ---------- the look picker (components/spaces/LookFields.tsx) ---------- */
+.lib-look { display: grid; gap: var(--fx-space-3); min-width: 0; }
+.lib-fields { display: grid; gap: var(--fx-space-3); margin: 0; padding: 0; border: 0; min-width: 0; }
+.lib-fields > legend { margin-bottom: var(--fx-space-2); padding: 0; }
+.lib-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; max-width: 420px; margin: 0; padding: 0; border: 0; }
+.lib-icon-grid > legend { margin-bottom: var(--fx-space-2); padding: 0; }
+.lib-icon-pick { position: relative; display: grid; place-items: center; block-size: 44px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); color: var(--fx-ink); cursor: pointer; }
+.lib-icon-pick > input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.lib-icon-pick:hover { border-color: var(--fx-muted-soft); }
+.lib-icon-pick:has(input:checked) { border-color: var(--fx-accent); box-shadow: inset 0 0 0 1px var(--fx-accent); background: var(--fx-accent-soft, var(--fx-surface)); }
+.lib-icon-pick:has(input:focus-visible) { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+.lib-emoji-field { max-width: 8rem; font-size: 20px; }
+.lib-look-problem { margin: 0; min-height: 0; color: var(--fx-danger-ink); font-size: var(--fx-text-sm); }
+.lib-look-problem:empty { display: none; }
+.lib-look-preview { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-3); }
+.lib-look-preview > .fx-label { flex-basis: 100%; }
+.lib-look-rail, .lib-look-row { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 12px; border-radius: var(--fx-radius); font-size: var(--fx-text-ui); font-weight: 500; }
+.lib-look-rail { background: var(--fx-rail); color: var(--fx-rail-ink); }
+.lib-look-row { border: 1px solid var(--fx-line); background: var(--fx-surface); color: var(--fx-ink); }
+.lib-hues { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.lib-hues > legend { flex-basis: 100%; margin-bottom: var(--fx-space-2); padding: 0; }
+.lib-hue-pick { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px 6px 8px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius); background: var(--fx-surface); cursor: pointer; font-size: var(--fx-text-sm); }
+.lib-hue-pick:has(input:checked) { border-color: var(--fx-accent); box-shadow: inset 0 0 0 1px var(--fx-accent); }
+.lib-hue-pick > input { accent-color: var(--fx-accent); }
+.lib-narrow-field { max-width: 8rem; }
+.lib-look-now { display: flex; align-items: center; gap: 10px; }
+
+/* ---------- a type's collection page (app/(app)/spaces/[key]) ---------- */
+.lib-pinned { display: inline-flex; align-items: center; gap: 4px; color: var(--fx-muted); font-size: var(--fx-text-xs); }
+.lib-record-link { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.lib-pager { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--fx-space-4); padding: var(--fx-space-2) var(--fx-space-3); font-size: var(--fx-text-sm); }
+
+/* ---------- the types' list (components/settings/SpaceTypeList.tsx): a row's mark and names, then its facts ---------- */
+.lib-type-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); min-width: 0; }
+.lib-type-row-name { display: grid; flex: 1 1 12rem; min-width: 0; }
+.lib-type-row-name > a { color: var(--fx-ink); font-weight: var(--fx-weight-label); text-decoration: none; }
+.lib-type-row-name > a:hover { text-decoration: underline; }
+.lib-type-row-facts { display: flex; flex: 2 1 16rem; flex-wrap: wrap; gap: var(--fx-space-1) var(--fx-space-5); }
+
+/* ---------- a type's editor (components/settings/SpaceTypeEditor.tsx): four parts under tabs, each a short column of
+   headed sections; choices sit side by side on a desk ---------- */
+.lib-type-editor { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 860px; }
+.lib-type-editor > div { min-width: 0; }
+.lib-type-part:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.lib-type-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--fx-space-4); align-items: start; }
+.lib-type-editor .lib-tick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.lib-type-editor .lib-choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.lib-type-editor .fx-form-section-fields > .fx-field { max-width: 480px; }
+.lib-type-form { max-width: 34rem; }
+
+/* ---------- the last capped group's All row, always in sight (round 3) ----------
+   "All clients · 24" sat under the account block at 1440 x 900. The last section's capped group (LibraryShell,
+   data-pin-all) draws its rows straight into the rail's scroller, its body and the rows' group stepping aside, so its
+   All row can stick to the rail's foot whenever the group is below, and sits in its place when the group is in view.
+   Its ground is the rail's, so what scrolls beneath it is hidden; stuck, a fade above it and the rail's ground over the
+   gutters, as the headings have. The heading waiting at the foot stands on top of it (--lib-rail-all, StuckEdges). */
+.fx-rail-nav .lib-things[data-pin-all]:not([hidden]),
+.fx-rail-nav .lib-things[data-pin-all] > [data-rail-rows] { display: contents; }
+.fx-rail-nav .lib-things[data-pin-all] > [data-rail-rows] > .fx-rail-link { margin-inline: 12px; }
+.fx-rail-nav .lib-things[data-pin-all] > [data-rail-rows] > .fx-rail-link:last-child { position: sticky; bottom: calc(-1 * var(--fx-space-3)); z-index: 1; margin-bottom: var(--fx-space-3); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-things[data-pin-all] > [data-rail-rows] > .fx-rail-link:last-child:not(.fx-rail-link-active):not(:hover) { background: var(--fx-rail); }
+:root[data-den="v9"] :is(.fx-rail, .fx-drawer) .lib-things[data-pin-all] > [data-rail-rows] > .fx-rail-link:last-child[data-stuck] { box-shadow: 0 -10px 10px -4px var(--fx-rail), -12px 0 0 var(--fx-rail), 12px 0 0 var(--fx-rail), 0 12px 0 var(--fx-rail); }
+.fx-rail-nav .lib-tree-head-last:has(+ .lib-things[data-pin-all]:not([hidden])) { bottom: calc(var(--lib-rail-all, 0px) - var(--fx-space-3)); }
+/* The icon column draws each capped group under the spaces, over a rule of its own, its All row held at the rail's
+   foot while the group runs past it (the group is never far below there: no trees). */
+:root[data-den="v9"] .lib-rail-spaces.lib-rail-things { border-top: 1px solid var(--fx-rail-line); padding-top: 12px; }
+:root[data-den="v9"] .lib-rail-things > [data-rail-rows] > .fx-rail-link:last-child { position: sticky; bottom: calc(-1 * var(--fx-space-3)); z-index: 1; }
+:root[data-den="v9"] .lib-rail-things > [data-rail-rows] > .fx-rail-link:last-child:not(.fx-rail-link-active):not(:hover) { background: var(--fx-rail); }

@@ -1,0 +1,388 @@
+{
+  "meeting": {
+    "title": "Q4 pricing review with Halcyon Health",
+    "when": "Yesterday, 11:00 to 11:31",
+    "segments": 26,
+    "chat": 1,
+    "invited": [
+      "Priya Raman",
+      "Tom Okafor",
+      "Lena Fischer",
+      "Dana Whitfield",
+      "Raj Mehta"
+    ],
+    "tldr": "Halcyon is ready to move to per-site pricing (about 162k a year, down from 180k) if the contract guarantees UK hosting and a two week onboarding for new sites. Redline due to Dana by 3 November so the renewal can be signed before the end of November.",
+    "actions": [
+      [
+        "Send the redline with the sub-processor schedule to Dana",
+        "Tom Okafor",
+        false
+      ],
+      [
+        "Send Raj the roster CSV template",
+        "Lena Fischer",
+        true
+      ],
+      [
+        "Check whether rosters can be exported from Halcyon's HR system",
+        "Raj Mehta",
+        false
+      ],
+      [
+        "Share the October release notes with Raj when the reporting fix ships",
+        "Priya Raman",
+        false
+      ]
+    ],
+    "decisions": [
+      "Move Halcyon from per-seat to per-site pricing, with the three hospitals on a separate tier",
+      "New sites are prorated from go-live at the same per-site rate",
+      "Commit to two weeks from contract to first live shift for each new site",
+      "Add the sub-processor list to the contract as a schedule"
+    ],
+    "topics": [
+      [
+        "Per-site pricing",
+        "teal"
+      ],
+      [
+        "Leeds expansion",
+        "purple"
+      ],
+      [
+        "Onboarding",
+        "orange"
+      ],
+      [
+        "Data residency",
+        "pink"
+      ],
+      [
+        "Reporting performance",
+        "green"
+      ]
+    ],
+    "joined": [
+      [
+        "Priya Raman",
+        0
+      ],
+      [
+        "Tom Okafor",
+        40
+      ],
+      [
+        "Lena Fischer",
+        80
+      ],
+      [
+        "Dana Whitfield",
+        120
+      ],
+      [
+        "Raj Mehta",
+        160
+      ]
+    ]
+  },
+  "segments": [
+    [
+      3,
+      "Priya Raman",
+      "Thanks for making the time, Dana. I know you have a hard stop at quarter past, so I'll keep the intro short."
+    ],
+    [
+      13,
+      "Dana Whitfield",
+      "Appreciated. Raj is joining from the clinical ops side, he owns the rollout if we go ahead."
+    ],
+    [
+      24,
+      "Raj Mehta",
+      "Morning everyone. I've read the proposal twice, so happy to go straight to the open questions."
+    ],
+    [
+      37,
+      "Priya Raman",
+      "Perfect. The headline is that we'd move you from per-seat to per-site pricing for the twelve clinics, with the three hospitals on a separate tier."
+    ],
+    [
+      49,
+      "Tom Okafor",
+      "And to be concrete, that brings the annual number down from roughly one hundred and eighty thousand to one sixty-two, assuming the current site count."
+    ],
+    [
+      64,
+      "Dana Whitfield",
+      "That's helpful. My worry is what happens when we open the two new clinics in Leeds next spring. Does the price jump mid-contract?"
+    ],
+    [
+      79,
+      "Tom Okafor",
+      "No. New sites are prorated from the month they go live, at the same per-site rate. There's no re-pricing of the existing estate."
+    ],
+    [
+      90,
+      "Raj Mehta",
+      "What about the onboarding? Last time we added a site it took about six weeks before the staff were actually using it."
+    ],
+    [
+      102,
+      "Priya Raman",
+      "That's fair, and it's the part we'd most like to change. We'd assign a named onboarding lead for each new site and commit to two weeks from contract to first live shift."
+    ],
+    [
+      120,
+      "Raj Mehta",
+      "Two weeks is aggressive. What do you need from us to hit that?"
+    ],
+    [
+      128,
+      "Lena Fischer",
+      "Mostly the staff roster and the shift templates up front. If we have those by day three we can preload everything and run the training sessions in week two."
+    ],
+    [
+      143,
+      "Raj Mehta",
+      "We can do that. Our rosters live in the HR system, so I'll need to check whether we can export them in a format you can take."
+    ],
+    [
+      158,
+      "Lena Fischer",
+      "CSV is fine. I'll send you the template after this call so your team can see the columns."
+    ],
+    [
+      166,
+      "Dana Whitfield",
+      "Okay. The other thing procurement will ask about is the data residency clause. Is everything still hosted in the UK?"
+    ],
+    [
+      178,
+      "Tom Okafor",
+      "Yes, London region only, and that's written into the contract. We can add the sub-processor list as a schedule so it's explicit."
+    ],
+    [
+      193,
+      "Dana Whitfield",
+      "Please do. That will save us a round of questions from legal."
+    ],
+    [
+      201,
+      "Priya Raman",
+      "Noted. Can I ask about timing on your side? We'd like to have the renewal signed before the end of November so the new pricing starts in January."
+    ],
+    [
+      215,
+      "Dana Whitfield",
+      "End of November is realistic if legal gets the redline by the first week of November. Our board meets on the twelfth."
+    ],
+    [
+      229,
+      "Raj Mehta",
+      "One more thing from me. The reporting dashboard the hospital managers use is still too slow on Monday mornings. Is that on the roadmap?"
+    ],
+    [
+      241,
+      "Lena Fischer",
+      "It is. We've moved the weekly reports to a precomputed job, it ships in the October release. Monday load times should drop to a couple of seconds."
+    ],
+    [
+      255,
+      "Raj Mehta",
+      "Good. If you can send me release notes when it goes out, I'll share them with the managers."
+    ],
+    [
+      268,
+      "Priya Raman",
+      "Will do. So to summarise where we are: per-site pricing at the new rate, prorated new sites, a two week onboarding commitment, UK hosting in the contract, and a redline to you by the first week of November."
+    ],
+    [
+      285,
+      "Dana Whitfield",
+      "That matches my notes. Send it over with the sub-processor schedule and I'll get it in front of procurement."
+    ],
+    [
+      297,
+      "Tom Okafor",
+      "I'll have the redline ready by the third. I'll copy Raj so he sees the onboarding terms."
+    ],
+    [
+      309,
+      "Dana Whitfield",
+      "Great. Thanks all, this was a productive half hour."
+    ],
+    [
+      317,
+      "Priya Raman",
+      "Thank you both. Talk soon."
+    ]
+  ],
+  "meetings": [
+    {
+      "g": "Today",
+      "items": [
+        {
+          "id": "m_td00stand01",
+          "t": "09:30",
+          "title": "Engineering standup",
+          "kind": "internal",
+          "p": "google_meet",
+          "dur": "9m",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "g": "Upcoming",
+      "cal": true,
+      "days": [
+        [
+          "Tomorrow, Fri 16 Oct",
+          [
+            {
+              "id": "m_up00weekly01",
+              "t": "10:00",
+              "title": "Product weekly",
+              "kind": "internal",
+              "p": "google_meet",
+              "dur": "1h",
+              "status": "join"
+            },
+            {
+              "id": "m_up01merid01",
+              "t": "14:30",
+              "title": "Meridian Logistics discovery call",
+              "kind": "external",
+              "p": "google_meet",
+              "dur": "45m",
+              "status": "join"
+            }
+          ]
+        ],
+        [
+          "Sat 17 Oct",
+          [
+            {
+              "id": "m_up02design1",
+              "t": "11:00",
+              "title": "Design review: scheduling screens",
+              "kind": "internal",
+              "p": "google_meet",
+              "dur": "1h",
+              "status": "skip"
+            }
+          ]
+        ],
+        [
+          "Tue 20 Oct",
+          [
+            {
+              "id": "m_up03halcy01",
+              "t": "15:00",
+              "title": "Halcyon Health contract redline",
+              "kind": "external",
+              "p": "google_meet",
+              "dur": "30m",
+              "status": "join"
+            }
+          ]
+        ],
+        [
+          "Wed 21 Oct",
+          [
+            {
+              "id": "m_up04brigh01",
+              "t": "09:30",
+              "title": "BrightPath partnership check-in",
+              "kind": "external",
+              "p": "zoom",
+              "dur": "30m",
+              "status": "join"
+            }
+          ]
+        ],
+        [
+          "Thu 22 Oct",
+          [
+            {
+              "id": "m_up05oneon01",
+              "t": "16:00",
+              "title": "Priya / Marcus 1:1",
+              "kind": "personal",
+              "p": "google_meet",
+              "dur": "30m",
+              "status": "join",
+              "lock": true
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "g": "Yesterday",
+      "items": [
+        {
+          "id": "m_halcyonq4pr1",
+          "t": "11:00",
+          "title": "Q4 pricing review with Halcyon Health",
+          "kind": "external",
+          "p": "google_meet",
+          "dur": "31m",
+          "status": "done"
+        },
+        {
+          "id": "m_pa01hiring1",
+          "t": "16:00",
+          "title": "Backend hiring debrief",
+          "kind": "internal",
+          "p": "google_meet",
+          "dur": "25m",
+          "status": "done",
+          "admins": true
+        }
+      ]
+    },
+    {
+      "g": "This week",
+      "days": [
+        [
+          "Tue 13 Oct",
+          [
+            {
+              "id": "m_pa02bright1",
+              "t": "14:00",
+              "title": "BrightPath integration kickoff",
+              "kind": "external",
+              "p": "zoom",
+              "dur": "47m",
+              "status": "done"
+            },
+            {
+              "id": "m_pa03stand02",
+              "t": "09:30",
+              "title": "Engineering standup",
+              "kind": "internal",
+              "p": "google_meet",
+              "dur": "8m",
+              "status": "done"
+            }
+          ]
+        ],
+        [
+          "Mon 12 Oct",
+          [
+            {
+              "id": "m_pa04roadm01",
+              "t": "13:00",
+              "title": "Q1 roadmap planning",
+              "kind": "internal",
+              "p": "google_meet",
+              "dur": "1h 30m",
+              "status": "done"
+            }
+          ]
+        ]
+      ]
+    }
+  ]
+}

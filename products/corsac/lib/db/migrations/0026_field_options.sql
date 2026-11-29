@@ -1,0 +1,11 @@
+-- 0026_field_options: dropdown and radio fields carry their choices.
+--
+--   options  jsonb NULL  — a JSON array of 1..50 unique strings (each 1..100
+--                          chars) for fields.type IN ('dropdown', 'radio');
+--                          NULL for every other type. The ceremony refuses a
+--                          signer value that is not one of them.
+--
+-- Existing rows stay NULL: every one of them is a pre-existing type. The
+-- column is validated in the service (lib/documents/fields.ts), as geometry
+-- is; there is no CHECK so a template copied across versions cannot wedge.
+ALTER TABLE fields ADD COLUMN IF NOT EXISTS options jsonb;

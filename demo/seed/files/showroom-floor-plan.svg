@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+<rect width="800" height="500" fill="#f4f1ea"/><rect x="30" y="30" width="740" height="440" fill="none" stroke="#333" stroke-width="4"/>
+<text x="50" y="62" font-family="sans-serif" font-size="22" fill="#222">Larkmoor showroom: floor plan</text>
+<g fill="#2f5d50"><rect x="70" y="110" width="250" height="30"/><rect x="70" y="170" width="250" height="30"/><rect x="70" y="230" width="250" height="30"/></g>
+<text x="70" y="102" font-family="sans-serif" font-size="14" fill="#333">Gondola shelving, three runs</text>
+<g fill="#b0644c"><rect x="420" y="110" width="150" height="40" rx="6"/><rect x="590" y="110" width="150" height="40" rx="6"/></g>
+<text x="420" y="102" font-family="sans-serif" font-size="14" fill="#333">Beam seating (3 and 6 seat)</text>
+<g fill="#4a688c"><rect x="420" y="250" width="320" height="20"/><rect x="420" y="290" width="320" height="20"/></g>
+<text x="420" y="242" font-family="sans-serif" font-size="14" fill="#333">Boltless shelving and tool chests</text>
+<rect x="70" y="360" width="160" height="80" fill="#d4be96"/><text x="82" y="405" font-family="sans-serif" font-size="14" fill="#333">Reception</text>
+<rect x="340" y="455" width="120" height="14" fill="#f4f1ea" stroke="#333"/><text x="355" y="450" font-family="sans-serif" font-size="12" fill="#333">Entrance</text>
+</svg>

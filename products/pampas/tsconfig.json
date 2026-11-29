@@ -1,0 +1,61 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": false,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@codefoxai/pampas-core": [
+        "./packages/core/src/index.ts"
+      ],
+      "@codefoxai/pampas-react": [
+        "./packages/react/src/index.tsx"
+      ],
+      // Raw TypeScript out of the monorepo, through the committed symlink
+      // above. NOT an npm dependency — no product installs @codefox/shared.
+      "@codefox/shared/*": [
+        "./packages/shared/src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  // `packages/shared` is excluded from the ROOT file set, not from the
+  // program: files this app imports are compiled anyway. That is the point —
+  // it keeps `auth/next-auth.ts` and `auth/edge-config.ts` (whose peers this
+  // app does not install) out of the typecheck, while the modules pampas
+  // actually imports are checked in full.
+  "exclude": [
+    "node_modules",
+    "packages/*/dist",
+    "packages/shared",
+    "e2e"
+  ]
+}

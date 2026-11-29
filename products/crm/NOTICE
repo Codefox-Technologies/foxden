@@ -1,0 +1,21 @@
+Fennec CRM, part of Foxden
+Copyright 2026 Codefox L.L.C-FZ and contributors
+
+Fennec's own code is licensed under Apache-2.0 (see LICENSE). The licence does not
+grant rights to the Codefox, Foxden or Fennec names and marks, or imply endorsement
+(see TRADEMARKS.md at the root of the repository).
+
+Third-party materials keep their own licences. THIRD_PARTY.md lists every package
+Fennec's server ships with and its licence. Those that ask more than an attribution:
+
+- libvips (@img/sharp-libvips-*), the image library behind sharp, is LGPL-3.0-or-later.
+  It is used unmodified as a shared library; its source is at https://github.com/libvips/libvips.
+- web-push is MPL-2.0; its source is at https://github.com/web-push-libs/web-push.
+- caniuse-lite is CC-BY-4.0, data from https://caniuse.com.
+
+renderer/ is the suite's PDF renderer (packages/renderer), which Fennec prints quotes
+with. It is Codefox's own code and is Apache-2.0 too.
+
+The Google "G" on the sign-in button is Google's mark, shown as Google's sign-in
+branding guidelines ask. Fennec's own pictures (the fennec mark, the app icons and the
+LinkedIn extension's icons) are covered by TRADEMARKS.md, not by Apache-2.0.

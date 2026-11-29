@@ -1,0 +1,16 @@
+-- 0023_webhook_created_by: /api/v1/webhooks answered to any valid key. A key
+-- reaches exactly what its creator owns everywhere else in v1
+-- (`requireKeyDocument`), but a webhook had no owner at all, so any key could
+-- read, rotate, page the delivery log of, or DELETE every webhook on the
+-- instance by id.
+--
+--   created_by  text NULL REFERENCES users(id)  — who registered it: the key's
+--                                                 creator via v1, the admin
+--                                                 via Settings.
+--
+-- Existing rows stay NULL: nobody knows who made them, and guessing would hand
+-- a webhook to the wrong person. An ownerless webhook is unreachable through
+-- v1 — the rule `requireKeyDocument` applies to ownerless documents — and stays
+-- fully manageable in Settings → Webhooks, which is admin-gated and
+-- instance-wide. Delivery is unchanged.
+ALTER TABLE webhooks ADD COLUMN created_by text REFERENCES users(id);

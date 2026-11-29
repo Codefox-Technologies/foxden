@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.env
+.env.local
+*.tsbuildinfo
+next-env.d.ts
+test-results/
+playwright-report/
+
+# Written by `next dev` on every boot and never carried in-repo: the committed
+# agent guidance is AGENTS.md at the repo root.
+/AGENTS.md
+/CLAUDE.md
+
+# The file store's directory in development (LIBRARY_FILES_DIR's default).
+/.data/

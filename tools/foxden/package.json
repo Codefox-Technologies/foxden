@@ -1,0 +1,25 @@
+{
+  "name": "foxden",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The install, configure and operate CLI for the Codefox suite",
+  "type": "module",
+  "scripts": {
+    "check": "scripts/check.sh",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "gen:fox": "bun scripts/gen-fox.ts",
+    "build": "scripts/build.sh"
+  },
+  "dependencies": {
+    "@clack/core": "1.4.3",
+    "@clack/prompts": "1.7.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.6.0"
+  },
+  "license": "Apache-2.0"
+}

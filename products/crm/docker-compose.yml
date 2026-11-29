@@ -1,0 +1,84 @@
+# Production deployment at /opt/codefox-crm on the Codefox server
+# (shared with codefox-recall). Host nginx terminates TLS for
+# crm.codefox.ai and proxies to :3010.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in /opt/codefox-crm/.env}
+      POSTGRES_DB: codefox_crm
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d codefox_crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    image: codefox-crm:latest
+    build: .
+    command: ["node", "scripts/db-migrate.mjs"]
+    environment:
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    image: codefox-crm:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3010:3000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    image: codefox-crm:latest
+    build: .
+    restart: unless-stopped
+    # The worker drains the job it is holding before it exits (SHUTDOWN_GRACE_MS
+    # in src/worker/index.ts). Docker's default is 10s, which would SIGKILL a
+    # transcription mid-flight and leave its lease held until the reaper — the
+    # exact thing the drain exists to stop. Keep this above that value.
+    stop_grace_period: 120s
+    command: ["npx", "tsx", "src/worker/index.ts"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://crm:${POSTGRES_PASSWORD}@db:5432/codefox_crm
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  acquisition-worker:
+    profiles: ["acquisition"]
+    image: codefox-crm-acquisition-worker:latest
+    build:
+      context: .
+      dockerfile: services/acquisition-worker/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      CRM_ORIGIN: http://app:3000
+      ACQUISITION_SPOOL_PATH: /var/lib/acquisition-worker/spool.db
+    volumes:
+      - acquisition-spool:/var/lib/acquisition-worker
+    depends_on:
+      app:
+        condition: service_started
+
+volumes:
+  pgdata:
+  acquisition-spool:

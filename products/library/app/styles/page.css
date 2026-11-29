@@ -1,0 +1,133 @@
+/* The page pass: a page and what hangs off it (the page, its history, compare and move screens, the
+   file page). Chassis variables only; the shared look is ui.css's. */
+
+/* globals.css gives every <button> `font: inherit`, unlayered, so it beat the chassis' own font on a
+   button wearing ui.css's classes (which sit in a layer): a <button> and an <a> with the same classes
+   came out in two sizes and weights side by side. These controls take the chassis' font back. */
+button:is(.fx-btn, .fx-seg-item, .fx-menu-item, .fx-filter-trigger, .fx-filter-option, .fx-filter-clear, .fx-palette-trigger) { font: revert-layer; }
+
+/* ---------- the page's column ---------- */
+/* A doc reads at a comfortable width, and its head and body share one left edge. */
+.lib-page.lib-reading { max-width: calc(760px + 2 * var(--fx-page-px)); }
+/* A dead address inside the rail: the answer set down from the top bar, not pressed against it. */
+.lib-page.lib-not-found { padding-top: var(--fx-space-12); }
+.lib-page-view :is(.fx-page-head, .lib-crumbs, .lib-filebar-name) { overflow-wrap: anywhere; }
+
+/* ---------- the head: the title, which is where a page is renamed, and its actions ---------- */
+.lib-page-view .fx-page-head { flex-wrap: nowrap; align-items: flex-start; margin-bottom: var(--fx-space-5); }
+.lib-page-view .fx-page-head-text { flex: 1; }
+.lib-title { display: block; }
+.lib-title[data-editable] { margin: 0 -6px; padding: 0 6px; border-radius: var(--fx-radius); cursor: text; transition: background var(--fx-motion) var(--fx-ease); }
+.lib-title[data-editable]:hover { background: var(--fx-surface-2); }
+/* Where a rename, an Undo or a new page hands the focus back: the suite's one ring. */
+.lib-title[tabindex]:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+.lib-title-input {
+  box-sizing: border-box; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px;
+  border: 0; border-radius: var(--fx-radius); background: var(--fx-surface); box-shadow: 0 0 0 1px var(--fx-line);
+  color: inherit; font: inherit; letter-spacing: inherit; line-height: inherit;
+}
+.lib-title-input:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+/* What leads a dialog's foot, apart from its buttons: a way to the larger step beside this one. */
+.lib-foot-start { margin-right: auto; }
+/* A dialog whose form follows its title at once: the title stands clear of the first label. */
+.fx-dialog > .fx-dialog-title + form.lib-stack { margin-top: var(--fx-space-4); }
+/* And one whose form follows the line under its title (New room, a room type): the first label stands clear of it. */
+.fx-dialog > .fx-dialog-desc + form { margin-top: var(--fx-space-4); }
+.lib-head-actions { display: flex; align-items: center; gap: 2px; padding-top: 2px; color: var(--fx-muted); }
+.lib-head-actions .fx-btn-ghost { color: var(--fx-muted); }
+.lib-head-actions .fx-btn-ghost:hover, .lib-head-actions .fx-btn-ghost[aria-expanded="true"] { color: var(--fx-ink); }
+.lib-star[aria-pressed="true"] { color: var(--fx-accent-ink); }
+.lib-narrow-only { display: none; }
+/* Export to PDF and Add to a room, in the head's row on a desk; on a phone their buttons fold into "More actions",
+   which presses them, and their dialogs and status lines stay where they are drawn. */
+.lib-phone-fold { display: contents; }
+/* A short text link a finger must hit (the Version fact's History): 44px around its words on a touch screen, its
+   margins giving the line its height back, so it reads as it does at a desk (the touch register's way). */
+@media (pointer: coarse), (max-width: 639px) {
+  .lib-touch-link { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin-block: -13px; }
+}
+@media (max-width: 639px) {
+  .lib-wide-only { display: none; }
+  .lib-narrow-only { display: inline-flex; }
+  .lib-phone-fold > button, .lib-phone-fold > .lib-export > button { display: none; }
+}
+
+/* ---------- under the page: a new page inside, the last edit and history, and what links here ---------- */
+.lib-page-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-4);
+  margin-top: var(--fx-space-8); padding-top: var(--fx-space-3); border-top: 1px solid var(--fx-line-soft);
+}
+.lib-doc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0 0 0 auto; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-doc-meta > * + *::before { content: "·" / ""; display: inline-block; margin-right: 6px; color: var(--fx-muted-soft); }
+.lib-doc-meta a { color: var(--fx-muted); }
+.lib-doc-meta a:hover { color: var(--fx-ink); }
+.lib-quiet-btn { gap: 6px; margin-left: -8px; color: var(--fx-muted); }
+.lib-quiet-btn:hover { color: var(--fx-ink); }
+.lib-new-inside { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2); }
+.lib-new-inside form { flex: 1 1 320px; flex-wrap: nowrap; }
+.lib-new-inside .fx-input { flex: 1; min-width: 0; }
+
+/* ---------- the doc's properties (its frontmatter, lib/editor/extensions.ts) ---------- */
+.lib-frontmatter { margin: 0; border-radius: var(--fx-radius); color: var(--fx-muted); font-size: var(--fx-text-sm); line-height: var(--fx-leading-body); white-space: normal; }
+.lib-frontmatter > summary {
+  display: flex; align-items: center; gap: var(--fx-space-2); min-height: 28px; padding: 0 var(--fx-space-2); margin: 0 calc(-1 * var(--fx-space-2));
+  border-radius: var(--fx-radius); list-style: none; cursor: pointer; user-select: none;
+}
+.lib-frontmatter > summary::-webkit-details-marker { display: none; }
+.lib-frontmatter > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform var(--fx-motion) var(--fx-ease);
+}
+.lib-frontmatter[open] > summary::before { transform: rotate(45deg); }
+.lib-frontmatter > summary:hover { background: var(--fx-surface-2); color: var(--fx-ink); }
+.lib-frontmatter > summary:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 0; }
+.lib-frontmatter-label { flex: none; font-weight: var(--fx-weight-label); }
+.lib-frontmatter-keys { min-width: 0; overflow: hidden; color: var(--fx-muted); font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.lib-frontmatter[open] .lib-frontmatter-keys { display: none; }
+.lib-frontmatter-rows { display: grid; grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); gap: 2px var(--fx-space-4); margin: var(--fx-space-1) 0 var(--fx-space-2); padding-left: 18px; }
+.lib-frontmatter-rows > div { display: contents; }
+.lib-frontmatter-rows dt { color: var(--fx-muted); }
+.lib-frontmatter-rows dd { margin: 0; color: var(--fx-ink); }
+.lib-frontmatter-source { margin: var(--fx-space-1) 0 var(--fx-space-2); white-space: pre-wrap; }
+@media (max-width: 639px) {
+  .lib-frontmatter-rows { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .lib-frontmatter-rows dd { margin-bottom: var(--fx-space-2); }
+}
+
+/* ---------- a version drawn read only (PageBody, a comparison), in the editor's prose ---------- */
+div.lib-doc { min-height: 0; max-width: none; }
+div.lib-doc table { display: block; width: max-content; max-width: 100%; overflow-x: auto; table-layout: auto; }
+
+/* ---------- the file page ---------- */
+.lib-filebar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--fx-space-2) var(--fx-space-4);
+  margin-bottom: var(--fx-space-4); padding-bottom: var(--fx-space-3); border-bottom: 1px solid var(--fx-line-soft);
+}
+.lib-filebar-name { min-width: 0; font-size: var(--fx-text-sm); }
+.lib-filebar-actions { display: flex; flex-wrap: wrap; gap: var(--fx-space-2); }
+.lib-filebar-actions .fx-btn { gap: 6px; }
+
+/* ---------- moving a page: where it goes is the suite's select; bringing its history is a checkbox ---------- */
+.lib-pick { display: flex; align-items: center; gap: var(--fx-space-3); min-height: 36px; padding: 0 var(--fx-space-3); border-radius: var(--fx-radius); cursor: pointer; }
+.lib-pick:hover { background: var(--fx-surface-2); }
+.lib-pick:has(input:checked) { background: var(--fx-accent-soft); }
+.lib-pick input { flex: none; margin: 0; accent-color: var(--fx-accent); }
+
+/* ---------- history and compare ---------- */
+.lib-compare-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fx-space-2) var(--fx-space-3); color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-compare-form .fx-select { width: auto; min-width: 4.5rem; }
+.lib-versions td { vertical-align: top; }
+.lib-version-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* A version's number reads that version beside the list (the side panel): the ink of the row, its line on hover. */
+.lib-version-tags a { color: var(--fx-ink); text-decoration: none; border-radius: 3px; }
+.lib-version-tags a:hover { text-decoration: underline; }
+.lib-version-tags a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: 2px; }
+/* Under a thumb the number is a 44px target, its box spilling into the row's padding rather than moving the row. */
+@media (pointer: coarse), (max-width: 639px) {
+  .lib-version-tags a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -12px 0 -12px -12px; padding-left: 12px; box-sizing: border-box; }
+}
+.lib-version-note { margin: 0; color: var(--fx-ink); }
+.lib-version-how { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 0; color: var(--fx-muted); font-size: var(--fx-text-sm); }
+.lib-versions .fx-person { white-space: nowrap; }
+.lib-compare-views { margin-bottom: var(--fx-space-5); }

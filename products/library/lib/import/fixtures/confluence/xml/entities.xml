@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hibernate-generic datetime="2026-11-06 10:00:00">
+<object class="Space" package="com.atlassian.confluence.spaces">
+<id name="id">98305</id>
+<property name="name"><![CDATA[Northwind Handbook]]></property>
+<property name="key"><![CDATA[NW]]></property>
+<property name="homePage" class="Page" package="com.atlassian.confluence.pages"><id name="id">98306</id></property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-09-28 08:00:00.000</property>
+</object>
+<object class="ConfluenceUserImpl" package="com.atlassian.confluence.user">
+<id name="key"><![CDATA[ff8080817b1a0001]]></id>
+<property name="name"><![CDATA[aquill]]></property>
+<property name="lowerName"><![CDATA[aquill]]></property>
+<property name="email"><![CDATA[ada@northwind.test]]></property>
+</object>
+<object class="ConfluenceUserImpl" package="com.atlassian.confluence.user">
+<id name="key"><![CDATA[ff8080817b1a0002]]></id>
+<property name="name"><![CDATA[bmarsh]]></property>
+<property name="lowerName"><![CDATA[bmarsh]]></property>
+</object>
+<object class="InternalUser" package="com.atlassian.crowd.model.user">
+<id name="id">1001</id>
+<property name="name"><![CDATA[aquill]]></property>
+<property name="lowerName"><![CDATA[aquill]]></property>
+<property name="displayName"><![CDATA[Ada Quill]]></property>
+<property name="emailAddress"><![CDATA[ada@northwind.test]]></property>
+</object>
+<object class="InternalUser" package="com.atlassian.crowd.model.user">
+<id name="id">1002</id>
+<property name="name"><![CDATA[bmarsh]]></property>
+<property name="lowerName"><![CDATA[bmarsh]]></property>
+<property name="displayName"><![CDATA[Bea Marsh]]></property>
+<property name="emailAddress"><![CDATA[bea@northwind.test]]></property>
+</object>
+<object class="Page" package="com.atlassian.confluence.pages">
+<id name="id">98306</id>
+<property name="title"><![CDATA[Northwind Handbook]]></property>
+<property name="position">0</property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-09-28 08:05:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="lastModificationDate">2026-09-28 08:05:00.000</property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Page" package="com.atlassian.confluence.pages">
+<id name="id">98311</id>
+<property name="title"><![CDATA[Getting started]]></property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-10-01 09:30:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="lastModificationDate">2026-10-01 09:30:00.000</property>
+<property name="originalVersion" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Page" package="com.atlassian.confluence.pages">
+<id name="id">98312</id>
+<property name="title"><![CDATA[Getting started]]></property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">2</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-10-01 09:30:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="lastModificationDate">2026-10-03 11:00:00.000</property>
+<property name="versionComment"><![CDATA[Added the floor plan]]></property>
+<property name="originalVersion" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Page" package="com.atlassian.confluence.pages">
+<id name="id">98310</id>
+<property name="title"><![CDATA[Getting started]]></property>
+<property name="position">0</property>
+<property name="parent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98306</id></property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">3</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-10-01 09:30:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="lastModificationDate">2026-10-05 14:00:00.000</property>
+<property name="versionComment"><![CDATA[Fixed the steps]]></property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Page" package="com.atlassian.confluence.pages">
+<id name="id">98320</id>
+<property name="title"><![CDATA[Safety rules]]></property>
+<property name="position">0</property>
+<property name="parent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="creationDate">2026-10-04 16:20:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="lastModificationDate">2026-10-04 16:20:00.000</property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Page" package="com.atlassian.confluence.pages">
+<id name="id">98330</id>
+<property name="title"><![CDATA[Old floor notes]]></property>
+<property name="position">1</property>
+<property name="parent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98306</id></property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-09-29 10:00:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="lastModificationDate">2026-09-29 10:00:00.000</property>
+<property name="contentStatus"><![CDATA[deleted]]></property>
+</object>
+<object class="Page" package="com.atlassian.confluence.pages">
+<id name="id">98340</id>
+<property name="title"><![CDATA[Draft ideas]]></property>
+<property name="position">2</property>
+<property name="parent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98306</id></property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="creationDate">2026-10-06 10:00:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="lastModificationDate">2026-10-06 10:00:00.000</property>
+<property name="contentStatus"><![CDATA[draft]]></property>
+</object>
+<object class="BlogPost" package="com.atlassian.confluence.pages">
+<id name="id">98400</id>
+<property name="title"><![CDATA[Welcome aboard]]></property>
+<property name="space" class="Space" package="com.atlassian.confluence.spaces"><id name="id">98305</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-10-02 09:00:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="lastModificationDate">2026-10-02 09:00:00.000</property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Comment" package="com.atlassian.confluence.pages">
+<id name="id">98500</id>
+<property name="containerContent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="creationDate">2026-10-05 15:00:00.000</property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131073</id>
+<property name="body"><![CDATA[<p>Welcome to the <strong>Northwind</strong> handbook. Start with <ac:link><ri:page ri:content-title="Getting started" /><ac:plain-text-link-body><![CDATA[Getting started]]]]><![CDATA[></ac:plain-text-link-body></ac:link>.</p><p>Ask <ac:link><ri:user ri:userkey="ff8080817b1a0002" /></ac:link> anything <ac:emoticon ac:name="smile" ac:emoji-fallback="🙂" />.</p>]]></property>
+<property name="content" class="Page" package="com.atlassian.confluence.pages"><id name="id">98306</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131074</id>
+<property name="body"><![CDATA[<h2>Your first day</h2><p>Collect your badge.</p>]]></property>
+<property name="content" class="Page" package="com.atlassian.confluence.pages"><id name="id">98311</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131075</id>
+<property name="body"><![CDATA[<h2>Your first day</h2><p>Collect your badge.</p><p><ac:image ac:alt="Floor plan of the warehouse"><ri:attachment ri:filename="floor-plan.png" /></ac:image></p>]]></property>
+<property name="content" class="Page" package="com.atlassian.confluence.pages"><id name="id">98312</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131076</id>
+<property name="body"><![CDATA[<h2>Your first day</h2><ol><li>Collect your badge from reception.</li><li>Read the <ac:link><ri:page ri:content-title="Safety rules" /></ac:link>, then sign the <ac:link><ri:attachment ri:filename="safety-checklist.pdf" /><ac:plain-text-link-body><![CDATA[safety checklist]]]]><![CDATA[></ac:plain-text-link-body></ac:link>.</li></ol><p><ac:image ac:alt="Floor plan of the warehouse"><ri:attachment ri:filename="floor-plan.png" /></ac:image></p><ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="a1"><ac:parameter ac:name="title">Before you start</ac:parameter><ac:rich-text-body><p>Bring photo ID on your first day.</p></ac:rich-text-body></ac:structured-macro><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="a2"><ac:parameter ac:name="language">bash</ac:parameter><ac:plain-text-body><![CDATA[./badge --print "Ada Quill" && echo <done>]]]]><![CDATA[></ac:plain-text-body></ac:structured-macro><ac:structured-macro ac:name="gliffy" ac:schema-version="1" ac:macro-id="a3"><ac:parameter ac:name="name">warehouse layout</ac:parameter></ac:structured-macro><p>See the <ac:link><ri:page ri:space-key="HR" ri:content-title="Leave policy" /><ac:plain-text-link-body><![CDATA[leave policy]]]]><![CDATA[></ac:plain-text-link-body></ac:link> in the HR space.</p>]]></property>
+<property name="content" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131077</id>
+<property name="body"><![CDATA[<p>Read these before your first shift. Back to <ac:link><ri:page ri:content-title="Getting started" /></ac:link>.</p><ac:task-list><ac:task><ac:task-id>1</ac:task-id><ac:task-status>complete</ac:task-status><ac:task-body>Wear safety boots</ac:task-body></ac:task><ac:task><ac:task-id>2</ac:task-id><ac:task-status>incomplete</ac:task-status><ac:task-body>Learn the fire exits</ac:task-body></ac:task></ac:task-list><table><tbody><tr><th>Zone</th><th>Rule</th></tr><tr><td>Loading bay</td><td><p>High-visibility vest</p><p>No phones | ever</p></td></tr><tr><td>Racks</td><td>Status: <ac:structured-macro ac:name="status" ac:schema-version="1"><ac:parameter ac:name="title">IN FORCE</ac:parameter><ac:parameter ac:name="colour">Green</ac:parameter></ac:structured-macro></td></tr></tbody></table>]]></property>
+<property name="content" class="Page" package="com.atlassian.confluence.pages"><id name="id">98320</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131078</id>
+<property name="body"><![CDATA[<p>The old floor, before the move.</p>]]></property>
+<property name="content" class="Page" package="com.atlassian.confluence.pages"><id name="id">98330</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131079</id>
+<property name="body"><![CDATA[<p>Not ready.</p>]]></property>
+<property name="content" class="Page" package="com.atlassian.confluence.pages"><id name="id">98340</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131080</id>
+<property name="body"><![CDATA[<p>Hello, team.</p>]]></property>
+<property name="content" class="BlogPost" package="com.atlassian.confluence.pages"><id name="id">98400</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="BodyContent" package="com.atlassian.confluence.core">
+<id name="id">131081</id>
+<property name="body"><![CDATA[<p>Thanks, very clear.</p>]]></property>
+<property name="content" class="Comment" package="com.atlassian.confluence.pages"><id name="id">98500</id></property>
+<property name="bodyType">2</property>
+</object>
+<object class="Attachment" package="com.atlassian.confluence.pages">
+<id name="id">163841</id>
+<property name="title"><![CDATA[floor-plan.png]]></property>
+<property name="containerContent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="creationDate">2026-10-03 10:55:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0002]]></id></property>
+<property name="lastModificationDate">2026-10-03 10:55:00.000</property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Attachment" package="com.atlassian.confluence.pages">
+<id name="id">163843</id>
+<property name="title"><![CDATA[safety-checklist.pdf]]></property>
+<property name="containerContent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="version">1</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-10-01 09:20:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="lastModificationDate">2026-10-01 09:20:00.000</property>
+<property name="originalVersion" class="Attachment" package="com.atlassian.confluence.pages"><id name="id">163842</id></property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+<object class="Attachment" package="com.atlassian.confluence.pages">
+<id name="id">163842</id>
+<property name="title"><![CDATA[safety-checklist.pdf]]></property>
+<property name="containerContent" class="Page" package="com.atlassian.confluence.pages"><id name="id">98310</id></property>
+<property name="version">2</property>
+<property name="creator" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="creationDate">2026-10-05 13:50:00.000</property>
+<property name="lastModifier" class="ConfluenceUserImpl" package="com.atlassian.confluence.user"><id name="key"><![CDATA[ff8080817b1a0001]]></id></property>
+<property name="lastModificationDate">2026-10-05 13:50:00.000</property>
+<property name="comment"><![CDATA[Second issue]]></property>
+<property name="contentStatus"><![CDATA[current]]></property>
+</object>
+</hibernate-generic>

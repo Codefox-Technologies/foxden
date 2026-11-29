@@ -1,0 +1,269 @@
+{
+  "about": "A Weekly standup (twelve numbers in a set order, read on last week against the week before) as data on an instance, not a template in code. Replay each call in order with the Fennec MCP server as a manager. It publishes the dashboard for the whole team (visibility org); anyone copies it with create_dashboard {copyOf: <the id it returns>}. Eleven numbers are report-engine widgets, the same queries the gallery offers (net-new leads, unique prospects and meetings booked and held, on the touch and meeting record types); coverage is a builtin because it is maths against a target.",
+  "calls": [
+    {
+      "tool": "create_dashboard",
+      "arguments": {
+        "name": "Weekly standup",
+        "visibility": "org",
+        "filters": {
+          "range": "last_week",
+          "compare": true
+        },
+        "widgets": [
+          {
+            "kind": "report",
+            "title": "Total dials",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "call",
+                "filters": [
+                  {
+                    "field": "direction",
+                    "op": "is",
+                    "value": "outbound"
+                  }
+                ],
+                "dateRange": {
+                  "field": "startedAt",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "builtin",
+            "title": "Call connect rate",
+            "w": 3,
+            "config": {
+              "builtin": "connect_rate"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Emails sent",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "activity",
+                "measure": {
+                  "fn": "distinct",
+                  "field": "message"
+                },
+                "filters": [
+                  {
+                    "field": "emailSent",
+                    "op": "is",
+                    "value": true
+                  }
+                ],
+                "ownerField": "sentBy",
+                "dateRange": {
+                  "field": "occurredAt",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Net new leads added",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "touch",
+                "filters": [
+                  {
+                    "field": "firstTouch",
+                    "op": "is",
+                    "value": true
+                  },
+                  {
+                    "field": "side",
+                    "op": "is",
+                    "value": "outreach"
+                  }
+                ],
+                "dateRange": {
+                  "field": "at",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Unique prospects contacted",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "touch",
+                "measure": {
+                  "fn": "distinct",
+                  "field": "person"
+                },
+                "filters": [
+                  {
+                    "field": "outreachChannel",
+                    "op": "is",
+                    "value": true
+                  },
+                  {
+                    "field": "side",
+                    "op": "is_not",
+                    "value": "unattributed"
+                  }
+                ],
+                "dateRange": {
+                  "field": "at",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Meetings booked",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "meeting",
+                "measure": {
+                  "fn": "distinct",
+                  "field": "meeting"
+                },
+                "dateRange": {
+                  "field": "bookedAt",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Meetings held",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "meeting",
+                "measure": {
+                  "fn": "distinct",
+                  "field": "meeting"
+                },
+                "filters": [
+                  {
+                    "field": "outcome",
+                    "op": "is",
+                    "value": "sat"
+                  }
+                ],
+                "dateRange": {
+                  "field": "scheduledAt",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Qualified opportunities created",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "deal",
+                "dateRange": {
+                  "field": "createdAt",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "New pipeline generated",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "deal",
+                "measure": {
+                  "fn": "sum",
+                  "field": "valueCentimes"
+                },
+                "dateRange": {
+                  "field": "createdAt",
+                  "preset": "this_month"
+                }
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Total open pipeline",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "deal",
+                "measure": {
+                  "fn": "sum",
+                  "field": "valueCentimes"
+                },
+                "filters": [
+                  {
+                    "field": "status",
+                    "op": "is",
+                    "value": "open"
+                  }
+                ]
+              },
+              "viz": "number"
+            }
+          },
+          {
+            "kind": "report",
+            "title": "Pipeline expected to close this quarter",
+            "w": 3,
+            "config": {
+              "query": {
+                "object": "deal",
+                "measure": {
+                  "fn": "sum",
+                  "field": "valueCentimes"
+                },
+                "filters": [
+                  {
+                    "field": "status",
+                    "op": "is",
+                    "value": "open"
+                  }
+                ],
+                "dateRange": {
+                  "field": "expectedClose",
+                  "preset": "this_quarter"
+                }
+              },
+              "viz": "number",
+              "ownPeriod": true
+            }
+          },
+          {
+            "kind": "builtin",
+            "title": "Pipeline coverage",
+            "w": 3,
+            "config": {
+              "builtin": "pipeline_coverage"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

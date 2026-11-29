@@ -1,0 +1,12 @@
+{
+  "$comment": "Golden wire fixture for Cape's call.deleted (stage 9): Cape deleted the call's recording and personal data (its retention, or an erasure), and Fennec clears what it holds of it (recording link, transcript, AI fields), keeping the row and its outcome (D28). Read by packages/shared/tests/cape-contract.test.ts and products/crm's receiver test.",
+  "event": {
+    "v": 2,
+    "source": "cape",
+    "type": "call.deleted",
+    "orgId": "org_codefox_ai",
+    "emittedAt": "2027-10-15T09:20:00.000Z",
+    "id": "int_9Kq2RmT4vXa1bC3d",
+    "reason": "retention"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@codefox/renderer",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "The suite's PDF renderer: headless Chromium behind one endpoint, with no npm dependencies.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

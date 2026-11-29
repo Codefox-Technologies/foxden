@@ -1,0 +1,85 @@
+{
+  "scripted": {
+    "commit": "86a86f74ab85",
+    "recorded_at": "2026-11-10",
+    "tasks": {
+      "call-note": {
+        "calls": 5,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true,
+        "linking": {
+          "pages": 2,
+          "links": 3,
+          "unlinked_mentions": 0
+        }
+      },
+      "wiki-update": {
+        "calls": 9,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true
+      },
+      "deck": {
+        "calls": 6,
+        "refusals": 0,
+        "dead_ends": 1,
+        "finished": true
+      },
+      "client-brief": {
+        "calls": 6,
+        "refusals": 0,
+        "dead_ends": 2,
+        "finished": false
+      },
+      "project-space": {
+        "calls": 5,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true
+      },
+      "reorganise": {
+        "calls": 4,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true
+      },
+      "what-changed": {
+        "calls": 10,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true
+      },
+      "propose-page": {
+        "calls": 5,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true
+      },
+      "keep-wiki": {
+        "calls": 7,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true
+      },
+      "link-known": {
+        "calls": 2,
+        "refusals": 0,
+        "dead_ends": 0,
+        "finished": true,
+        "linking": {
+          "pages": 1,
+          "links": 2,
+          "unlinked_mentions": 0
+        }
+      }
+    },
+    "total": {
+      "tasks": 10,
+      "calls": 59,
+      "refusals": 0,
+      "dead_ends": 3,
+      "finished": false
+    }
+  }
+}

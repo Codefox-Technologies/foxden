@@ -1,0 +1,4 @@
+/* Anselm: the wrap-up's sound rating, one wrapping row under the replay. */
+.rating { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 10px; }
+.ask { font-size: 13px; color: var(--fx-ink); font-weight: 600; }
+.status { font-size: 13px; color: var(--fx-muted); }

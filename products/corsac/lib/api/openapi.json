@@ -1,0 +1,4865 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Corsac Sign API",
+    "version": "1.0.0",
+    "description": "Bearer-authenticated REST surface over documents, templates, and signing ceremonies (spec §8). Errors are RFC 9457 problem+json."
+  },
+  "servers": [
+    {
+      "url": "https://corsac.example/api/v1"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API key: `Authorization: Bearer csk_…`. A key acts as the person or agent who owns it, and stops working (401) while that owner is switched off."
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "description": "RFC 9457 problem details: the error shape of every /api/v1 4xx/5xx."
+      },
+      "Document": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "template"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending",
+              "completed",
+              "declined",
+              "voided",
+              "expired"
+            ]
+          },
+          "ordering": {
+            "type": "string",
+            "enum": [
+              "parallel",
+              "sequential"
+            ]
+          },
+          "testMode": {
+            "type": "boolean"
+          },
+          "distribution": {
+            "type": "string",
+            "enum": [
+              "email",
+              "direct_link"
+            ]
+          },
+          "emailSubject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "otpRequired": {
+            "type": "boolean"
+          },
+          "signersMayDelegate": {
+            "type": "boolean"
+          },
+          "reminderCadenceDays": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reminderCap": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "declinedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voidedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "signer",
+                    "approver",
+                    "viewer",
+                    "cc"
+                  ]
+                },
+                "orderIndex": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "authMethod": {
+                  "type": "string",
+                  "enum": [
+                    "email_link",
+                    "email_link_otp",
+                    "email_link_code"
+                  ]
+                },
+                "roleName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sentAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "openedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "viewedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "completedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "declinedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "declineReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminderCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "email",
+                "role",
+                "orderIndex",
+                "authMethod",
+                "roleName",
+                "sentAt",
+                "openedAt",
+                "viewedAt",
+                "completedAt",
+                "declinedAt",
+                "declineReason",
+                "reminderCount"
+              ]
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "recipientId": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "signature",
+                    "initials",
+                    "date",
+                    "name",
+                    "email",
+                    "text",
+                    "checkbox",
+                    "dropdown",
+                    "radio"
+                  ]
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "readOnly": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "options": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "insertedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "recipientId",
+                "type",
+                "page",
+                "x",
+                "y",
+                "w",
+                "h",
+                "required",
+                "readOnly",
+                "label",
+                "value",
+                "options",
+                "insertedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "status",
+          "ordering",
+          "testMode",
+          "distribution",
+          "emailSubject",
+          "emailMessage",
+          "otpRequired",
+          "signersMayDelegate",
+          "reminderCadenceDays",
+          "reminderCap",
+          "expiresAt",
+          "createdAt",
+          "sentAt",
+          "completedAt",
+          "declinedAt",
+          "voidedAt"
+        ],
+        "description": "A document. `recipients` and `fields` are present on detail responses, absent on lists."
+      },
+      "SentDocument": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "template"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending",
+              "completed",
+              "declined",
+              "voided",
+              "expired"
+            ]
+          },
+          "ordering": {
+            "type": "string",
+            "enum": [
+              "parallel",
+              "sequential"
+            ]
+          },
+          "testMode": {
+            "type": "boolean"
+          },
+          "distribution": {
+            "type": "string",
+            "enum": [
+              "email",
+              "direct_link"
+            ]
+          },
+          "emailSubject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "otpRequired": {
+            "type": "boolean"
+          },
+          "signersMayDelegate": {
+            "type": "boolean"
+          },
+          "reminderCadenceDays": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reminderCap": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "declinedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voidedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "signer",
+                    "approver",
+                    "viewer",
+                    "cc"
+                  ]
+                },
+                "orderIndex": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "authMethod": {
+                  "type": "string",
+                  "enum": [
+                    "email_link",
+                    "email_link_otp",
+                    "email_link_code"
+                  ]
+                },
+                "roleName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sentAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "openedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "viewedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "completedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "declinedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "declineReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminderCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "email",
+                "role",
+                "orderIndex",
+                "authMethod",
+                "roleName",
+                "sentAt",
+                "openedAt",
+                "viewedAt",
+                "completedAt",
+                "declinedAt",
+                "declineReason",
+                "reminderCount"
+              ]
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "recipientId": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "signature",
+                    "initials",
+                    "date",
+                    "name",
+                    "email",
+                    "text",
+                    "checkbox",
+                    "dropdown",
+                    "radio"
+                  ]
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "readOnly": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "options": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "insertedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "recipientId",
+                "type",
+                "page",
+                "x",
+                "y",
+                "w",
+                "h",
+                "required",
+                "readOnly",
+                "label",
+                "value",
+                "options",
+                "insertedAt"
+              ]
+            }
+          },
+          "emailed": {
+            "type": "boolean",
+            "description": "False when this Corsac sends no mail: the signers were not emailed, so share each signing link yourself."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "status",
+          "ordering",
+          "testMode",
+          "distribution",
+          "emailSubject",
+          "emailMessage",
+          "otpRequired",
+          "signersMayDelegate",
+          "reminderCadenceDays",
+          "reminderCap",
+          "expiresAt",
+          "createdAt",
+          "sentAt",
+          "completedAt",
+          "declinedAt",
+          "voidedAt"
+        ],
+        "description": "The now-pending document, and whether its invitations went by mail."
+      },
+      "Recipient": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "signer",
+              "approver",
+              "viewer",
+              "cc"
+            ]
+          },
+          "orderIndex": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "authMethod": {
+            "type": "string",
+            "enum": [
+              "email_link",
+              "email_link_otp",
+              "email_link_code"
+            ]
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "openedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "viewedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "declinedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "declineReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reminderCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role",
+          "orderIndex",
+          "authMethod",
+          "roleName",
+          "sentAt",
+          "openedAt",
+          "viewedAt",
+          "completedAt",
+          "declinedAt",
+          "declineReason",
+          "reminderCount"
+        ]
+      },
+      "Field": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "recipientId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "signature",
+              "initials",
+              "date",
+              "name",
+              "email",
+              "text",
+              "checkbox",
+              "dropdown",
+              "radio"
+            ]
+          },
+          "page": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "insertedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "recipientId",
+          "type",
+          "page",
+          "x",
+          "y",
+          "w",
+          "h",
+          "required",
+          "readOnly",
+          "label",
+          "value",
+          "options",
+          "insertedAt"
+        ]
+      },
+      "Template": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "document",
+              "template"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "pending",
+              "completed",
+              "declined",
+              "voided",
+              "expired"
+            ]
+          },
+          "ordering": {
+            "type": "string",
+            "enum": [
+              "parallel",
+              "sequential"
+            ]
+          },
+          "testMode": {
+            "type": "boolean"
+          },
+          "distribution": {
+            "type": "string",
+            "enum": [
+              "email",
+              "direct_link"
+            ]
+          },
+          "emailSubject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "emailMessage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "otpRequired": {
+            "type": "boolean"
+          },
+          "signersMayDelegate": {
+            "type": "boolean"
+          },
+          "reminderCadenceDays": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reminderCap": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "sentAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "declinedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voidedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "signer",
+                    "approver",
+                    "viewer",
+                    "cc"
+                  ]
+                },
+                "orderIndex": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "authMethod": {
+                  "type": "string",
+                  "enum": [
+                    "email_link",
+                    "email_link_otp",
+                    "email_link_code"
+                  ]
+                },
+                "roleName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sentAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "openedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "viewedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "completedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "declinedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "declineReason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reminderCount": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "email",
+                "role",
+                "orderIndex",
+                "authMethod",
+                "roleName",
+                "sentAt",
+                "openedAt",
+                "viewedAt",
+                "completedAt",
+                "declinedAt",
+                "declineReason",
+                "reminderCount"
+              ]
+            }
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "recipientId": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "signature",
+                    "initials",
+                    "date",
+                    "name",
+                    "email",
+                    "text",
+                    "checkbox",
+                    "dropdown",
+                    "radio"
+                  ]
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "w": {
+                  "type": "number"
+                },
+                "h": {
+                  "type": "number"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "readOnly": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "options": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "insertedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "recipientId",
+                "type",
+                "page",
+                "x",
+                "y",
+                "w",
+                "h",
+                "required",
+                "readOnly",
+                "label",
+                "value",
+                "options",
+                "insertedAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "status",
+          "ordering",
+          "testMode",
+          "distribution",
+          "emailSubject",
+          "emailMessage",
+          "otpRequired",
+          "signersMayDelegate",
+          "reminderCadenceDays",
+          "reminderCap",
+          "expiresAt",
+          "createdAt",
+          "sentAt",
+          "completedAt",
+          "declinedAt",
+          "voidedAt"
+        ],
+        "description": "A template: the document shape with kind \"template\"; its recipients are credential-free role placeholders (`roleName`) bound at instantiation."
+      },
+      "BulkBatch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "sent": {
+            "type": "integer"
+          },
+          "completed": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "failures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "row": {
+                  "type": "integer"
+                },
+                "error": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "row",
+                "error"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "templateId",
+          "title",
+          "createdAt",
+          "total",
+          "sent",
+          "completed",
+          "failed",
+          "pending",
+          "failures"
+        ],
+        "description": "A bulk send. `sent` and `completed` count documents; `pending` is rows still queued; `failed` rows carry their reason in `failures`."
+      },
+      "Webhook": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "document.sent",
+                "document.completed",
+                "document.sealed",
+                "document.declined",
+                "document.voided",
+                "document.expired",
+                "recipient.viewed",
+                "recipient.signed",
+                "recipient.declined"
+              ]
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "events",
+          "enabled",
+          "createdAt"
+        ],
+        "description": "A webhook subscription. The signing secret is NOT part of this shape: it egresses once, from create and rotate-secret."
+      }
+    },
+    "parameters": {}
+  },
+  "paths": {
+    "/documents": {
+      "get": {
+        "summary": "List documents",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Page size: default 25, clamped to [1, 100]."
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Keyset cursor: the `nextCursor` of the previous page."
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Include test-mode items (hidden by default)."
+            },
+            "required": false,
+            "name": "include_test",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of documents, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "document",
+                              "template"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "pending",
+                              "completed",
+                              "declined",
+                              "voided",
+                              "expired"
+                            ]
+                          },
+                          "ordering": {
+                            "type": "string",
+                            "enum": [
+                              "parallel",
+                              "sequential"
+                            ]
+                          },
+                          "testMode": {
+                            "type": "boolean"
+                          },
+                          "distribution": {
+                            "type": "string",
+                            "enum": [
+                              "email",
+                              "direct_link"
+                            ]
+                          },
+                          "emailSubject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "emailMessage": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "otpRequired": {
+                            "type": "boolean"
+                          },
+                          "signersMayDelegate": {
+                            "type": "boolean"
+                          },
+                          "reminderCadenceDays": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "reminderCap": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "expiresAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "sentAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "completedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "declinedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "voidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "recipients": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string",
+                                  "enum": [
+                                    "signer",
+                                    "approver",
+                                    "viewer",
+                                    "cc"
+                                  ]
+                                },
+                                "orderIndex": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "authMethod": {
+                                  "type": "string",
+                                  "enum": [
+                                    "email_link",
+                                    "email_link_otp",
+                                    "email_link_code"
+                                  ]
+                                },
+                                "roleName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "sentAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "openedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "viewedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "completedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "declinedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "declineReason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "reminderCount": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "email",
+                                "role",
+                                "orderIndex",
+                                "authMethod",
+                                "roleName",
+                                "sentAt",
+                                "openedAt",
+                                "viewedAt",
+                                "completedAt",
+                                "declinedAt",
+                                "declineReason",
+                                "reminderCount"
+                              ]
+                            }
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "recipientId": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "signature",
+                                    "initials",
+                                    "date",
+                                    "name",
+                                    "email",
+                                    "text",
+                                    "checkbox",
+                                    "dropdown",
+                                    "radio"
+                                  ]
+                                },
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "x": {
+                                  "type": "number"
+                                },
+                                "y": {
+                                  "type": "number"
+                                },
+                                "w": {
+                                  "type": "number"
+                                },
+                                "h": {
+                                  "type": "number"
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "readOnly": {
+                                  "type": "boolean"
+                                },
+                                "label": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "options": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "insertedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "recipientId",
+                                "type",
+                                "page",
+                                "x",
+                                "y",
+                                "w",
+                                "h",
+                                "required",
+                                "readOnly",
+                                "label",
+                                "value",
+                                "options",
+                                "insertedAt"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "title",
+                          "status",
+                          "ordering",
+                          "testMode",
+                          "distribution",
+                          "emailSubject",
+                          "emailMessage",
+                          "otpRequired",
+                          "signersMayDelegate",
+                          "reminderCadenceDays",
+                          "reminderCap",
+                          "expiresAt",
+                          "createdAt",
+                          "sentAt",
+                          "completedAt",
+                          "declinedAt",
+                          "voidedAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a draft from a PDF upload",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "test_mode": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The PDF."
+                  }
+                },
+                "required": [
+                  "title",
+                  "file"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing `file` part, invalid PDF, or invalid fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}": {
+      "get": {
+        "summary": "Get a document with recipients and fields",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a draft",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Draft deleted."
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Only draft documents can be deleted",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/send": {
+      "post": {
+        "summary": "Send a draft for signing",
+        "description": "Draft → pending: applies the optional send-time settings, then enqueues invites.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Optional send-time settings; an empty body sends with the draft's settings.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ordering": {
+                    "type": "string",
+                    "enum": [
+                      "parallel",
+                      "sequential"
+                    ]
+                  },
+                  "emailSubject": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "emailMessage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "otpRequired": {
+                    "type": "boolean"
+                  },
+                  "signersMayDelegate": {
+                    "type": "boolean"
+                  },
+                  "reminderCadenceDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0
+                  },
+                  "reminderCap": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1
+                  },
+                  "expiresAt": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "signerOrder": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The now-pending document; invites are enqueued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentDocument"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is not a sendable draft",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown keys are rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/void": {
+      "post": {
+        "summary": "Void a live document",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Optional reason, recorded in the audit trail.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The voided document; the seal pipeline runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is not voidable in its current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown keys are rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/download": {
+      "get": {
+        "summary": "Download the sealed PDF",
+        "description": "The latest sealed revision (each revision is a strict byte extension of the last). Every download is access-logged.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sealed PDF.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is not yet sealed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/certificate": {
+      "get": {
+        "summary": "Download the certificate of completion",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The certificate of completion PDF.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Document is not yet sealed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/audit-log": {
+      "get": {
+        "summary": "Export the machine-verifiable audit chain",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chain export. Access-logged like every evidence egress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "documentId": {
+                      "type": "string"
+                    },
+                    "genesisHash": {
+                      "type": "string"
+                    },
+                    "sourceSha256": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Source PDF SHA-256: the first half of every presented-state hash."
+                    },
+                    "digestRecipe": {
+                      "type": "string"
+                    },
+                    "chainOk": {
+                      "type": "boolean"
+                    },
+                    "presentedStateOk": {
+                      "type": "boolean"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seq": {
+                            "type": "integer"
+                          },
+                          "type": {
+                            "type": "string"
+                          },
+                          "ts": {
+                            "type": "string"
+                          },
+                          "actorName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "actorEmail": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "canonicalBytes": {
+                            "type": "string",
+                            "description": "base64: the exact hashed bytes."
+                          },
+                          "prevHash": {
+                            "type": "string"
+                          },
+                          "eventHash": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "seq",
+                          "type",
+                          "ts",
+                          "actorName",
+                          "actorEmail",
+                          "canonicalBytes",
+                          "prevHash",
+                          "eventHash"
+                        ]
+                      }
+                    },
+                    "anchors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seq": {
+                            "type": "integer"
+                          },
+                          "headHash": {
+                            "type": "string"
+                          },
+                          "tsaUrl": {
+                            "type": "string"
+                          },
+                          "tst": {
+                            "type": "string",
+                            "description": "base64 RFC 3161 timestamp token."
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "seq",
+                          "headHash",
+                          "tsaUrl",
+                          "tst",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "documentId",
+                    "genesisHash",
+                    "sourceSha256",
+                    "digestRecipe",
+                    "chainOk",
+                    "presentedStateOk",
+                    "events",
+                    "anchors"
+                  ],
+                  "description": "The hash-chain export: every event's exact canonical bytes plus the chain and RFC 3161 anchors, recomputable by a third party with no access to this system."
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/recipients": {
+      "post": {
+        "summary": "Add a recipient to a draft",
+        "description": "role: signer fills fields and signs; approver has no fields and approves or declines; viewer has no fields and must acknowledge having read the document; cc only receives the sealed copy. Signers, approvers and viewers take their turn in a sequential document and all must finish before it completes. Fields cannot be assigned to an approver or viewer. `accessCode` (4 to 32 characters) makes a signer, approver or viewer enter a code the sender shares out of band before the document is shown (`authMethod` becomes `email_link_code`). It is stored as a hash and never returned.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The recipient.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "signer",
+                      "approver",
+                      "viewer",
+                      "cc"
+                    ]
+                  },
+                  "orderIndex": {
+                    "type": "integer"
+                  },
+                  "authMethod": {
+                    "type": "string",
+                    "enum": [
+                      "email_link",
+                      "email_link_otp",
+                      "email_link_code"
+                    ]
+                  },
+                  "accessCode": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 32
+                  },
+                  "roleName": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name",
+                  "email",
+                  "role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created recipient.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recipient"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Recipients can only be added to drafts",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown keys are rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/fields": {
+      "post": {
+        "summary": "Place a field on a draft",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The field.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipientId": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "signature",
+                      "initials",
+                      "date",
+                      "name",
+                      "email",
+                      "text",
+                      "checkbox",
+                      "dropdown",
+                      "radio"
+                    ]
+                  },
+                  "page": {
+                    "type": "integer"
+                  },
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "w": {
+                    "type": "number"
+                  },
+                  "h": {
+                    "type": "number"
+                  },
+                  "required": {
+                    "type": "boolean",
+                    "description": "The signer must fill it in. Default true, except a checkbox or a readOnly field."
+                  },
+                  "readOnly": {
+                    "type": "boolean"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "options": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "recipientId",
+                  "type",
+                  "page",
+                  "x",
+                  "y",
+                  "w",
+                  "h"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Field"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document or recipient not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fields can only be placed on drafts",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown keys and invalid geometry are rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{id}/templatize": {
+      "post": {
+        "summary": "Save a document as a template",
+        "description": "Deep-copies the document (any status) into a fresh template whose recipients become credential-free role placeholders.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "description": "Optional title for the new template.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown keys are rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipients/{id}": {
+      "patch": {
+        "summary": "Edit a recipient's contact details or access code",
+        "description": "Pending-unviewed signers get a rotated signing token and a fresh invite; a recipient who has viewed is immutable (void and reissue instead). `accessCode` sets or resets the code the sender shares with the signer out of band (4 to 32 characters; stored as a hash, never returned) and works on any unfinished signer of a draft or pending document, viewed or not.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The edits.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "accessCode": {
+                    "type": "string",
+                    "minLength": 4,
+                    "maxLength": 32
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated recipient.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recipient"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recipient not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This recipient has viewed the document",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown keys are rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipients/{id}/signing-url": {
+      "get": {
+        "summary": "Fetch a recipient's ceremony URL",
+        "description": "The one sanctioned egress for a signing link: for senders who distribute links out-of-band. CC recipients have no ceremony; signers, approvers and viewers each have one. Add embed=true and return_origin for a link to frame in your own app (see Embedding the signing page).",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "true returns a link meant for an iframe in your own app. Requires return_origin, which must be on the instance's embedding allowlist."
+            },
+            "required": false,
+            "description": "true returns a link meant for an iframe in your own app. Requires return_origin, which must be on the instance's embedding allowlist.",
+            "name": "embed",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Origin of the page that will frame the ceremony, e.g. https://app.example.com. The ceremony posts its events to this origin only."
+            },
+            "required": false,
+            "description": "Origin of the page that will frame the ceremony, e.g. https://app.example.com. The ceremony posts its events to this origin only.",
+            "name": "return_origin",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The live signing URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "embed=true with a return_origin that is not an allowed embedding origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recipient not found, or the recipient is a CC",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Signing links are live only while the document is pending",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "embed=true without a valid return_origin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/templates": {
+      "get": {
+        "summary": "List templates",
+        "description": "The key owner's templates. An agent's key (an organization service identity, `kind: \"agent\"` on /me) also lists the templates shared with the whole organization.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Page size: default 25, clamped to [1, 100]."
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Keyset cursor: the `nextCursor` of the previous page."
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "description": "Include test-mode items (hidden by default)."
+            },
+            "required": false,
+            "name": "include_test",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of templates, newest first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "document",
+                              "template"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "draft",
+                              "pending",
+                              "completed",
+                              "declined",
+                              "voided",
+                              "expired"
+                            ]
+                          },
+                          "ordering": {
+                            "type": "string",
+                            "enum": [
+                              "parallel",
+                              "sequential"
+                            ]
+                          },
+                          "testMode": {
+                            "type": "boolean"
+                          },
+                          "distribution": {
+                            "type": "string",
+                            "enum": [
+                              "email",
+                              "direct_link"
+                            ]
+                          },
+                          "emailSubject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "emailMessage": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "otpRequired": {
+                            "type": "boolean"
+                          },
+                          "signersMayDelegate": {
+                            "type": "boolean"
+                          },
+                          "reminderCadenceDays": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "reminderCap": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "expiresAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "sentAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "completedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "declinedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "voidedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "recipients": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "role": {
+                                  "type": "string",
+                                  "enum": [
+                                    "signer",
+                                    "approver",
+                                    "viewer",
+                                    "cc"
+                                  ]
+                                },
+                                "orderIndex": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                },
+                                "authMethod": {
+                                  "type": "string",
+                                  "enum": [
+                                    "email_link",
+                                    "email_link_otp",
+                                    "email_link_code"
+                                  ]
+                                },
+                                "roleName": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "sentAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "openedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "viewedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "completedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "declinedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "declineReason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "reminderCount": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "email",
+                                "role",
+                                "orderIndex",
+                                "authMethod",
+                                "roleName",
+                                "sentAt",
+                                "openedAt",
+                                "viewedAt",
+                                "completedAt",
+                                "declinedAt",
+                                "declineReason",
+                                "reminderCount"
+                              ]
+                            }
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "recipientId": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "signature",
+                                    "initials",
+                                    "date",
+                                    "name",
+                                    "email",
+                                    "text",
+                                    "checkbox",
+                                    "dropdown",
+                                    "radio"
+                                  ]
+                                },
+                                "page": {
+                                  "type": "integer"
+                                },
+                                "x": {
+                                  "type": "number"
+                                },
+                                "y": {
+                                  "type": "number"
+                                },
+                                "w": {
+                                  "type": "number"
+                                },
+                                "h": {
+                                  "type": "number"
+                                },
+                                "required": {
+                                  "type": "boolean"
+                                },
+                                "readOnly": {
+                                  "type": "boolean"
+                                },
+                                "label": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "options": {
+                                  "type": [
+                                    "array",
+                                    "null"
+                                  ],
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "insertedAt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "recipientId",
+                                "type",
+                                "page",
+                                "x",
+                                "y",
+                                "w",
+                                "h",
+                                "required",
+                                "readOnly",
+                                "label",
+                                "value",
+                                "options",
+                                "insertedAt"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "kind",
+                          "title",
+                          "status",
+                          "ordering",
+                          "testMode",
+                          "distribution",
+                          "emailSubject",
+                          "emailMessage",
+                          "otpRequired",
+                          "signersMayDelegate",
+                          "reminderCadenceDays",
+                          "reminderCap",
+                          "expiresAt",
+                          "createdAt",
+                          "sentAt",
+                          "completedAt",
+                          "declinedAt",
+                          "voidedAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create an empty template from a PDF upload",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "test_mode": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "The PDF."
+                  }
+                },
+                "required": [
+                  "title",
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing `file` part, invalid PDF, or invalid fields",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/templates/{id}": {
+      "get": {
+        "summary": "Get a template with placeholder recipients and fields",
+        "description": "The key owner's template, or, for an agent's key, one shared with the whole organization. Editing, deleting, bulk send and direct links stay the owner's.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Edit template metadata",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The edits.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "emailSubject": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "emailMessage": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "otpRequired": {
+                    "type": "boolean"
+                  },
+                  "testMode": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated template.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Template"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown keys are rejected",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a template",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Template deleted."
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/templates/{id}/documents": {
+      "post": {
+        "summary": "Instantiate a template into a draft",
+        "description": "One transaction deep-copies the template into a fresh draft: every placeholder role bound to a real person, fresh signing tokens, prefill applied (prefill is keyed by the TEMPLATE's field ids). An agent's key may instantiate a template shared with the whole organization; the draft belongs to the key's owner either way.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "Role bindings and optional prefill.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "bindings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "roleName": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "email": {
+                          "type": "string",
+                          "format": "email"
+                        },
+                        "authMethod": {
+                          "type": "string",
+                          "enum": [
+                            "email_link",
+                            "email_link_otp"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roleName",
+                        "name",
+                        "email"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "app": {
+                        "type": "string",
+                        "enum": [
+                          "fennec"
+                        ]
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "deal"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                      }
+                    },
+                    "required": [
+                      "app",
+                      "kind",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "prefill": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "string"
+                        },
+                        "readOnly": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "bindings"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The instantiated draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: every placeholder role must be bound exactly once",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/templates/{id}/bulk-send": {
+      "post": {
+        "summary": "Send a template to many people, one document each",
+        "description": "Up to 500 rows, each a create-from-template body (every placeholder role bound once, prefill keyed by the TEMPLATE's field ids). Every row is validated first and nothing is queued unless all are clean (a 422 lists each bad row with its reasons). The batch is then queued on the durable job outbox and the documents are created and sent one by one by the worker, through the same paths a single send uses; poll GET /bulk-batches/{id} for progress.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Replaying the same key with an identical request returns the stored 2xx; reusing it with a different request is a 422. Only 2xx responses are stored."
+            },
+            "required": false,
+            "name": "Idempotency-Key",
+            "in": "header"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The rows to send.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "bindings": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "roleName": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "email": {
+                                "type": "string",
+                                "format": "email"
+                              },
+                              "authMethod": {
+                                "type": "string",
+                                "enum": [
+                                  "email_link",
+                                  "email_link_otp"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "roleName",
+                              "name",
+                              "email"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "minItems": 1
+                        },
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "app": {
+                              "type": "string",
+                              "enum": [
+                                "fennec"
+                              ]
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "deal"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,120}$"
+                            }
+                          },
+                          "required": [
+                            "app",
+                            "kind",
+                            "id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "prefill": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "value": {
+                                "type": "string"
+                              },
+                              "readOnly": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "bindings"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 1,
+                    "maxItems": 500
+                  }
+                },
+                "required": [
+                  "rows"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The queued batch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkBatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed. `rows` lists each bad row (1-based) with its reasons",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bulk-batches/{id}": {
+      "get": {
+        "summary": "Get a bulk send's progress",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The batch: total, sent, completed, failed and pending counts, and each failed row's reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkBatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Batch not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/templates/{id}/direct-link": {
+      "post": {
+        "summary": "Mint the template's public direct link",
+        "description": "Naturally idempotent: no Idempotency-Key needed: the mint is a guarded UPDATE that fills an empty slug slot, so replays and concurrent calls converge on the one minted slug. v1 restriction: templates with exactly one signer role.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The public slug and URL (idempotent: replays return the same slug).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "slug": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "slug",
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Direct links require a template with exactly one signer role (v1)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Revoke the template's public direct link",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Slug cleared; the public URL is dead."
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Template not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "summary": "List webhooks",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every registered webhook, newest first: no secrets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "document.sent",
+                                "document.completed",
+                                "document.sealed",
+                                "document.declined",
+                                "document.voided",
+                                "document.expired",
+                                "recipient.viewed",
+                                "recipient.signed",
+                                "recipient.declined"
+                              ]
+                            }
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "url",
+                          "events",
+                          "enabled",
+                          "createdAt"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Register a webhook",
+        "description": "Deliveries are JSON POSTs signed `X-Corsac-Signature: sha256=<hex>`, an HMAC-SHA256 of the raw body with the returned secret. Payloads carry `{ event, timestamp, documentId, title, test_mode? }`; `recipient.*` events add `{ recipientId, name, email }`; `document.sealed` adds `{ status, signedPdfUrl, certificateUrl }`, the sealed terminal outcome plus the public verify capability URLs. The URL must be public http(s): private, loopback, and link-local destinations are rejected at registration and again at every delivery. Idempotency-Key is not honored here: the response carries the one-time secret, which must never enter the replay store, a retry mints a new webhook.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The subscription.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "document.sent",
+                        "document.completed",
+                        "document.sealed",
+                        "document.declined",
+                        "document.voided",
+                        "document.expired",
+                        "recipient.viewed",
+                        "recipient.signed",
+                        "recipient.declined"
+                      ]
+                    },
+                    "minItems": 1
+                  }
+                },
+                "required": [
+                  "url",
+                  "events"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The webhook plus its signing secret: shown ONCE, never retrievable again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "document.sent",
+                          "document.completed",
+                          "document.sealed",
+                          "document.declined",
+                          "document.voided",
+                          "document.expired",
+                          "recipient.viewed",
+                          "recipient.signed",
+                          "recipient.declined"
+                        ]
+                      }
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "url",
+                    "events",
+                    "enabled",
+                    "createdAt",
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed: unknown event names, or a non-public URL",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/{id}": {
+      "get": {
+        "summary": "Get a webhook",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The webhook: no secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Webhook"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a webhook",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Webhook deleted; its delivery history goes with it."
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/rotate-secret": {
+      "post": {
+        "summary": "Rotate the signing secret",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fresh secret: shown ONCE; signatures under the old secret stop verifying immediately.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "secret"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/{id}/deliveries": {
+      "get": {
+        "summary": "List delivery attempts",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "description": "Page size: default 25, clamped to [1, 100]."
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Keyset cursor: the `nextCursor` of the previous page."
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of delivery attempts, newest first. `deliveredAt` is null on failed attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "event": {
+                            "type": "string",
+                            "enum": [
+                              "document.sent",
+                              "document.completed",
+                              "document.sealed",
+                              "document.declined",
+                              "document.voided",
+                              "document.expired",
+                              "recipient.viewed",
+                              "recipient.signed",
+                              "recipient.declined"
+                            ]
+                          },
+                          "attempt": {
+                            "type": "integer"
+                          },
+                          "statusCode": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "responseSnippet": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "deliveredAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "event",
+                          "attempt",
+                          "statusCode",
+                          "responseSnippet",
+                          "deliveredAt",
+                          "createdAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "nextCursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "summary": "Whose key this is",
+        "description": "The key's owner: the person or agent every other call acts as. A read-scope key may call it. `kind` is `agent` for an organization service identity's key.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The key's owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "person",
+                        "agent"
+                      ]
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "admin",
+                        "member"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "email",
+                    "kind",
+                    "role"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key, or its owner is switched off",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {}
+}

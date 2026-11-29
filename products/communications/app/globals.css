@@ -1,0 +1,325 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  font-family: var(--font-source), sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--fx-ink);
+  /* The dotted paper (den.css --fx-texture), so a page outside the shell
+     (not found, an error) stands on it as the shell's pages do. */
+  background: var(--fx-texture, none), var(--fx-ground);
+  -webkit-font-smoothing: antialiased;
+}
+/* Layered for the same reason as the focus ring below: unlayered, this beat
+   every size the shared CSS gives a control (the sidebar search's 12px, a
+   .fx-btn's register), so each of them rendered at the body's 16px. */
+@layer components {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+button,
+a,
+summary,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+a,
+summary {
+  touch-action: manipulation;
+}
+/* The colour is in the brand's layer for the reason the focus ring below is:
+   unlayered, an element reset outranks every colour ui.css gives a control,
+   whatever their specificity, so an .fx-btn rendered as a <Link> dropped the
+   chassis colour and inherited its surroundings instead — on /not-found that
+   painted the primary action's label --fx-muted (from .fx-empty) on the accent
+   fill, 1.6:1. Layered, prose links still inherit and a chassis class wins. */
+@layer components {
+  a {
+    color: inherit;
+  }
+}
+a {
+  text-underline-offset: 3px;
+}
+/* The product's heading defaults, layered — all of them, margins and sizes
+   alike. Unlayered they outranked every rule the shared CSS writes inside
+   `@layer components`, whatever its specificity, and three screens had each
+   discovered that separately and written their own way out: the inbox gave
+   `.queue-head .fx-page-title` a `font-size: revert-layer`, Overview restated
+   the label register on `.fx-card-title`, and the ⌘K palette simply lost its
+   group spacing — its labels carry `margin: 8px 10px 4px` and the browser
+   reported `0px`, so each sat flush against the dialog's edge while its rows
+   were indented past it. One cause, three workarounds and one visible bug.
+
+   Layered, these still beat the engine's own heading styles — the only thing
+   they were ever for — and a chassis class now wins on specificity as it
+   should. `components/about/landing.css` is unaffected: its sizes are
+   `.culpeo-landing h1`, which outranks these either way. */
+@layer components {
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-sora), sans-serif;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: 24px;
+    line-height: 1.3;
+  }
+  h2 {
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  h3 {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+}
+button {
+  cursor: pointer;
+  /* A long press on a control selects its label on a phone. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+/* In the brand's layer on purpose: unlayered, this outranks every opt-out the
+   shared CSS makes (the palette's search field, the pane handle, a menu row),
+   whatever their specificity, and each of them grows a ring. */
+@layer components {
+  :focus-visible {
+    outline: var(--fx-focus-width) solid var(--fx-focus);
+    outline-offset: var(--fx-focus-offset);
+  }
+}
+::selection {
+  background: var(--fx-ink);
+  color: var(--fx-surface);
+}
+input,
+textarea {
+  caret-color: var(--fx-ink);
+}
+textarea {
+  resize: vertical;
+}
+/* Every timestamp in the product is a `<time>`, so this one rule sized them
+   all. 10px is below canon §9's floor ("no text below 11px") and two steps
+   under the mono register (12px, 400) — which is what put the inbox's times,
+   a knowledge version's date and the machine line's date visibly smaller than
+   the mono beside them. */
+time {
+  font-family: var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fx-text-xs);
+  color: var(--fx-muted);
+}
+.fx-btn {
+  text-decoration: none;
+  gap: 7px;
+}
+/* The key cap for a shortcut shown on the control it fires (SubmitChordHint). currentColor, so it reads on any button fill. */
+.fx-input,
+.fx-select {
+  width: 100%;
+  font-family: var(--font-source), sans-serif;
+}
+.fx-input::placeholder {
+  color: var(--fx-muted);
+}
+.fx-btn,
+.fx-select,
+.fx-input {
+  min-width: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.muted {
+  color: var(--fx-muted);
+  font-weight: 400;
+}
+.error {
+  color: var(--fx-danger);
+  font-size: 14px;
+}
+.inline-error {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--fx-line);
+  background: var(--fx-danger-soft);
+  font-size: 14px;
+}
+.inline-error .fx-btn {
+  margin-top: 8px;
+}
+.inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.byline {
+  width: 88px;
+  height: auto;
+  display: block;
+}
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+}
+.brand-mark {
+  flex: none;
+}
+/* Culpeo's sign-in screen stands on
+   the head band's wash, and the card one step deeper in the same calafate,
+   so the fields, still on white, read as the places to type.
+   Grey text on the deeper card is 6.0:1, ink 14.4:1. */
+.fx-screen {
+  background: var(--fx-texture, none), var(--fx-wash);
+}
+.fx-screen-card {
+  border-color: color-mix(in srgb, var(--fx-accent) 18%, var(--fx-line));
+  background: var(--fx-accent-soft-2);
+}
+/* Under Admin's button, the break-glass password door: quieter than the button, centred under it. */
+.login-password-link {
+  display: flex;
+  width: fit-content;
+  margin: 16px auto 0;
+  color: var(--fx-muted);
+}
+.entry-form {
+  display: grid;
+  gap: 20px;
+}
+.entry-form label {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.entry-form .fx-input,
+.entry-form .fx-btn {
+  min-height: 44px;
+}
+/* ---------- the page frame ----------
+   One frame for every screen inside the shell, because five screens had five
+   near-copies of it: 1180px on People, Overview and Knowledge, 880px on
+   Settings, 1040px and not centred at all on Channels, a 24px gap here and a
+   20px gap there, and About outside the shell altogether. A screen now says
+   `page-scroll` + `HeadBand` + `page` and says nothing about its own width,
+   padding, title or rhythm. There is no narrow variant: Settings sat in an
+   880px column of its own, so its title and cards jumped 150px right of every
+   other screen's. A form that would read too wide narrows
+   inside the column (`.settings-body`), never the column.
+   A screen never leaves this frame again.
+
+   The padding is the chassis's own `--fx-page-px` / `--fx-page-py` — 24px,
+   and 16px below 640px (den.css) — which this product shipped for months
+   without ever using. */
+.page-scroll {
+  --page-max: 1180px;
+  height: 100%;
+  overflow-y: auto;
+  /* This scroller must also be the containing block for what it scrolls.
+     Without it, an absolutely positioned descendant that names no positioned
+     ancestor of its own — `.fx-sr-only` and the `.fx-select-native` behind
+     every chassis select — resolves against `.fx-shell-main`, which is
+     `position: relative`. Those 1px boxes then sit at their static position
+     far down a long form, outside this scroller's clip, and stretch the
+     shell: on /settings?tab=widget `.fx-shell` measured 900 tall with a
+     scrollHeight of 3244, so a focus jump could scroll the whole shell and
+     leave a blank page with only the rail drawn (slack 2088, whatsapp 1188
+     and staff 996 were the same bug, smaller). With this, every screen
+     measures 900/900 and only `.page-scroll` scrolls. */
+  position: relative;
+}
+/* Below the rail's breakpoint the shell's top bar is fixed and 56px tall, so
+   100% of the viewport overflows by exactly that. This rule lived in
+   `components/knowledge/knowledge.css` and was written for Knowledge, but it
+   is keyed on the shared frame, so every screen using the frame had been
+   quietly depending on one screen's stylesheet to lay it out. */
+@media (max-width: 899px) {
+  .page-scroll {
+    height: calc(100dvh - var(--fx-topbar-h, 56px));
+  }
+}
+.page {
+  display: grid;
+  /* One column that never grows past the page. An implicit track sizes to its
+     widest child's min-content, so a loading table (the skeleton's 680px
+     minimum) pushed People to 962px wide on a 390px phone. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fx-space-6);
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--fx-page-py) var(--fx-page-px) var(--fx-space-12);
+}
+/* The head band is a region of the frame (canon §4.1): its wash runs edge to
+   edge while its text lands on exactly the left edge of the column beneath
+   it, so it takes half the slack and then the same page padding. Overview and
+   People passed this as `HeadBand maxWidth`, Knowledge, Channels and Settings
+   each wrote it into their own sheet, and Settings with its own width; it is
+   said once here. The title is the canon's page title (24px, §4.4) on every
+   screen: Overview and People wore the overview register's 28px, so the one
+   name on the page changed size as you moved down the rail. */
+.page-scroll > .fx-head-band {
+  padding-inline: calc(max(0px, (100% - var(--page-max)) / 2) + var(--fx-page-px));
+}
+/* The frame's gap is the spacing between a page's blocks, so a page head that
+   also carries its own bottom margin double-spaces the first one. Knowledge
+   had already discovered this and zeroed it for itself. */
+.page > .fx-page-head {
+  margin-bottom: 0;
+}
+/* Below the rail's breakpoint a head's actions take the width rather than
+   crowding the title. People had this rule for itself; every screen wants it. */
+@media (max-width: 899px) {
+  .page > .fx-page-head > .fx-page-actions {
+    width: 100%;
+  }
+}
+
+.workspace-skeleton {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+}
+.loading-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.capitalize {
+  text-transform: capitalize;
+}

@@ -1,0 +1,56 @@
+/* The organisation's identity on signer-facing pages. Colour comes from the
+   chassis roles only (--fx-*), which a branded page re-points on its wrapper
+   (lib/branding brandStyle); nothing here is a hex. */
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Bounded both ways: a 2000px logo must not take the header, and a tall one
+   must not stretch it. */
+.logo {
+  display: block;
+  height: 28px;
+  width: auto;
+  max-width: 160px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.name {
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fx-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot {
+  margin-top: 20px;
+  padding: 16px 16px 24px;
+  border-top: 1px solid var(--fx-line);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fx-muted);
+}
+
+.footLine {
+  margin: 0 0 4px;
+}
+
+.footLine a {
+  color: var(--fx-accent-ink);
+  text-decoration: underline;
+}
+
+.powered {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--fx-muted);
+}

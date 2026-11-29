@@ -1,0 +1,35 @@
+/*
+ * The graph's dark stage (palette.ts `STAGE`). The stage is dark in both page
+ * themes, a screen within the page, so these are set on the screen and never switched by a theme. Greys take the
+ * claret's hue (6). `palette.test.ts` reads this file and holds every number to palette.ts.
+ *
+ * Import AFTER app/styles/graph.css. The stage itself: `background: var(--lib-graph-stage)` on `.lib-graph-stage`,
+ * `var(--lib-graph-glass)` and `var(--lib-graph-glass-line)` for the controls floating over it.
+ */
+.lib-graph-screen, .fx-shell:has(.lib-graph-screen) > .lib-preview-panel, .lib-graph-mini-stage {
+  --lib-graph-stage-centre: oklch(0.235 0.014 6);
+  --lib-graph-stage-rim: oklch(0.145 0.01 6);
+  /* The ground: a radial from the centre to the rim, an ellipse of 120% at 50% 40%, then the rim's vignette over the outer 30%. */
+  --lib-graph-stage-vignette: radial-gradient(ellipse 120% 120% at 50% 40%, transparent 70%, color-mix(in srgb, var(--lib-graph-stage-rim) 60%, transparent) 100%);
+  --lib-graph-stage: var(--lib-graph-stage-vignette), radial-gradient(ellipse 120% 120% at 50% 40%, var(--lib-graph-stage-centre), var(--lib-graph-stage-rim));
+  /* Names, counts and quiet words on the stage. */
+  --lib-graph-stage-ink: var(--brand-den-ink-dark);
+  --lib-graph-stage-muted: oklch(0.76 0.03 88);
+  /* The chassis' quiet ink is the stage's here: every fx-* part on the glass (a panel's note, a snippet, the scope
+     line, a field's hint) read the page's light-theme muted before, a dark mauve on a dark stage, well under AA. */
+  --fx-muted: var(--lib-graph-stage-muted);
+  /* A name's legibility over threads: a 2px shadow of the rim at 80%. */
+  --lib-graph-stage-shadow: 0 0 2px color-mix(in srgb, var(--lib-graph-stage-rim) 80%, transparent), 0 1px 2px color-mix(in srgb, var(--lib-graph-stage-rim) 80%, transparent);
+  /* Glass controls over the stage: a lifted pane of the ink at low opacity, with a hairline. */
+  --lib-graph-glass: color-mix(in srgb, var(--lib-graph-stage-ink) 7%, transparent);
+  --lib-graph-glass-line: color-mix(in srgb, var(--lib-graph-stage-ink) 14%, transparent);
+  /* The selection: the rail's pale claret ring (--brand-v9-rail-mark) over a bloom of claret (--brand-v9-accent). */
+  --lib-graph-stage-select: var(--brand-v9-rail-mark);
+  --lib-graph-stage-bloom: color-mix(in srgb, var(--brand-v9-accent) 60%, transparent);
+  /* The space slots on the stage, for HTML that names them (the key, the slot chooser). */
+  --lib-graph-slot-1: oklch(0.78 0.12 179);
+  --lib-graph-slot-2: oklch(0.84 0.13 84);
+  --lib-graph-slot-3: oklch(0.66 0.14 285);
+  --lib-graph-slot-0: oklch(0.65 0.012 6);
+  --lib-graph-stage-dimmed: oklch(0.34 0.01 6);
+}

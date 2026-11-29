@@ -1,0 +1,121 @@
+/* Choosing controls. Import through kit.css; colour data belongs to swatch props. */
+@layer components {
+  .fx-choosing, .fx-choosing-popup, .fx-toggle, .fx-slider, .fx-context-trigger {
+    --fx-choosing-font: 14px;
+    font-family: var(--fx-font-body, "Source Sans 3"), sans-serif;
+    font-size: 14px; font-weight: 400;
+  }
+  .fx-choosing { display: flex; flex-direction: column; gap: 7px; min-width: 0; width: 100%; }
+  .fx-choosing-label { color: var(--fx-ink); font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .fx-choosing-clear, .fx-tag-remove { display: inline-flex; align-items: center; justify-content: center; flex: none; width: fit-content; min-width: 24px; min-height: 24px; padding: 3px; border: 0; border-radius: var(--fx-radius-sm, 4px); background: none; color: var(--fx-muted); cursor: pointer; }
+  .fx-choosing-clear:hover:not(:disabled), .fx-tag-remove:hover:not(:disabled) { color: var(--fx-ink); background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-choosing-clear:disabled, .fx-tag-remove:disabled { color: var(--fx-muted-soft); background: none; box-shadow: none; cursor: default; }
+  /* At rest a combobox says it opens: a muted chevron pair where the clear button will be. */
+  .fx-choosing-chevron { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 24px; min-height: 24px; color: var(--fx-muted); cursor: pointer; }
+  .fx-choosing-chevron > svg { width: 16px; height: 16px; }
+  .fx-choosing[data-disabled] .fx-choosing-chevron { color: var(--fx-muted-soft); cursor: default; }
+  .fx-choosing-popup { position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 5px; max-height: min(320px, 60vh); overflow: auto; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-ink); box-shadow: var(--fx-shadow-md); z-index: 30; }
+  .fx-choosing-list { list-style: none; padding: 0; margin: 0; }
+  .fx-choosing-option { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 9px; border-radius: var(--fx-radius-sm, 4px); font-size: var(--fx-choosing-font); cursor: pointer; }
+  /* The highlighted option. Put there by the keys it wears the canon ring inset, as a focused
+     menu item does: the field keeps the real focus, so this is the only ring the keyboard user
+     sees. Under the pointer it is a hover, the neutral grey step and nothing more. */
+  .fx-choosing-option[data-active] { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-choosing-option[data-active="keys"] { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); }
+  .fx-choosing-option[aria-selected="true"] { color: var(--fx-accent-ink); }
+  .fx-choosing-option[aria-disabled="true"] { color: var(--fx-muted-soft); background: none; cursor: default; }
+  .fx-choosing-option-body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: break-word; }
+  .fx-choosing-option-body > span { font-size: 14px; font-weight: 600; }
+  .fx-choosing-option-body small { font-size: 13px; font-weight: 400; color: var(--fx-muted); }
+  .fx-choosing-message { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; padding: 10px; color: var(--fx-muted); font-size: 13px; font-weight: 400; }
+  .fx-choosing-hint { color: var(--fx-muted); font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .fx-tag-field { flex-wrap: wrap; padding-block: 3px; gap: 5px; }
+  .fx-tag-field .fx-input-control { flex: 1 1 100px; width: 100px; min-height: calc(var(--fx-input-height, var(--fx-control-h)) - 8px); }
+  .fx-tag-token { display: inline-flex; align-items: center; gap: 3px; width: fit-content; max-width: 100%; min-width: 0; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-sm, 4px); padding-block: 1px; padding-inline: 7px 2px; background: var(--fx-grey-soft, var(--fx-surface-2)); color: var(--fx-ink); font-size: 12px; font-weight: 500; }
+  .fx-tag-token > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-choosing[data-disabled] .fx-tag-token { color: var(--fx-muted-soft); border-color: var(--fx-line); background: none; }
+  /* A token the user just added arrives: a small scale and fade in, from the side it grew from. Tokens
+     drawn at mount are already there, since TagInput only marks the field for arrivals after it mounts. */
+  @media (prefers-reduced-motion: no-preference) {
+    .fx-tag-field[data-arrivals] > .fx-tag-token { transform-origin: left center; transition: opacity var(--fx-motion) var(--fx-ease), scale var(--fx-motion) var(--fx-ease); }
+    .fx-tag-field[data-arrivals] > .fx-tag-token:dir(rtl) { transform-origin: right center; }
+    @starting-style { .fx-tag-field[data-arrivals] > .fx-tag-token { opacity: 0; scale: .9; } }
+  }
+  .fx-mentions { position: relative; }
+  /* A toggle is an outlined action like a secondary button: the line-strong edge and the control lift at rest, the
+     hover on the ground alone, and pressed (held, or on) one line in the pressed edge, sitting flat. */
+  .fx-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: fit-content; max-width: 100%; min-height: var(--fx-control-h); padding: 0 var(--fx-control-px); border: 1px solid var(--fx-line-strong); border-radius: var(--fx-radius); background: var(--fx-surface); box-shadow: var(--fx-control-lift, none); color: var(--fx-ink); font-family: var(--fx-font-body, "Source Sans 3"), sans-serif; font-size: var(--fx-choosing-font); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background var(--fx-motion-press) var(--fx-ease), border-color var(--fx-motion-press) var(--fx-ease); }
+  .fx-toggle > svg { width: 16px; height: 16px; flex: none; }
+  .fx-toggle-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-toggle:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-toggle[aria-pressed="true"] {  color: var(--fx-accent-ink); border-color: var(--fx-pressed-edge, var(--fx-accent)); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: none; }
+  .fx-toggle:active:not(:disabled):not([data-readonly]) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); border-color: var(--fx-pressed-edge, var(--fx-accent)); box-shadow: none; }
+  /* Turning on by hand pops the icon once (Toggle.tsx marks that press with data-pop); turning off, and a toggle
+     that opens on, stay still. */
+  .fx-toggle[data-pop][aria-pressed="true"] > svg { animation: ico-pop var(--fx-motion-slow) var(--fx-ease); }
+  .fx-toggle:disabled { color: var(--fx-muted-soft); border-color: var(--fx-line); background: none; box-shadow: none; cursor: default; }
+  .fx-toggle[data-readonly]:not(:disabled) { cursor: default; background: var(--fx-grey-soft, var(--fx-surface-2)); border-color: var(--fx-line); box-shadow: none; color: var(--fx-ink); }
+  .fx-toggle[data-readonly][aria-pressed="true"]:not(:disabled) { border-color: var(--fx-grey-mark, var(--fx-muted)); box-shadow: none; }
+  .fx-toggle-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; width: fit-content; max-width: 100%; }
+  .fx-choosing[data-size="touch"], .fx-toggle[data-size="touch"] { --fx-control-h: 44px; }
+  .fx-choosing[data-size="sm"], .fx-toggle[data-size="sm"] { --fx-control-h: 30px; --fx-control-px: 10px; --fx-choosing-font: 13px; }
+  .fx-choosing[data-size="xs"], .fx-toggle[data-size="xs"] { --fx-control-h: 26px; --fx-control-px: 8px; --fx-choosing-font: 12px; }
+  .fx-slider { display: grid; gap: 6px; min-width: 0; width: 100%; }
+  .fx-slider-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .fx-slider-value { font-size: 13px; font-weight: 400; color: var(--fx-ink); font-variant-numeric: tabular-nums; }
+  .fx-slider-track { --fx-slider-start: 0%; --fx-slider-end: 0%; position: relative; height: 32px; margin-inline: 8px; }
+  .fx-slider-track::before { content: ''; position: absolute; inset: calc(50% - 2px) 0 auto; height: 4px; border-radius: var(--fx-radius-pill); background: linear-gradient(to right, var(--fx-line) var(--fx-slider-start), var(--fx-accent) var(--fx-slider-start), var(--fx-accent) var(--fx-slider-end), var(--fx-line) var(--fx-slider-end)); }
+  .fx-slider-input { border-radius: var(--fx-radius); appearance: none; position: absolute; width: calc(100% + 16px); height: 100%; margin: 0 -8px; padding: 0; background: transparent; cursor: pointer; }
+  .fx-slider-track[data-range] .fx-slider-input { pointer-events: none; }
+  .fx-slider-input::-webkit-slider-runnable-track { height: 4px; background: transparent; }
+  .fx-slider-input::-moz-range-track { height: 4px; background: transparent; }
+  .fx-slider-input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 2px solid var(--fx-accent); border-radius: 50%; background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); pointer-events: auto; }
+  .fx-slider-input::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 2px solid var(--fx-accent); border-radius: 50%; background: var(--fx-surface); box-shadow: var(--fx-shadow-sm); pointer-events: auto; }
+  .fx-slider[data-disabled] .fx-slider-track::before { background: var(--fx-line); }
+  .fx-slider[data-disabled] .fx-slider-input { cursor: default; }
+  .fx-slider-input:hover:not(:disabled)::-webkit-slider-thumb { border-color: var(--fx-accent-ink); box-shadow: var(--fx-shadow-md); }
+  .fx-slider-input:hover:not(:disabled)::-moz-range-thumb { border-color: var(--fx-accent-ink); box-shadow: var(--fx-shadow-md); }
+  .fx-slider-input:active:not(:disabled)::-webkit-slider-thumb { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-slider-input:active:not(:disabled)::-moz-range-thumb { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-slider-input:disabled::-webkit-slider-thumb { border-color: var(--fx-line); box-shadow: none; }
+  .fx-slider:has([aria-invalid="true"]) .fx-slider-track { box-shadow: 0 0 0 1px var(--fx-danger); border-radius: var(--fx-radius); }
+  .fx-slider-input:disabled::-moz-range-thumb { border-color: var(--fx-line); box-shadow: none; }
+  .fx-slider[data-disabled] :is(.fx-slider-value, .fx-choosing-label, .fx-slider-marks) { color: var(--fx-muted-soft); }
+  .fx-slider[data-size="touch"] .fx-slider-track { height: 44px; }
+  .fx-slider[data-size="sm"] .fx-slider-track { height: 30px; }
+  .fx-slider[data-size="xs"] .fx-slider-track { height: 26px; }
+  .fx-slider-marks { position: relative; height: 22px; margin-inline: 8px; color: var(--fx-muted); font-size: 12px; font-weight: 500; }
+  .fx-slider-marks > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .fx-slider-marks > [data-edge="start"] { transform: none; }
+  .fx-slider-marks > [data-edge="end"] { transform: translateX(-100%); }
+  /* A native range runs from the right under rtl, so the fill follows it and each mark leans the other way off its point. */
+  .fx-slider-track:dir(rtl)::before { scale: -1 1; }
+  .fx-slider-marks:dir(rtl) > span { transform: translateX(50%); }
+  .fx-slider-marks:dir(rtl) > [data-edge="start"] { transform: none; }
+  .fx-slider-marks:dir(rtl) > [data-edge="end"] { transform: translateX(100%); }
+  .fx-context-trigger { max-width: 100%; border-radius: var(--fx-radius); }
+  .fx-context-anchor { position: fixed; display: block; width: 0; height: 0; pointer-events: none; }
+  .fx-colour-picker { min-width: 0; }
+  .fx-colour-swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 3px; }
+  .fx-colour-swatch { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--fx-radius-sm, 4px); box-shadow: 0 0 0 1px var(--fx-control-line, var(--fx-muted-soft)); }
+  .fx-colour-swatch input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 2px solid var(--fx-surface); border-radius: inherit; cursor: pointer; }
+  .fx-colour-swatch:has(:checked) { box-shadow: 0 0 0 2px var(--fx-accent); }
+  .fx-colour-swatch svg { pointer-events: none; }
+  .fx-colour-swatch[data-ink="light"] { color: var(--fx-accent-fill-ink); }
+  .fx-colour-swatch[data-ink="dark"] { color: var(--fx-shadow-ink); }
+  /* Disabled keeps each colour, faded: a blank swatch would hide what the locked theme is. */
+  .fx-colour-swatch[data-disabled] { opacity: 0.45; }
+  .fx-colour-swatch[data-disabled] input { cursor: default; }
+  .fx-colour-fields { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fx-colour-hex { box-sizing: border-box; width: 100%; min-width: 0; flex: 1 1 120px; min-height: var(--fx-control-h); border: 1px solid var(--fx-control-line, var(--fx-muted-soft)); border-radius: var(--fx-radius); padding: 4px 10px; background: var(--fx-surface); color: var(--fx-ink); font: inherit; font-size: var(--fx-choosing-font); }
+  .fx-colour-hex:hover:not(:disabled):not(:read-only):not([aria-invalid="true"]) { border-color: color-mix(in oklab, var(--fx-control-line, var(--fx-line-strong)) 50%, var(--fx-ink)); }
+  .fx-colour-hex[aria-invalid="true"] { border-color: var(--fx-danger); }
+  .fx-colour-hex:read-only { background: var(--fx-surface-2); }
+  .fx-colour-hex:disabled { color: var(--fx-muted-soft); border-color: var(--fx-line); background: none; }
+  .fx-colour-native { width: 40px; height: var(--fx-control-h); padding: 3px; border: 1px solid var(--fx-control-line, var(--fx-muted-soft)); border-radius: var(--fx-radius); background: var(--fx-surface); }
+  :is(.fx-choosing-clear, .fx-tag-remove, .fx-toggle, .fx-slider-input, .fx-context-trigger, .fx-colour-swatch input, .fx-colour-hex, .fx-colour-native):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-tag-remove:focus-visible, .fx-choosing-clear:focus-visible { outline-offset: -2px; }
+  .fx-input-wrap:has(:is(.fx-choosing-clear, .fx-tag-remove):focus-visible) { outline-color: transparent; }
+  @media (prefers-reduced-motion: reduce) { .fx-toggle, .fx-toggle[data-pop][aria-pressed="true"] > svg { transition: none; animation: none; } }
+  :is(.fx-choosing-clear, .fx-tag-remove):active:not(:disabled) { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+}

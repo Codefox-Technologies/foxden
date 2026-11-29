@@ -1,0 +1,59 @@
+/* Dates and business wall times. Values and geometry are independent of locale;
+   colour, focus and motion belong to the chassis. */
+@layer components {
+  .fx-calendar-frame { container: dates / inline-size; inline-size: 100%; min-inline-size: 0; width: 100%; min-width: 0;  box-sizing: border-box; }
+  .fx-calendar { --fx-calendar-day: 36px; box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid var(--fx-line); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-ink); font: 400 14px/1.4 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-calendar[data-size="sm"], .fx-calendar[data-size="xs"] { --fx-calendar-day: 32px; padding: 8px; }
+  .fx-calendar[data-size="touch"] { --fx-calendar-day: 44px; }
+  .fx-calendar-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .fx-calendar-nav:dir(rtl) .fx-icon { transform: scaleX(-1); }
+  .fx-calendar-title { display: block; font: 600 16px/1.5 var(--fx-font-display, "Sora", sans-serif); text-align: center; overflow-wrap: break-word; }
+  .fx-calendar-months { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .fx-calendar-month { min-width: 0; width: 100%; max-inline-size: 300px; }
+  .fx-calendar-month > .fx-calendar-title { margin-bottom: 10px; }
+  .fx-calendar-grid { width: 100%; }
+  .fx-calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .fx-calendar-weekday { padding-block: 6px; text-align: center; color: var(--fx-muted); font: 600 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-calendar-cell { display: flex; align-items: center; justify-content: center; min-width: 0; margin-block: 2px; }
+  .fx-calendar-cell[data-range] { background: var(--fx-accent-soft); }
+  .fx-calendar-cell[data-end] { border-radius: var(--fx-radius-sm, 4px); }
+  .fx-calendar-day { position: relative; display: inline-flex; justify-content: center; align-items: center; width: var(--fx-calendar-day); max-width: 100%; height: var(--fx-calendar-day); flex: none; border: 1px solid transparent; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: var(--fx-ink); padding: 0; cursor: pointer; font: 400 14px/1 var(--fx-font-body, "Source Sans 3", sans-serif); font-variant-numeric: tabular-nums; transition: background var(--fx-motion) var(--fx-ease), border-color var(--fx-motion) var(--fx-ease); }
+  .fx-calendar-day[data-out] { color: var(--fx-faint, var(--fx-muted-soft)); }
+  .fx-calendar-day:hover:not([aria-disabled="true"]) { background: var(--fx-hover, var(--fx-surface-2)); border-color: var(--fx-control-line, var(--fx-line-strong)); }
+  .fx-calendar-day[data-selected] { color: var(--fx-accent-fill-ink); background: var(--fx-accent-fill); border-color: var(--fx-accent-fill); font-weight: 600; }
+  .fx-calendar-day[data-selected]:hover:not([aria-disabled="true"]) { color: var(--fx-accent-fill-ink); background: var(--fx-accent-fill-hover); border-color: var(--fx-accent-fill-hover); }
+  .fx-calendar .fx-calendar-day:active:not([aria-disabled="true"]) { color: var(--fx-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  /* Ink means now. The white inset keeps the ink underline visible on a selected fill. */
+  .fx-calendar-day[data-today]::after { content: ""; position: absolute; bottom: 4px; width: 12px; height: 2px; background: var(--fx-ink); }
+  .fx-calendar-day[data-today][data-selected]::after { box-shadow: 0 0 0 1px var(--fx-accent-fill-ink); }
+  .fx-calendar-day[aria-disabled="true"] { color: var(--fx-muted-soft); border-color: transparent; background: transparent; box-shadow: none; text-decoration: none; cursor: not-allowed; }
+  .fx-calendar[data-disabled] .fx-calendar-cell[data-range] { background: transparent; }
+  .fx-calendar-day[data-duplicate] { visibility: hidden; }
+  .fx-calendar[data-readonly] .fx-calendar-day { cursor: default; }
+  .fx-calendar-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--fx-line); }
+  .fx-date-field, .fx-date-time, .fx-date-range, .fx-period { display: grid; gap: 8px; min-width: 0; width: 100%; font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); color: var(--fx-ink); }
+  .fx-date-range { gap: 16px; }
+  .fx-date-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; min-width: 0; align-items: start; }
+  .fx-date-hint { color: var(--fx-muted); margin: 0; font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: break-word; }
+  .fx-date-action { display: inline-flex; flex: none; justify-content: center; align-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--fx-radius-sm, 4px); background: transparent; color: var(--fx-muted); cursor: pointer; }
+  .fx-input-wrap[data-size="touch"] .fx-date-action { width: 36px; height: 36px; }
+  .fx-input-wrap[data-size="xs"] .fx-date-action { width: 24px; height: 24px; }
+  .fx-date-action:hover { color: var(--fx-ink); background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-date-action:active { color: var(--fx-accent-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-date-popover { box-sizing: border-box; width: 324px; max-width: calc(100vw - 16px); padding: 0; }
+  .fx-date-popover .fx-calendar { border: 0; }
+  .fx-date-presets { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .fx-date-preset, .fx-period-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; min-height: 30px; box-sizing: border-box; padding: 4px 10px; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius-sm, 4px); background: var(--fx-surface); color: var(--fx-ink); cursor: pointer; text-decoration: none; white-space: nowrap; font: 500 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); transition: background var(--fx-motion) var(--fx-ease); }
+  .fx-date-preset-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fx-date-preset:hover, .fx-period-link:hover { background: var(--fx-hover, var(--fx-surface-2)); }
+  .fx-date-preset:active, .fx-period-link:active { background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-date-preset[aria-pressed="true"], .fx-period-link[aria-current] {  border-color: var(--fx-pressed-edge, var(--fx-accent)); color: var(--fx-accent-ink); background: var(--fx-pressed-ground, var(--fx-accent-soft)); box-shadow: inset 0 0 0 1px var(--fx-pressed-edge, var(--fx-accent)); }
+  .fx-period-item { display: inline-flex; min-width: 0; max-width: 100%; }
+  .fx-period-link[role="menuitem"] { border-color: transparent; background: transparent; justify-content: flex-start; }
+  .fx-period-link[role="menuitem"][aria-current] { color: var(--fx-accent-ink); }
+  .fx-date-action:disabled, .fx-date-preset:disabled, .fx-period-link[aria-disabled="true"] { color: var(--fx-faint, var(--fx-muted-soft)); border-color: var(--fx-line); background: transparent; box-shadow: none; cursor: not-allowed; }
+  :is(.fx-calendar-day, .fx-date-action, .fx-date-preset, .fx-period-link):focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  @container dates (min-width: 640px) { .fx-calendar-months { grid-template-columns: repeat(2, minmax(0, 300px)); } }
+  @media (pointer: coarse) { .fx-calendar { --fx-calendar-day: 44px; } .fx-date-action, .fx-date-preset, .fx-period-link { min-height: 44px; } .fx-date-action { width: 44px; } }
+  @media (prefers-reduced-motion: reduce) { .fx-calendar-day, .fx-date-preset, .fx-period-link { transition: none; animation: none; } }
+}

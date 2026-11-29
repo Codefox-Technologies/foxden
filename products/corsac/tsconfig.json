@@ -1,0 +1,63 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "allowImportingTsExtensions": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      // Raw TypeScript out of the monorepo, through the committed symlink
+      // above. NOT an npm dependency — no product installs @codefox/shared.
+      "@codefox/shared/*": [
+        "./packages/shared/src/*"
+      ],
+      // The zod the symlinked shared package imports, pinned to this app's
+      // copy at type time too (the vitest alias and the turbopack pin do it
+      // at run time): shared's own node_modules holds another zod, and two
+      // copies typecheck as two schema universes.
+      "zod": [
+        "./node_modules/zod"
+      ],
+      "zod/*": [
+        "./node_modules/zod/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts"
+  ],
+  // `packages/shared` is excluded from the ROOT file set, not from the
+  // program: files this app imports are compiled anyway. That is the point —
+  // it keeps `auth/next-auth.ts` and `auth/edge-config.ts` (whose peers this
+  // app does not install) out of the typecheck, while the modules corsac
+  // actually imports are checked in full.
+  "exclude": [
+    "node_modules",
+    "packages/shared"
+  ]
+}

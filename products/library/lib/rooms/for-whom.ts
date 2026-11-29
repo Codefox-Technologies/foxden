@@ -1,0 +1,93 @@
+/**
+ * "For whom?" (rooms redesign §1): a new room asks one thing, who it is for, and works out the rest.
+ *
+ * The answer is one of three:
+ * - **A party's space**: a space whose type is for one party and holds rooms (Clients, by default; whatever the
+ *   organisation calls them), that the viewer may edit. Never a hard-coded "client": the type says so.
+ * - **A deal Vulpes already knows**: the deal a Fennec deal card opened New room with (`?fennec_deal=`), a deal a
+ *   room here is already linked to (`fennec_rooms`), or a space of a type that links to Fennec deals. Searching
+ *   every Fennec deal would need a new lookup, which the owner deferred.
+ * - **Someone else**: a name typed in.
+ *
+ * `resolveFor` is pure: from the pick it decides the room's space, kind, name, who it is prepared for and its
+ * look, which the dialog states in one line (and lets a person change) and `createRoomAction` decides again on
+ * the server from the same pick, so a posted choice is never trusted for what it implies.
+ */
+import { and, eq } from "drizzle-orm";
+import type { DbOrTx } from "@/lib/db/client";
+import { fennecRooms, type RoomPreset } from "@/lib/db/schema";
+import { markOf } from "@/lib/spaces/look";
+import type { SpaceView, Viewer } from "@/lib/spaces/access";
+import { spaceRecency } from "@/lib/spaces/pins";
+import { forOneParty } from "@/lib/spaces/types";
+import { roomTypeSays } from "./room-type-words";
+import { listRooms, presetsOf, spacesForRooms } from "./rooms";
+
+import { forWhomValue, usualSpaceFor, type ForWhomChoice, type ForWhomChoices, type ForWhomContext, type KnownDeal, type RoomSpace } from "./for-whom-pick";
+
+export * from "./for-whom-pick";
+
+/** The group a space is listed under: its type's plural, or Personal. */
+const groupOf = (s: SpaceView) => (s.kind === "personal" || !s.type ? "Personal" : s.type.plural);
+
+/**
+ * What the dialog offers this viewer: the party spaces they may make a room in, grouped under their types'
+ * own plurals, then the deals Vulpes knows (from rooms they can see, or spaces of a deal type), then the deal
+ * it was opened for. `deal` is that deal as Fennec answered for it, or null when it was not asked or did not say.
+ */
+export async function forWhomChoices(
+  db: DbOrTx,
+  viewer: Viewer,
+  opts: { deal?: { dealId: string; title: string | null; companyId: string | null; companyName: string | null } | null; fromSlug?: string | null } = {},
+): Promise<ForWhomChoices> {
+  const spaces = await spacesForRooms(db, viewer);
+  const presets = await presetsOf(db, viewer.organisationId);
+  const presetNames = Object.fromEntries(presets.map((p) => [p.kind, p.name])) as Record<RoomPreset, string>;
+  const roomSpaces: RoomSpace[] = spaces.map((s) => ({ id: s.id, name: s.name, party: forOneParty(s), personal: s.kind === "personal" && s.ownerId === viewer.id, fennecCompanyId: s.fennecCompanyId }));
+
+  const deals = new Map<string, KnownDeal>();
+  // A space of a type that links Fennec deals is that deal's own space.
+  for (const s of spaces)
+    if (s.type?.link?.app === "fennec" && s.type.link.recordType === "deal" && s.linkedRecordId) deals.set(s.linkedRecordId, { dealId: s.linkedRecordId, title: s.name, companyId: null, companyName: null, spaceId: s.id });
+  // A deal a room the viewer can see is already linked to, as Fennec last named it.
+  const seen = new Set((await listRooms(db, viewer)).map((r) => r.id));
+  const linked = await db.select().from(fennecRooms).where(and(eq(fennecRooms.organisationId, viewer.organisationId)));
+  for (const r of linked)
+    if (seen.has(r.roomId) && r.dealTitle && !deals.has(r.dealId)) deals.set(r.dealId, { dealId: r.dealId, title: r.dealTitle, companyId: r.companyId, companyName: r.companyName, spaceId: null });
+  if (opts.deal) deals.set(opts.deal.dealId, { dealId: opts.deal.dealId, title: opts.deal.title ?? "The deal from Fennec", companyId: opts.deal.companyId, companyName: opts.deal.companyName, spaceId: deals.get(opts.deal.dealId)?.spaceId ?? null });
+
+  const from = opts.fromSlug ? spaces.find((s) => s.slug === opts.fromSlug) : undefined;
+  // Where the person has been, the most recent first: what the dialog starts on when it was not opened from a space.
+  const visited = [...(await spaceRecency(db, viewer)).entries()].filter(([, f]) => f.visitedAt).sort(([, a], [, b]) => b.visitedAt!.getTime() - a.visitedAt!.getTime()).map(([id]) => id);
+  const usual = presets.find((p) => p.isDefault)!.kind;
+  const context: ForWhomContext = { spaces: roomSpaces, deals: [...deals.values()], presetNames, usualKind: usual, dealKind: presets.some((p) => p.kind === "deal" && !p.hidden) ? "deal" : usual, fromSpaceId: from?.id ?? null };
+  const bySpace = new Map(spaces.map((s) => [s.id, s]));
+  const choices: ForWhomChoice[] = [
+    ...spaces.filter(forOneParty).map((s) => ({ value: forWhomValue({ kind: "space", spaceId: s.id }), label: s.name, detail: groupOf(s), face: { name: s.name, hueKey: s.linkedRecordId ?? s.id, mark: markOf(s), slug: s.slug } })),
+    ...context.deals.map((d) => {
+      const own = d.spaceId ? bySpace.get(d.spaceId) : undefined;
+      return {
+        value: forWhomValue({ kind: "deal", dealId: d.dealId }),
+        label: d.title,
+        detail: d.companyName && d.companyName !== d.title ? `A deal in Fennec, with ${d.companyName}` : "A deal in Fennec",
+        face: { name: d.companyName ?? d.title, hueKey: d.companyId ?? d.dealId, mark: own ? markOf(own) : null, slug: own?.slug ?? null },
+      };
+    }),
+  ];
+  return {
+    context,
+    choices,
+    spaces: spaces.map((s) => ({ id: s.id, name: s.name, group: groupOf(s) })),
+    usualSpaceId: usualSpaceFor(roomSpaces.map((s) => ({ id: s.id, personal: s.personal })), visited),
+    presets: [...presets.filter((p) => p.isDefault), ...presets.filter((p) => !p.isDefault && !p.hidden)].map((p) => ({ kind: p.kind, name: p.name, description: p.description, says: roomTypeSays(p) })),
+    start: opts.deal ? forWhomValue({ kind: "deal", dealId: opts.deal.dealId }) : null,
+    hint: hintFor([...new Set(spaces.filter(forOneParty).map((s) => s.type!.plural))], context.deals.length > 0),
+  };
+}
+
+/** "One of your clients, a deal, or anyone else: type their name.", from the types' own plurals. */
+export function hintFor(plurals: readonly string[], deals: boolean): string {
+  const parts = [...plurals.map((p) => `one of your ${p.toLocaleLowerCase("en-GB")}`), ...(deals ? ["a deal"] : []), "anyone else"];
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} or ${parts.at(-1)}` : parts[0]!;
+  return `${list[0]!.toLocaleUpperCase("en-GB")}${list.slice(1)}: type their name.`;
+}

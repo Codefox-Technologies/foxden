@@ -1,0 +1,28 @@
+-- 0059_role_admin: Fennec's "owner" becomes the suite's "admin".
+--
+-- Fennec has spelled its two roles `owner | member` since it shipped. Arctic
+-- and Corsac both spell the same two `admin | member`, and so does
+-- `OrgRole` in @codefox/shared — the type the shared sign-in has been handing
+-- around for months. Fennec was the only product out of step, and the drift was
+-- invisible until the three schemas were read side by side: an admin who
+-- administers all three products gets a different word for the same authority
+-- in one of them, and any code that tries to treat the suite uniformly has to
+-- carry a special case for this product alone.
+--
+-- RENAME VALUE, not ADD VALUE + backfill. Three reasons:
+--
+--  1. It is atomic and transactional (Postgres 10+), so it runs inside the
+--     migration runner's transaction like every other migration here.
+--  2. It leaves no ghost. `ALTER TYPE ... ADD VALUE` cannot be undone —
+--     Postgres has no `DROP VALUE` — so the additive route would leave 'owner'
+--     a legal value of this type forever, and "legal but never written" is
+--     exactly the kind of fact that outlives the person who knows it.
+--  3. Nothing to backfill. Every existing row's stored label becomes 'admin'
+--     by definition, in one catalogue update, with no table rewrite and no
+--     window in which some rows say one thing and some the other.
+--
+-- Deploy ordering: the application must be updated in the same release. A
+-- container still running the old code would write 'owner' and get a type
+-- error. Fennec deploys as a single compose stack that runs migrations before
+-- boot, so there is no rolling window where both versions are live.
+ALTER TYPE user_role RENAME VALUE 'owner' TO 'admin';

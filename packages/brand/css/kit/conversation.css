@@ -1,0 +1,110 @@
+/* Conversations: identity comes from names, faces and alignment. Own messages
+   use the panel; internal notes keep a quiet dashed edge, never an urgency tone. */
+@layer components {
+  .fx-thread-frame, .fx-composer-frame { min-width: 0; width: 100%; }
+  .fx-thread-frame { position: relative; container: conversation / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
+  .fx-thread { min-width: 0; max-height: 520px; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; border-radius: var(--fx-radius-lg); color: var(--fx-ink); background: var(--fx-surface); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-thread:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: calc(-1 * var(--fx-focus-width)); }
+  .fx-thread-content { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 16px 20px; }
+  .fx-thread-jump { position: absolute; inset-block-end: 12px; inset-inline-end: 20px; width: fit-content; max-width: calc(100% - 40px); box-shadow: var(--fx-shadow-sm); }
+  .fx-message-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .fx-message { display: flex; align-items: flex-start; gap: 10px; width: fit-content; max-width: 100%; min-width: 0; align-self: flex-start; color: var(--fx-ink); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-thread .fx-message { max-width: 84%; }
+  .fx-message[data-own] { margin-inline-start: auto; align-self: flex-end; flex-direction: row-reverse; }
+  .fx-message-content { min-width: 0; max-width: 100%; }
+  .fx-message-avatar { flex-shrink: 0; margin-block-start: 0; font-size: 12px; }
+  .fx-message-avatar .fx-avatar-mark > svg { width: 16px; height: 16px; }
+  .fx-message[data-agent] .fx-message-avatar { color: var(--fx-muted); background: var(--fx-panel, var(--fx-surface-tint)); }
+  .fx-message-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 24px; margin-block-end: 4px; color: var(--fx-muted); font-size: 13px; font-weight: 400; }
+  .fx-message-identity { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; max-width: 100%; }
+  .fx-message-meta time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .fx-message-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fx-ink); font-size: 14px; font-weight: 600; }
+  .fx-message[data-own] .fx-message-meta { justify-content: flex-end; }
+  .fx-message-kind, .fx-message-status { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  /* A bubble, not a field: rounder than any control, roomier than an input, with a small corner (the tail)
+     on the speaker's side. The other party's words sit on a hairline; your own are the panel alone, so
+     the two sides read apart by ground and alignment rather than by two boxed edges. */
+  .fx-message-bubble { min-width: 0; padding: 10px 14px; border: 1px solid var(--fx-line); border-radius: 14px; border-start-start-radius: var(--fx-radius-sm, 4px); background: var(--fx-surface); }
+  .fx-message[data-own] .fx-message-bubble { background: var(--fx-panel, var(--fx-surface-tint)); border-color: transparent; border-radius: 14px; border-start-end-radius: var(--fx-radius-sm, 4px); }
+  .fx-message[data-note] { width: auto; max-width: 100%; align-self: stretch; margin-inline: 0; }
+  .fx-thread .fx-message[data-note] { margin-inline: 34px; }
+  .fx-message[data-note] .fx-message-content { width: 100%; }
+  .fx-message[data-note] .fx-message-bubble { background: var(--fx-surface-2); border: 1px dashed var(--fx-line-strong); border-radius: var(--fx-radius); }
+  .fx-message-note { display: flex; align-items: center; gap: 6px; margin-block-end: 6px; color: var(--fx-muted); font-size: 12px; font-weight: 600; }
+  .fx-message-note > svg { flex: none; }
+  .fx-message-note > span { min-width: 0; overflow-wrap: break-word; }
+  .fx-message-note strong { color: var(--fx-ink); font-weight: 600; }
+  .fx-message-note time { margin-inline-start: auto; flex: none; white-space: nowrap; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .fx-message-body { min-width: 0; overflow-wrap: break-word; word-break: break-word; white-space: pre-wrap; }
+  .fx-message-body > :first-child { margin-block-start: 0; }
+  .fx-message-body > :last-child { margin-block-end: 0; }
+  .fx-message-body a { color: var(--fx-accent-ink); text-decoration: underline; text-underline-offset: 2px; border-radius: var(--fx-radius-sm, 4px); }
+  .fx-message-body a:focus-visible { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-message-body :is(img, video) { max-width: 100%; height: auto; }
+  .fx-message-body pre { overflow: auto; max-width: 100%; }
+  .fx-message[data-continuation] .fx-message-avatar { visibility: hidden; }
+  .fx-message[data-message-status="sending"] .fx-message-body { color: var(--fx-muted); }
+  .fx-message-error, .fx-composer-error { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--fx-danger); font-size: 13px; font-weight: 400; overflow-wrap: break-word; }
+  .fx-message-error { margin-block-start: 8px; }
+  .fx-message-error > span { min-width: 0; flex: 1 1 160px; }
+  .fx-message-error > svg, .fx-composer-error > svg { flex-shrink: 0; }
+  .fx-message-attachments { display: flex; flex-wrap: wrap; min-width: 0; gap: 6px; }
+  .fx-message-bubble .fx-message-attachments { margin-block-start: 8px; }
+  .fx-message-content > .fx-machine-line { margin: 8px 0 0; overflow-wrap: break-word; }
+  .fx-message-content > .fx-machine-line > svg { display: inline; margin-inline-end: 6px; vertical-align: text-bottom; }
+  .fx-message-caret { display: inline-block; width: 2px; height: 1em; margin-inline-start: 3px; vertical-align: text-bottom; background: var(--fx-muted); animation: fx-conversation-pulse calc(6 * var(--fx-motion)) var(--fx-ease) infinite alternate; }
+  .fx-thread-divider { display: flex; align-items: center; gap: 12px; color: var(--fx-muted); font: 600 12px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-thread-divider::before, .fx-thread-divider::after { content: ''; height: 1px; background: var(--fx-line); flex: 1; }
+  .fx-thread-divider > span { min-width: 0; text-align: center; }
+  .fx-thread-divider[data-unread] { color: var(--fx-accent-ink); }
+  .fx-thread-event, .fx-typing { display: flex; align-items: center; gap: 8px; color: var(--fx-muted); font: 400 13px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); overflow-wrap: break-word; }
+  .fx-thread-event { flex-wrap: wrap; justify-content: center; text-align: center; }
+  .fx-typing-dots { display: inline-flex; gap: 3px; }
+  .fx-typing-dots > span { width: 3px; height: 3px; border-radius: var(--fx-radius-pill); background: var(--fx-muted); animation: fx-conversation-pulse calc(6 * var(--fx-motion)) var(--fx-ease) infinite alternate; }
+  .fx-typing-dots > span:nth-child(2) { animation-delay: var(--fx-motion); }
+  .fx-typing-dots > span:nth-child(3) { animation-delay: calc(2 * var(--fx-motion)); }
+  .fx-composer-frame { container: composer / inline-size; inline-size: 100%; min-inline-size: 0;  box-sizing: border-box; }
+  .fx-composer { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--fx-control-line, var(--fx-line-strong)); border-radius: var(--fx-radius-lg); background: var(--fx-surface); color: var(--fx-ink); font: 400 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-composer[data-note] { background: var(--fx-surface-2); border: 1px dashed var(--fx-line-strong); }
+  .fx-composer:focus-within { outline: var(--fx-focus-width) solid var(--fx-focus); outline-offset: var(--fx-focus-offset); }
+  .fx-composer-label { display: block; margin-block-end: 6px; color: var(--fx-ink); font: 600 14px/1.5 var(--fx-font-body, "Source Sans 3", sans-serif); }
+  .fx-composer-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+  .fx-composer-sender { margin-inline-start: auto; color: var(--fx-muted); font-size: 13px; font-weight: 400; overflow-wrap: break-word; }
+  .fx-composer[data-disabled], .fx-composer[data-readonly] { color: var(--fx-muted-soft); background: transparent; border-color: var(--fx-line); box-shadow: none; }
+  .fx-composer[data-disabled] .fx-composer-audience, .fx-composer[data-readonly] .fx-composer-audience { color: var(--fx-muted-soft); }
+  .fx-composer .fx-btn:disabled:not(.fx-btn-primary) { color: var(--fx-muted-soft); background: transparent; border-color: var(--fx-line); box-shadow: none; opacity: 1; }
+  /* Send stays the region's one primary with nothing yet to send: the species fill, quietened, never a ghost. */
+  .fx-composer .fx-btn-primary:disabled { opacity: 0.55; }
+  .fx-composer-modes { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .fx-composer .fx-composer-modes:disabled .fx-seg { background: transparent; border-color: var(--fx-line); }
+  .fx-composer .fx-composer-modes:disabled .fx-seg-thumb { background: transparent; box-shadow: none; }
+  .fx-composer .fx-composer-modes:disabled .fx-seg-item { color: var(--fx-muted-soft); background: transparent; cursor: not-allowed; }
+  .fx-composer-input { min-width: 0; }
+  /* The frame carries the field boundary and ring, including the note mode. */
+  .fx-composer .fx-composer-input .fx-textarea-control { border: 0; background: transparent; border-radius: 0; padding-inline: 2px; resize: none; box-shadow: none; }
+  .fx-composer .fx-composer-input .fx-textarea-control:focus-visible { outline: var(--fx-focus-width) solid transparent; }
+  .fx-composer .fx-composer-input .fx-textarea-control:is(:disabled, :read-only) { color: var(--fx-muted-soft); background: transparent; }
+  .fx-composer:has(.fx-textarea-control[aria-invalid="true"]) { border-color: var(--fx-danger); }
+  .fx-composer-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding-block-start: 8px; border-block-start: 1px solid var(--fx-line); }
+  .fx-composer-audience { display: flex; align-items: center; gap: 6px; margin-inline-end: auto; color: var(--fx-muted); font-size: 13px; font-weight: 400; }
+  .fx-composer-audience > svg { flex-shrink: 0; }
+  .fx-composer-actions { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+  /* FileDrop still owns validation and its native input. The footer supplies its named icon trigger. */
+  .fx-composer-attach { display: contents; }
+  .fx-composer-attach > :not(.fx-form-error) { display: none; }
+  .fx-composer-attach .fx-form-error { min-width: 0; max-width: 100%; }
+  .fx-composer-error { margin: 0; }
+  @container conversation (max-width: 480px) {
+    .fx-thread-content { padding: 12px; }
+    .fx-thread .fx-message { max-width: 100%; gap: 6px; }
+    .fx-thread .fx-message[data-note] { max-width: 100%; margin-inline: 0; }
+  }
+  @container composer (max-width: 400px) {
+    .fx-composer { padding: 10px; }
+    .fx-composer-audience { flex-basis: 100%; }
+  }
+  @keyframes fx-conversation-pulse { from { opacity: .35; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .fx-message-caret, .fx-typing-dots > span { animation: none; transition: none; }
+  }
+}

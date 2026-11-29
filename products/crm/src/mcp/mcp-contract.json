@@ -1,0 +1,3533 @@
+{
+  "accept_campaign_prospect": {
+    "params": [
+      "ownerId",
+      "prospectId",
+      "rejectionOverrideReason",
+      "selectedCompanyId"
+    ],
+    "required": [
+      "prospectId"
+    ]
+  },
+  "add_bundle_to_quote": {
+    "params": [
+      "bundleId",
+      "quoteId"
+    ],
+    "required": [
+      "bundleId",
+      "quoteId"
+    ]
+  },
+  "add_company_alias": {
+    "params": [
+      "alias",
+      "companyId"
+    ],
+    "required": [
+      "alias",
+      "companyId"
+    ]
+  },
+  "add_deal_contact": {
+    "params": [
+      "contactId",
+      "dealId",
+      "leadId"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "add_document": {
+    "params": [
+      "audience",
+      "companyId",
+      "confidential",
+      "contentType",
+      "dealId",
+      "fileBase64",
+      "fileName",
+      "kind",
+      "note",
+      "source",
+      "status",
+      "text",
+      "title"
+    ],
+    "required": [
+      "companyId",
+      "title"
+    ]
+  },
+  "add_document_version": {
+    "params": [
+      "contentType",
+      "documentId",
+      "fileBase64",
+      "fileName",
+      "note",
+      "text"
+    ],
+    "required": [
+      "documentId"
+    ]
+  },
+  "add_lead_as_partner_lead": {
+    "params": [
+      "leadId",
+      "partnershipNature"
+    ],
+    "required": [
+      "leadId"
+    ]
+  },
+  "add_lead_meeting": {
+    "params": [
+      "bookedAt",
+      "leadId",
+      "scheduledAt"
+    ],
+    "required": [
+      "bookedAt",
+      "leadId",
+      "scheduledAt"
+    ]
+  },
+  "add_note": {
+    "params": [
+      "body",
+      "companyId",
+      "contactId",
+      "dealId",
+      "durationMinutes",
+      "followUpDays",
+      "followUpTitle",
+      "kind",
+      "outcomeSummary",
+      "participants"
+    ],
+    "required": [
+      "body"
+    ]
+  },
+  "add_quote_line": {
+    "params": [
+      "description",
+      "discountPct",
+      "productId",
+      "quantity",
+      "quoteId",
+      "taxPct",
+      "unit",
+      "unitPrice"
+    ],
+    "required": [
+      "quoteId"
+    ]
+  },
+  "add_site_contact": {
+    "params": [
+      "contactId",
+      "siteId"
+    ],
+    "required": [
+      "contactId",
+      "siteId"
+    ]
+  },
+  "add_stage": {
+    "params": [
+      "name",
+      "pipelineId",
+      "role"
+    ],
+    "required": [
+      "name",
+      "pipelineId"
+    ]
+  },
+  "advance_lead_status": {
+    "params": [
+      "earlierMoveWasMistake",
+      "leadId",
+      "meetingHappenedAt",
+      "to"
+    ],
+    "required": [
+      "leadId",
+      "to"
+    ]
+  },
+  "advance_leads_status": {
+    "params": [
+      "leadIds",
+      "to"
+    ],
+    "required": [
+      "leadIds",
+      "to"
+    ]
+  },
+  "advance_partner_lead_status": {
+    "params": [
+      "partnerLeadId",
+      "to"
+    ],
+    "required": [
+      "partnerLeadId",
+      "to"
+    ]
+  },
+  "agent_reads": {
+    "params": [
+      "companyId",
+      "contactId",
+      "leadId"
+    ],
+    "required": []
+  },
+  "apply_configuration": {
+    "params": [
+      "configuration",
+      "confirm",
+      "dryRun"
+    ],
+    "required": [
+      "configuration"
+    ]
+  },
+  "apply_update": {
+    "params": [
+      "confirm",
+      "tag"
+    ],
+    "required": []
+  },
+  "archive_campaign": {
+    "params": [
+      "campaignId",
+      "confirm"
+    ],
+    "required": [
+      "campaignId"
+    ]
+  },
+  "archive_contact": {
+    "params": [
+      "confirm",
+      "contactId"
+    ],
+    "required": [
+      "contactId"
+    ]
+  },
+  "archive_pipeline": {
+    "params": [
+      "confirm",
+      "pipelineId"
+    ],
+    "required": [
+      "pipelineId"
+    ]
+  },
+  "archive_stage": {
+    "params": [
+      "confirm",
+      "moveTo",
+      "pipeline",
+      "stageSlug"
+    ],
+    "required": [
+      "pipeline",
+      "stageSlug"
+    ]
+  },
+  "ask_copilot": {
+    "params": [
+      "message",
+      "threadId"
+    ],
+    "required": [
+      "message"
+    ]
+  },
+  "assign_campaign_prospect": {
+    "params": [
+      "ownerId",
+      "prospectId"
+    ],
+    "required": [
+      "ownerId",
+      "prospectId"
+    ]
+  },
+  "assign_deals": {
+    "params": [
+      "dealIds",
+      "ownerId"
+    ],
+    "required": [
+      "dealIds",
+      "ownerId"
+    ]
+  },
+  "assign_leads": {
+    "params": [
+      "leadIds",
+      "ownerId"
+    ],
+    "required": [
+      "leadIds",
+      "ownerId"
+    ]
+  },
+  "automatic_stage_moves": {
+    "params": [
+      "days",
+      "limit",
+      "reversedOnly"
+    ],
+    "required": []
+  },
+  "backfill_logos_and_photos": {
+    "params": [
+      "run"
+    ],
+    "required": []
+  },
+  "bulk_enrich_contacts": {
+    "params": [
+      "contactIds"
+    ],
+    "required": [
+      "contactIds"
+    ]
+  },
+  "call_activity": {
+    "params": [
+      "campaign",
+      "direction",
+      "from",
+      "outcome",
+      "ownerId",
+      "periodDays",
+      "to"
+    ],
+    "required": []
+  },
+  "call_target_progress": {
+    "params": [
+      "ownerId"
+    ],
+    "required": []
+  },
+  "capture_company_from_linkedin": {
+    "params": [
+      "about",
+      "industry",
+      "location",
+      "name",
+      "providers",
+      "size",
+      "tagline",
+      "url",
+      "website"
+    ],
+    "required": [
+      "url"
+    ]
+  },
+  "capture_from_linkedin": {
+    "params": [
+      "about",
+      "company",
+      "directPhone",
+      "doNotCall",
+      "email",
+      "firstName",
+      "headline",
+      "hqPhone",
+      "jobTitle",
+      "lastName",
+      "location",
+      "name",
+      "phone",
+      "photoSource",
+      "photoUrl",
+      "providers",
+      "url",
+      "website"
+    ],
+    "required": [
+      "url"
+    ]
+  },
+  "clear_my_notifications": {
+    "params": [
+      "confirm",
+      "ids"
+    ],
+    "required": []
+  },
+  "column_totals": {
+    "params": [
+      "columns",
+      "leadSource",
+      "list",
+      "ownerId",
+      "pipeline",
+      "query",
+      "region",
+      "status"
+    ],
+    "required": [
+      "columns",
+      "list"
+    ]
+  },
+  "complete_task": {
+    "params": [
+      "taskId"
+    ],
+    "required": [
+      "taskId"
+    ]
+  },
+  "confirm_partner_percentage": {
+    "params": [
+      "dealId",
+      "extraConfirm",
+      "partnerPct"
+    ],
+    "required": [
+      "dealId",
+      "partnerPct"
+    ]
+  },
+  "connect_mailbox": {
+    "params": [
+      "provider"
+    ],
+    "required": [
+      "provider"
+    ]
+  },
+  "convert_campaign_prospect": {
+    "params": [
+      "contactId",
+      "prospectId"
+    ],
+    "required": [
+      "contactId",
+      "prospectId"
+    ]
+  },
+  "convert_partner_lead": {
+    "params": [
+      "agreementNotes",
+      "agreementSigned",
+      "agreementSignedAt",
+      "agreementUrl",
+      "commissionFixedAmount",
+      "commissionFixedCurrency",
+      "commissionKind",
+      "commissionPct",
+      "kind",
+      "name",
+      "partnerLeadId",
+      "partnershipNature"
+    ],
+    "required": [
+      "name",
+      "partnerLeadId"
+    ]
+  },
+  "count_by_field": {
+    "params": [
+      "field",
+      "leadSource",
+      "list",
+      "ownerId",
+      "query",
+      "region",
+      "status"
+    ],
+    "required": [
+      "list"
+    ]
+  },
+  "create_automation": {
+    "params": [
+      "actions",
+      "brandId",
+      "conditions",
+      "enabled",
+      "name",
+      "trigger"
+    ],
+    "required": [
+      "actions",
+      "name",
+      "trigger"
+    ]
+  },
+  "create_bundle": {
+    "params": [
+      "description",
+      "name"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_company": {
+    "params": [
+      "accountOwnerId",
+      "companySize",
+      "customFields",
+      "linkedinUrl",
+      "location",
+      "name",
+      "phone",
+      "vertical",
+      "website"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_contact": {
+    "params": [
+      "allowDuplicate",
+      "companyName",
+      "directPhone",
+      "email",
+      "firstName",
+      "hqPhone",
+      "jobTitle",
+      "lastName",
+      "linkedinUrl",
+      "notes",
+      "phone"
+    ],
+    "required": [
+      "firstName"
+    ]
+  },
+  "create_custom_field": {
+    "params": [
+      "entity",
+      "inList",
+      "key",
+      "label",
+      "options",
+      "target",
+      "type"
+    ],
+    "required": [
+      "entity",
+      "label",
+      "type"
+    ]
+  },
+  "create_dashboard": {
+    "params": [
+      "asTemplate",
+      "copyOf",
+      "filters",
+      "name",
+      "tabs",
+      "template",
+      "visibility",
+      "widgets"
+    ],
+    "required": []
+  },
+  "create_deal": {
+    "params": [
+      "companyId",
+      "contactId",
+      "currency",
+      "customFields",
+      "expectedClose",
+      "location",
+      "ownerId",
+      "pipelineId",
+      "stageId",
+      "title",
+      "value"
+    ],
+    "required": [
+      "contactId",
+      "pipelineId",
+      "title"
+    ]
+  },
+  "create_lead": {
+    "params": [
+      "allowDuplicate",
+      "company",
+      "companySize",
+      "customFields",
+      "directPhone",
+      "email",
+      "hqPhone",
+      "jobTitle",
+      "leadSource",
+      "linkedinUrl",
+      "location",
+      "message",
+      "name",
+      "phone",
+      "source",
+      "vertical"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_lead_from_meeting": {
+    "params": [
+      "meetingId"
+    ],
+    "required": [
+      "meetingId"
+    ]
+  },
+  "create_partner": {
+    "params": [
+      "agreementNotes",
+      "agreementSigned",
+      "agreementSignedAt",
+      "agreementUrl",
+      "commissionFixedAmount",
+      "commissionFixedCurrency",
+      "commissionKind",
+      "commissionPct",
+      "companyId",
+      "contactId",
+      "kind",
+      "location",
+      "name",
+      "partnershipNature",
+      "paymentNotes",
+      "paymentReference",
+      "startDate"
+    ],
+    "required": [
+      "contactId",
+      "name"
+    ]
+  },
+  "create_partner_lead": {
+    "params": [
+      "company",
+      "email",
+      "jobTitle",
+      "kind",
+      "linkedinUrl",
+      "location",
+      "message",
+      "name",
+      "partnershipNature",
+      "phone",
+      "source"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_pipeline": {
+    "params": [
+      "brandId",
+      "name"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_price_list": {
+    "params": [
+      "currency",
+      "department",
+      "isDefault",
+      "name"
+    ],
+    "required": [
+      "currency",
+      "name"
+    ]
+  },
+  "create_product": {
+    "params": [
+      "description",
+      "name",
+      "sku",
+      "unit"
+    ],
+    "required": [
+      "name"
+    ]
+  },
+  "create_quote": {
+    "params": [
+      "dealId",
+      "discountPct",
+      "name",
+      "notes",
+      "priceListId",
+      "quoteDate",
+      "status",
+      "taxPct"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "create_sequence": {
+    "params": [
+      "brandId",
+      "description",
+      "isActive",
+      "name",
+      "steps"
+    ],
+    "required": [
+      "brandId",
+      "name"
+    ]
+  },
+  "create_site": {
+    "params": [
+      "address",
+      "companyId",
+      "location",
+      "name"
+    ],
+    "required": [
+      "companyId",
+      "name"
+    ]
+  },
+  "create_task": {
+    "params": [
+      "body",
+      "companyId",
+      "contactId",
+      "dealId",
+      "dueAt",
+      "kind",
+      "ownerId",
+      "partnerId",
+      "title"
+    ],
+    "required": [
+      "title"
+    ]
+  },
+  "create_template": {
+    "params": [
+      "bodyHtml",
+      "brandId",
+      "isActive",
+      "name",
+      "slug",
+      "subject"
+    ],
+    "required": [
+      "bodyHtml",
+      "brandId",
+      "name",
+      "subject"
+    ]
+  },
+  "deals_for_contact": {
+    "params": [
+      "contactId",
+      "limit",
+      "offset"
+    ],
+    "required": [
+      "contactId"
+    ]
+  },
+  "decide_copilot_proposal": {
+    "params": [
+      "confirm",
+      "decision",
+      "messageId"
+    ],
+    "required": [
+      "decision",
+      "messageId"
+    ]
+  },
+  "delete_activity": {
+    "params": [
+      "activityId",
+      "confirm"
+    ],
+    "required": [
+      "activityId"
+    ]
+  },
+  "delete_automation": {
+    "params": [
+      "confirm",
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "delete_bundle": {
+    "params": [
+      "bundleId",
+      "confirm"
+    ],
+    "required": [
+      "bundleId"
+    ]
+  },
+  "delete_call": {
+    "params": [
+      "callId",
+      "confirm"
+    ],
+    "required": [
+      "callId"
+    ]
+  },
+  "delete_campaign": {
+    "params": [
+      "campaignId",
+      "confirm"
+    ],
+    "required": [
+      "campaignId"
+    ]
+  },
+  "delete_company": {
+    "params": [
+      "companyId",
+      "confirm"
+    ],
+    "required": [
+      "companyId"
+    ]
+  },
+  "delete_dashboard": {
+    "params": [
+      "confirm",
+      "dashboardId"
+    ],
+    "required": [
+      "dashboardId"
+    ]
+  },
+  "delete_deal": {
+    "params": [
+      "confirm",
+      "dealId"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "delete_lead": {
+    "params": [
+      "confirm",
+      "leadId"
+    ],
+    "required": [
+      "leadId"
+    ]
+  },
+  "delete_meeting": {
+    "params": [
+      "confirm",
+      "meetingId"
+    ],
+    "required": [
+      "meetingId"
+    ]
+  },
+  "delete_price_list": {
+    "params": [
+      "confirm",
+      "priceListId"
+    ],
+    "required": [
+      "priceListId"
+    ]
+  },
+  "delete_product": {
+    "params": [
+      "confirm",
+      "productId"
+    ],
+    "required": [
+      "productId"
+    ]
+  },
+  "delete_quote": {
+    "params": [
+      "confirm",
+      "quoteId"
+    ],
+    "required": [
+      "quoteId"
+    ]
+  },
+  "delete_site": {
+    "params": [
+      "confirm",
+      "siteId"
+    ],
+    "required": [
+      "siteId"
+    ]
+  },
+  "delete_template": {
+    "params": [
+      "confirm",
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "delete_view": {
+    "params": [
+      "confirm",
+      "viewId"
+    ],
+    "required": [
+      "viewId"
+    ]
+  },
+  "describe_configuration": {
+    "params": [],
+    "required": []
+  },
+  "describe_instance": {
+    "params": [],
+    "required": []
+  },
+  "describe_paper_template": {
+    "params": [
+      "templateId"
+    ],
+    "required": [
+      "templateId"
+    ]
+  },
+  "disconnect_google": {
+    "params": [
+      "confirm"
+    ],
+    "required": []
+  },
+  "disconnect_microsoft": {
+    "params": [
+      "confirm"
+    ],
+    "required": []
+  },
+  "dismiss_campaign_prospect": {
+    "params": [
+      "category",
+      "prospectId",
+      "reason"
+    ],
+    "required": [
+      "category",
+      "prospectId"
+    ]
+  },
+  "dismiss_task": {
+    "params": [
+      "taskId"
+    ],
+    "required": [
+      "taskId"
+    ]
+  },
+  "disqualify_lead": {
+    "params": [
+      "discoveryHappenedAt",
+      "leadId",
+      "reason",
+      "reasonCode"
+    ],
+    "required": [
+      "leadId"
+    ]
+  },
+  "disqualify_partner_lead": {
+    "params": [
+      "confirm",
+      "partnerLeadId",
+      "reason"
+    ],
+    "required": [
+      "partnerLeadId"
+    ]
+  },
+  "document_view_outcomes": {
+    "params": [
+      "days"
+    ],
+    "required": []
+  },
+  "download_document": {
+    "params": [
+      "versionId"
+    ],
+    "required": [
+      "versionId"
+    ]
+  },
+  "download_partner_agreement": {
+    "params": [
+      "partnerId"
+    ],
+    "required": [
+      "partnerId"
+    ]
+  },
+  "download_proposal_file": {
+    "params": [
+      "proposalId"
+    ],
+    "required": [
+      "proposalId"
+    ]
+  },
+  "download_quote_pdf": {
+    "params": [
+      "quoteId"
+    ],
+    "required": [
+      "quoteId"
+    ]
+  },
+  "download_signed_document": {
+    "params": [
+      "activityId"
+    ],
+    "required": [
+      "activityId"
+    ]
+  },
+  "duplicate_pipeline": {
+    "params": [
+      "name",
+      "pipelineId"
+    ],
+    "required": [
+      "name",
+      "pipelineId"
+    ]
+  },
+  "enrich_company": {
+    "params": [
+      "companyId"
+    ],
+    "required": [
+      "companyId"
+    ]
+  },
+  "enrich_contact": {
+    "params": [
+      "contactId"
+    ],
+    "required": [
+      "contactId"
+    ]
+  },
+  "expand_bundle": {
+    "params": [
+      "bundleId",
+      "priceListId"
+    ],
+    "required": [
+      "bundleId",
+      "priceListId"
+    ]
+  },
+  "export_configuration": {
+    "params": [],
+    "required": []
+  },
+  "export_records": {
+    "params": [
+      "filters",
+      "object"
+    ],
+    "required": [
+      "object"
+    ]
+  },
+  "fill_contact_photos": {
+    "params": [],
+    "required": []
+  },
+  "find_contact_by_phone": {
+    "params": [
+      "phone"
+    ],
+    "required": [
+      "phone"
+    ]
+  },
+  "find_record_from_source": {
+    "params": [
+      "id",
+      "source"
+    ],
+    "required": [
+      "id",
+      "source"
+    ]
+  },
+  "forecast_by_month": {
+    "params": [
+      "monthsBack",
+      "monthsForward"
+    ],
+    "required": []
+  },
+  "forecast_error": {
+    "params": [
+      "fromMonth",
+      "toMonth"
+    ],
+    "required": []
+  },
+  "funnel_for_pipeline": {
+    "params": [
+      "periodDays",
+      "pipelineSlug"
+    ],
+    "required": []
+  },
+  "get_activity": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_call": {
+    "params": [
+      "callId"
+    ],
+    "required": [
+      "callId"
+    ]
+  },
+  "get_call_recording": {
+    "params": [
+      "callId"
+    ],
+    "required": [
+      "callId"
+    ]
+  },
+  "get_campaign": {
+    "params": [
+      "campaignId"
+    ],
+    "required": []
+  },
+  "get_campaign_prospect": {
+    "params": [
+      "prospectId"
+    ],
+    "required": [
+      "prospectId"
+    ]
+  },
+  "get_company": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_company_brand_kit": {
+    "params": [
+      "companyId",
+      "domain"
+    ],
+    "required": []
+  },
+  "get_contact": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_copilot_thread": {
+    "params": [
+      "threadId"
+    ],
+    "required": [
+      "threadId"
+    ]
+  },
+  "get_dashboard": {
+    "params": [
+      "dashboardId",
+      "filters",
+      "widgetIds",
+      "withData"
+    ],
+    "required": [
+      "dashboardId"
+    ]
+  },
+  "get_deal": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_deal_prediction": {
+    "params": [
+      "dealId"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "get_deal_signals": {
+    "params": [
+      "dealId"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "get_document": {
+    "params": [
+      "id",
+      "limit",
+      "offset",
+      "version",
+      "versionId"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_job": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_lead": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_mailbox_connection": {
+    "params": [],
+    "required": []
+  },
+  "get_mailbox_signals": {
+    "params": [
+      "contactId",
+      "dealId",
+      "leadId",
+      "provider"
+    ],
+    "required": [
+      "provider"
+    ]
+  },
+  "get_my_account": {
+    "params": [],
+    "required": []
+  },
+  "get_notification_preferences": {
+    "params": [],
+    "required": []
+  },
+  "get_overview_layout": {
+    "params": [],
+    "required": []
+  },
+  "get_partner": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_partner_lead": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "get_partner_summary": {
+    "params": [
+      "partnerId"
+    ],
+    "required": [
+      "partnerId"
+    ]
+  },
+  "get_quote": {
+    "params": [
+      "quoteId"
+    ],
+    "required": [
+      "quoteId"
+    ]
+  },
+  "get_sidebar_layout": {
+    "params": [],
+    "required": []
+  },
+  "get_task": {
+    "params": [
+      "taskId"
+    ],
+    "required": [
+      "taskId"
+    ]
+  },
+  "get_update_status": {
+    "params": [],
+    "required": []
+  },
+  "import_companies": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_contacts": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_deals": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping",
+      "values"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_leads": {
+    "params": [
+      "csv",
+      "onDuplicate"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_notes": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_partner_leads": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_partners": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_products": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping",
+      "priceListId"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "import_tasks": {
+    "params": [
+      "csv",
+      "dryRun",
+      "mapping"
+    ],
+    "required": [
+      "csv"
+    ]
+  },
+  "invite_member": {
+    "params": [
+      "email",
+      "role"
+    ],
+    "required": [
+      "email"
+    ]
+  },
+  "invite_partner_to_portal": {
+    "params": [
+      "email",
+      "name",
+      "partnerId"
+    ],
+    "required": [
+      "email",
+      "name",
+      "partnerId"
+    ]
+  },
+  "lead_decisions": {
+    "params": [
+      "from",
+      "periodDays",
+      "to"
+    ],
+    "required": []
+  },
+  "lead_stage_history": {
+    "params": [
+      "leadId",
+      "limit"
+    ],
+    "required": [
+      "leadId"
+    ]
+  },
+  "leads_funnel": {
+    "params": [
+      "from",
+      "periodDays",
+      "to"
+    ],
+    "required": []
+  },
+  "leads_trend": {
+    "params": [
+      "weeks"
+    ],
+    "required": []
+  },
+  "list_activity": {
+    "params": [
+      "action",
+      "actorUserId",
+      "entityType",
+      "from",
+      "limit",
+      "offset",
+      "scope",
+      "to"
+    ],
+    "required": []
+  },
+  "list_automations": {
+    "params": [],
+    "required": []
+  },
+  "list_brands": {
+    "params": [],
+    "required": []
+  },
+  "list_bundles": {
+    "params": [
+      "includeInactive",
+      "limit",
+      "offset",
+      "query"
+    ],
+    "required": []
+  },
+  "list_campaign_prospects": {
+    "params": [
+      "campaignId",
+      "limit",
+      "offset",
+      "ownerId",
+      "query",
+      "status"
+    ],
+    "required": []
+  },
+  "list_campaigns": {
+    "params": [],
+    "required": []
+  },
+  "list_companies": {
+    "params": [
+      "dateField",
+      "dateFrom",
+      "dateTo",
+      "dir",
+      "fields",
+      "hasOpenDeals",
+      "limit",
+      "offset",
+      "query",
+      "sort"
+    ],
+    "required": []
+  },
+  "list_contacts": {
+    "params": [
+      "archivedOnly",
+      "companyId",
+      "dateField",
+      "dateFrom",
+      "dateTo",
+      "fields",
+      "hasOpenDeals",
+      "includeArchived",
+      "language",
+      "limit",
+      "offset",
+      "people",
+      "query",
+      "source"
+    ],
+    "required": []
+  },
+  "list_copilot_threads": {
+    "params": [],
+    "required": []
+  },
+  "list_dashboard_templates": {
+    "params": [],
+    "required": []
+  },
+  "list_dashboards": {
+    "params": [],
+    "required": []
+  },
+  "list_deal_paper": {
+    "params": [
+      "dealId",
+      "kind",
+      "limit",
+      "offset",
+      "status"
+    ],
+    "required": []
+  },
+  "list_deal_predictions": {
+    "params": [
+      "dealId",
+      "limit"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "list_deals": {
+    "params": [
+      "dateField",
+      "dateFrom",
+      "dateTo",
+      "fields",
+      "includeClosed",
+      "includeDiscovery",
+      "limit",
+      "offset",
+      "ownerId",
+      "partnerId",
+      "pipelineSlug",
+      "query",
+      "source",
+      "stageSlug",
+      "status",
+      "unconfirmedReferral"
+    ],
+    "required": []
+  },
+  "list_decisions": {
+    "params": [
+      "companyId",
+      "dealId",
+      "includeSuperseded",
+      "limit",
+      "offset",
+      "scope",
+      "topic"
+    ],
+    "required": []
+  },
+  "list_document_views": {
+    "params": [
+      "days",
+      "dealId",
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_documents": {
+    "params": [
+      "audience",
+      "companyId",
+      "confidential",
+      "dealId",
+      "includeRetired",
+      "kind",
+      "limit",
+      "offset",
+      "status",
+      "updatedSince"
+    ],
+    "required": []
+  },
+  "list_duplicate_companies": {
+    "params": [
+      "limit",
+      "offset"
+    ],
+    "required": []
+  },
+  "list_favourites": {
+    "params": [],
+    "required": []
+  },
+  "list_fields": {
+    "params": [
+      "object",
+      "withUsage"
+    ],
+    "required": []
+  },
+  "list_jobs": {
+    "params": [
+      "limit",
+      "offset",
+      "status"
+    ],
+    "required": []
+  },
+  "list_lead_meetings": {
+    "params": [
+      "leadId"
+    ],
+    "required": [
+      "leadId"
+    ]
+  },
+  "list_lead_stages": {
+    "params": [],
+    "required": []
+  },
+  "list_leads": {
+    "params": [
+      "dateField",
+      "dateFrom",
+      "dateTo",
+      "fields",
+      "inventoryStage",
+      "leadSource",
+      "limit",
+      "offset",
+      "ownerId",
+      "partnerId",
+      "query",
+      "realOnly",
+      "region",
+      "source",
+      "stageReached",
+      "status"
+    ],
+    "required": []
+  },
+  "list_lost_deals": {
+    "params": [
+      "dueNow",
+      "limit",
+      "lostMonth",
+      "offset",
+      "ownerId",
+      "pipelineSlug",
+      "query",
+      "reason",
+      "winback",
+      "withinDays"
+    ],
+    "required": []
+  },
+  "list_mailbox_events": {
+    "params": [
+      "contactId",
+      "dealId",
+      "leadId",
+      "provider"
+    ],
+    "required": [
+      "provider"
+    ]
+  },
+  "list_mailbox_messages": {
+    "params": [
+      "contactId",
+      "dealId",
+      "leadId",
+      "provider",
+      "query",
+      "skip"
+    ],
+    "required": [
+      "provider"
+    ]
+  },
+  "list_meetings": {
+    "params": [
+      "from",
+      "includeTranscript",
+      "limit",
+      "linked",
+      "offset",
+      "periodDays",
+      "platform",
+      "query",
+      "to"
+    ],
+    "required": []
+  },
+  "list_milestone_steps": {
+    "params": [
+      "pipelineId"
+    ],
+    "required": []
+  },
+  "list_milestones": {
+    "params": [
+      "companyId",
+      "dealId",
+      "leadId"
+    ],
+    "required": []
+  },
+  "list_my_mcp_keys": {
+    "params": [],
+    "required": []
+  },
+  "list_my_notifications": {
+    "params": [
+      "limit",
+      "unreadOnly"
+    ],
+    "required": []
+  },
+  "list_notification_rules": {
+    "params": [],
+    "required": []
+  },
+  "list_paper_kinds": {
+    "params": [
+      "pipelineId"
+    ],
+    "required": []
+  },
+  "list_partner_leads": {
+    "params": [
+      "fields",
+      "kind",
+      "limit",
+      "needsNextStep",
+      "offset",
+      "ownerId",
+      "query",
+      "region",
+      "status"
+    ],
+    "required": []
+  },
+  "list_partner_payouts": {
+    "params": [
+      "dealId",
+      "from",
+      "limit",
+      "offset",
+      "partnerId",
+      "to"
+    ],
+    "required": []
+  },
+  "list_partner_portal_accounts": {
+    "params": [
+      "partnerId"
+    ],
+    "required": [
+      "partnerId"
+    ]
+  },
+  "list_partners": {
+    "params": [
+      "fields",
+      "limit",
+      "offset",
+      "ownerId",
+      "query",
+      "status"
+    ],
+    "required": []
+  },
+  "list_pending_invites": {
+    "params": [],
+    "required": []
+  },
+  "list_picklists": {
+    "params": [
+      "list"
+    ],
+    "required": []
+  },
+  "list_pipelines": {
+    "params": [],
+    "required": []
+  },
+  "list_price_lists": {
+    "params": [
+      "includeInactive"
+    ],
+    "required": []
+  },
+  "list_priced_products": {
+    "params": [
+      "limit",
+      "offset",
+      "priceListId",
+      "query"
+    ],
+    "required": [
+      "priceListId"
+    ]
+  },
+  "list_products": {
+    "params": [
+      "includeInactive",
+      "limit",
+      "offset",
+      "query"
+    ],
+    "required": []
+  },
+  "list_quotes": {
+    "params": [
+      "dealId",
+      "limit",
+      "offset"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "list_recent_calls": {
+    "params": [
+      "direction",
+      "from",
+      "includeTranscript",
+      "limit",
+      "offset",
+      "outcome",
+      "ownerId",
+      "periodDays",
+      "query",
+      "to"
+    ],
+    "required": []
+  },
+  "list_saved_views": {
+    "params": [
+      "list"
+    ],
+    "required": []
+  },
+  "list_sequences": {
+    "params": [],
+    "required": []
+  },
+  "list_settings": {
+    "params": [
+      "keys"
+    ],
+    "required": []
+  },
+  "list_sites": {
+    "params": [
+      "companyId",
+      "limit",
+      "offset",
+      "query"
+    ],
+    "required": []
+  },
+  "list_stage_proposals": {
+    "params": [
+      "dealId",
+      "limit",
+      "offset",
+      "status"
+    ],
+    "required": []
+  },
+  "list_synced_emails": {
+    "params": [
+      "check"
+    ],
+    "required": []
+  },
+  "list_targets": {
+    "params": [
+      "ownerId",
+      "period",
+      "periodStart",
+      "scope"
+    ],
+    "required": []
+  },
+  "list_tasks": {
+    "params": [
+      "contactId",
+      "dealId",
+      "dueAfter",
+      "dueBefore",
+      "followupsOnly",
+      "kind",
+      "limit",
+      "offset",
+      "overdue",
+      "ownerId",
+      "status"
+    ],
+    "required": []
+  },
+  "list_team_roles": {
+    "params": [],
+    "required": []
+  },
+  "list_templates": {
+    "params": [
+      "activeOnly",
+      "brandId",
+      "includeBody"
+    ],
+    "required": []
+  },
+  "list_users": {
+    "params": [],
+    "required": []
+  },
+  "list_webhook_deliveries": {
+    "params": [
+      "limit",
+      "offset",
+      "source",
+      "status"
+    ],
+    "required": []
+  },
+  "log_mailbox_message": {
+    "params": [
+      "contactId",
+      "dealId",
+      "leadId",
+      "messageId",
+      "provider"
+    ],
+    "required": [
+      "messageId",
+      "provider"
+    ]
+  },
+  "log_outreach": {
+    "params": [
+      "channel",
+      "direction",
+      "leadId",
+      "note",
+      "occurredAt",
+      "outcome"
+    ],
+    "required": [
+      "channel",
+      "leadId"
+    ]
+  },
+  "lookup_by_linkedin": {
+    "params": [
+      "url"
+    ],
+    "required": [
+      "url"
+    ]
+  },
+  "lusha_credit_usage": {
+    "params": [],
+    "required": []
+  },
+  "lusha_person_lookup": {
+    "params": [
+      "companyDomain",
+      "companyName",
+      "email",
+      "firstName",
+      "importIfReady",
+      "jobTitle",
+      "lastName",
+      "linkedinUrl",
+      "name"
+    ],
+    "required": []
+  },
+  "mark_document_sent": {
+    "params": [
+      "channel",
+      "contactId",
+      "email",
+      "sentAt",
+      "versionId"
+    ],
+    "required": [
+      "channel",
+      "versionId"
+    ]
+  },
+  "mark_my_notifications_read": {
+    "params": [
+      "ids"
+    ],
+    "required": []
+  },
+  "mark_opportunity_milestone": {
+    "params": [
+      "dealId",
+      "happenedAt",
+      "step"
+    ],
+    "required": [
+      "dealId",
+      "happenedAt",
+      "step"
+    ]
+  },
+  "meeting_stats": {
+    "params": [
+      "drill",
+      "from",
+      "leadSource",
+      "ownerId",
+      "preset",
+      "to"
+    ],
+    "required": []
+  },
+  "merge_companies": {
+    "params": [
+      "confirm",
+      "keepId",
+      "mergeIds"
+    ],
+    "required": [
+      "keepId",
+      "mergeIds"
+    ]
+  },
+  "merge_picklist_option": {
+    "params": [
+      "confirm",
+      "into",
+      "list",
+      "value"
+    ],
+    "required": [
+      "into",
+      "list",
+      "value"
+    ]
+  },
+  "missed_callers": {
+    "params": [
+      "limit",
+      "offset",
+      "periodDays"
+    ],
+    "required": []
+  },
+  "move_deal_stage": {
+    "params": [
+      "agreedStartAt",
+      "dealId",
+      "earlierMoveWasMistake",
+      "lostReason",
+      "toStageId"
+    ],
+    "required": [
+      "dealId",
+      "toStageId"
+    ]
+  },
+  "move_deals_stage": {
+    "params": [
+      "dealIds",
+      "lostReason",
+      "toStageId"
+    ],
+    "required": [
+      "dealIds",
+      "toStageId"
+    ]
+  },
+  "move_documents_to_library": {
+    "params": [],
+    "required": []
+  },
+  "move_stage": {
+    "params": [
+      "after",
+      "direction",
+      "pipeline",
+      "stageSlug"
+    ],
+    "required": [
+      "pipeline",
+      "stageSlug"
+    ]
+  },
+  "my_week": {
+    "params": [],
+    "required": []
+  },
+  "outbound_agent_posts": {
+    "params": [
+      "companyId",
+      "kinds",
+      "leadId",
+      "limit",
+      "query",
+      "since",
+      "ts",
+      "until"
+    ],
+    "required": []
+  },
+  "outreach_activity": {
+    "params": [
+      "from",
+      "ownerId",
+      "periodDays",
+      "to"
+    ],
+    "required": []
+  },
+  "outreach_to_pipeline": {
+    "params": [
+      "country",
+      "from",
+      "groupBy",
+      "leadSources",
+      "ownerIds",
+      "preset",
+      "to"
+    ],
+    "required": []
+  },
+  "period_report": {
+    "params": [
+      "from",
+      "ownerId",
+      "periodDays",
+      "to",
+      "view"
+    ],
+    "required": [
+      "view"
+    ]
+  },
+  "pin_view": {
+    "params": [
+      "pinned",
+      "viewId"
+    ],
+    "required": [
+      "viewId"
+    ]
+  },
+  "pipeline_by_stage": {
+    "params": [
+      "pipelineId",
+      "pipelineSlug"
+    ],
+    "required": []
+  },
+  "pipeline_forecast_comparison": {
+    "params": [
+      "pipelineSlug"
+    ],
+    "required": []
+  },
+  "predicted_close_variance": {
+    "params": [
+      "limit",
+      "minDays"
+    ],
+    "required": []
+  },
+  "prediction_accuracy": {
+    "params": [
+      "periodDays"
+    ],
+    "required": []
+  },
+  "prepare_deal_paper": {
+    "params": [
+      "dealId",
+      "kind"
+    ],
+    "required": [
+      "dealId",
+      "kind"
+    ]
+  },
+  "preview_paper_subject": {
+    "params": [
+      "dealId",
+      "kind"
+    ],
+    "required": [
+      "dealId",
+      "kind"
+    ]
+  },
+  "prospect_import": {
+    "params": [
+      "contactIds",
+      "customFields",
+      "onlyIfReady",
+      "requestId"
+    ],
+    "required": [
+      "contactIds",
+      "requestId"
+    ]
+  },
+  "prospect_search": {
+    "params": [
+      "companyDomains",
+      "companySizes",
+      "departments",
+      "industries",
+      "jobTitles",
+      "locations",
+      "page",
+      "seniority"
+    ],
+    "required": []
+  },
+  "push_reach": {
+    "params": [],
+    "required": []
+  },
+  "qualify_lead": {
+    "params": [
+      "currency",
+      "customFields",
+      "dealId",
+      "expectedClose",
+      "leadId",
+      "newOpportunity",
+      "ownerId",
+      "pipelineId",
+      "stageId",
+      "title",
+      "value",
+      "withLeadIds"
+    ],
+    "required": [
+      "leadId"
+    ]
+  },
+  "recompute_deal_prediction": {
+    "params": [
+      "dealId"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "record_decision": {
+    "params": [
+      "companyId",
+      "dealId",
+      "decidedAt",
+      "decidedBy",
+      "decision",
+      "reason",
+      "scope",
+      "source",
+      "supersedes",
+      "topics"
+    ],
+    "required": [
+      "decidedBy",
+      "decision"
+    ]
+  },
+  "record_partner_payout": {
+    "params": [
+      "amountCentimes",
+      "dealId",
+      "notes",
+      "paidOn",
+      "reference"
+    ],
+    "required": [
+      "amountCentimes",
+      "dealId",
+      "paidOn"
+    ]
+  },
+  "refresh_company_brand_kit": {
+    "params": [
+      "companyId",
+      "includeContactPhotos"
+    ],
+    "required": [
+      "companyId"
+    ]
+  },
+  "refresh_contact_photo": {
+    "params": [
+      "contactId"
+    ],
+    "required": [
+      "contactId"
+    ]
+  },
+  "relink_calls": {
+    "params": [
+      "run"
+    ],
+    "required": []
+  },
+  "remove_bundle_item": {
+    "params": [
+      "bundleId",
+      "confirm",
+      "productId"
+    ],
+    "required": [
+      "bundleId",
+      "productId"
+    ]
+  },
+  "remove_company_alias": {
+    "params": [
+      "alias",
+      "companyId",
+      "confirm"
+    ],
+    "required": [
+      "alias",
+      "companyId"
+    ]
+  },
+  "remove_deal_contact": {
+    "params": [
+      "confirm",
+      "contactId",
+      "dealId"
+    ],
+    "required": [
+      "contactId",
+      "dealId"
+    ]
+  },
+  "remove_lead_meeting": {
+    "params": [
+      "confirm",
+      "meetingId"
+    ],
+    "required": [
+      "meetingId"
+    ]
+  },
+  "remove_partner_agreement_file": {
+    "params": [
+      "confirm",
+      "partnerId"
+    ],
+    "required": [
+      "partnerId"
+    ]
+  },
+  "remove_price": {
+    "params": [
+      "confirm",
+      "priceListId",
+      "productId"
+    ],
+    "required": [
+      "priceListId",
+      "productId"
+    ]
+  },
+  "remove_quote_line": {
+    "params": [
+      "confirm",
+      "lineId"
+    ],
+    "required": [
+      "lineId"
+    ]
+  },
+  "remove_site_contact": {
+    "params": [
+      "confirm",
+      "contactId",
+      "siteId"
+    ],
+    "required": [
+      "contactId",
+      "siteId"
+    ]
+  },
+  "remove_stage": {
+    "params": [
+      "confirm",
+      "pipeline",
+      "stageSlug"
+    ],
+    "required": [
+      "pipeline",
+      "stageSlug"
+    ]
+  },
+  "rename_pipeline": {
+    "params": [
+      "name",
+      "pipelineId"
+    ],
+    "required": [
+      "name",
+      "pipelineId"
+    ]
+  },
+  "rename_stage": {
+    "params": [
+      "name",
+      "stageId"
+    ],
+    "required": [
+      "name",
+      "stageId"
+    ]
+  },
+  "reopen_lead": {
+    "params": [
+      "leadId",
+      "reason",
+      "to"
+    ],
+    "required": [
+      "leadId",
+      "reason"
+    ]
+  },
+  "reopen_task": {
+    "params": [
+      "taskId"
+    ],
+    "required": [
+      "taskId"
+    ]
+  },
+  "report_bug": {
+    "params": [
+      "description",
+      "kind",
+      "pageUrl",
+      "route",
+      "severity"
+    ],
+    "required": [
+      "description",
+      "kind",
+      "severity"
+    ]
+  },
+  "resolve_stage_proposal": {
+    "params": [
+      "agreedStartDate",
+      "decision",
+      "proposalId"
+    ],
+    "required": [
+      "decision",
+      "proposalId"
+    ]
+  },
+  "responsiveness": {
+    "params": [
+      "from",
+      "periodDays",
+      "to"
+    ],
+    "required": []
+  },
+  "restore_task": {
+    "params": [
+      "taskId"
+    ],
+    "required": [
+      "taskId"
+    ]
+  },
+  "retract_synced_emails": {
+    "params": [
+      "confirm",
+      "ledgerIds"
+    ],
+    "required": [
+      "ledgerIds"
+    ]
+  },
+  "retry_job": {
+    "params": [
+      "id"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "revenue_kpis": {
+    "params": [
+      "periodDays"
+    ],
+    "required": []
+  },
+  "revoke_invite": {
+    "params": [
+      "confirm",
+      "inviteId"
+    ],
+    "required": [
+      "inviteId"
+    ]
+  },
+  "revoke_mcp_key": {
+    "params": [
+      "confirm",
+      "keyId"
+    ],
+    "required": [
+      "keyId"
+    ]
+  },
+  "riskiest_deals": {
+    "params": [
+      "limit"
+    ],
+    "required": []
+  },
+  "run_report": {
+    "params": [
+      "query",
+      "records"
+    ],
+    "required": [
+      "query"
+    ]
+  },
+  "sales_cycle_times": {
+    "params": [
+      "from",
+      "periodDays",
+      "to"
+    ],
+    "required": []
+  },
+  "sales_funnel": {
+    "params": [
+      "compare",
+      "drill",
+      "from",
+      "leadSource",
+      "ownerId",
+      "preset",
+      "startStep",
+      "to"
+    ],
+    "required": []
+  },
+  "sales_overview": {
+    "params": [
+      "drill",
+      "from",
+      "leadSource",
+      "limit",
+      "mode",
+      "offset",
+      "ownerId",
+      "part",
+      "periodDays",
+      "pipeline",
+      "region",
+      "stage",
+      "to"
+    ],
+    "required": []
+  },
+  "save_campaign": {
+    "params": [
+      "campaign",
+      "campaignId"
+    ],
+    "required": [
+      "campaign"
+    ]
+  },
+  "save_view": {
+    "params": [
+      "board",
+      "list",
+      "name",
+      "position",
+      "query",
+      "viewId",
+      "visibility"
+    ],
+    "required": []
+  },
+  "search_records": {
+    "params": [
+      "limit",
+      "query"
+    ],
+    "required": [
+      "query"
+    ]
+  },
+  "send_agent_feedback": {
+    "params": [
+      "leadId",
+      "text"
+    ],
+    "required": [
+      "leadId",
+      "text"
+    ]
+  },
+  "send_deal_paper": {
+    "params": [
+      "dealId",
+      "kind"
+    ],
+    "required": [
+      "dealId",
+      "kind"
+    ]
+  },
+  "send_rebook_email": {
+    "params": [
+      "taskId"
+    ],
+    "required": [
+      "taskId"
+    ]
+  },
+  "set_automation_enabled": {
+    "params": [
+      "enabled",
+      "id"
+    ],
+    "required": [
+      "enabled",
+      "id"
+    ]
+  },
+  "set_bundle_item": {
+    "params": [
+      "bundleId",
+      "position",
+      "productId",
+      "quantity"
+    ],
+    "required": [
+      "bundleId",
+      "productId",
+      "quantity"
+    ]
+  },
+  "set_call_target": {
+    "params": [
+      "calls",
+      "ownerId",
+      "period"
+    ],
+    "required": [
+      "calls",
+      "period"
+    ]
+  },
+  "set_campaign_signal_packs": {
+    "params": [
+      "acceptAs",
+      "campaignId",
+      "signalPacks"
+    ],
+    "required": [
+      "campaignId"
+    ]
+  },
+  "set_deal_paper_subject": {
+    "params": [
+      "dealId",
+      "kind",
+      "subject"
+    ],
+    "required": [
+      "dealId",
+      "kind",
+      "subject"
+    ]
+  },
+  "set_default_dashboard": {
+    "params": [
+      "dashboardId",
+      "scope"
+    ],
+    "required": [
+      "dashboardId"
+    ]
+  },
+  "set_document_status": {
+    "params": [
+      "documentId",
+      "status",
+      "versionId"
+    ],
+    "required": [
+      "documentId",
+      "status"
+    ]
+  },
+  "set_favourite": {
+    "params": [
+      "favourite",
+      "position",
+      "recordId"
+    ],
+    "required": [
+      "recordId"
+    ]
+  },
+  "set_lead_stage": {
+    "params": [
+      "add",
+      "after",
+      "archived",
+      "converts",
+      "key",
+      "label",
+      "moveTo",
+      "onBoard",
+      "pipeline"
+    ],
+    "required": [
+      "key"
+    ]
+  },
+  "set_list_columns": {
+    "params": [
+      "list",
+      "off",
+      "order",
+      "reset",
+      "widths"
+    ],
+    "required": [
+      "list"
+    ]
+  },
+  "set_meeting_outcome": {
+    "params": [
+      "comeBackAt",
+      "confirm",
+      "meetingId",
+      "movedBy",
+      "newBookedAt",
+      "newScheduledAt",
+      "nextStep",
+      "outcome",
+      "reason",
+      "reasonCode"
+    ],
+    "required": [
+      "meetingId",
+      "outcome"
+    ]
+  },
+  "set_milestone_step": {
+    "params": [
+      "add",
+      "after",
+      "archived",
+      "key",
+      "label",
+      "pipelineId",
+      "role"
+    ],
+    "required": [
+      "key",
+      "pipelineId"
+    ]
+  },
+  "set_my_alerts": {
+    "params": [
+      "newLeads"
+    ],
+    "required": []
+  },
+  "set_my_cloudtalk_agent": {
+    "params": [
+      "agentId"
+    ],
+    "required": [
+      "agentId"
+    ]
+  },
+  "set_notification_preferences": {
+    "params": [
+      "choices",
+      "digest",
+      "inbox"
+    ],
+    "required": []
+  },
+  "set_notification_rule": {
+    "params": [
+      "audience",
+      "enabled",
+      "escalateAt",
+      "event",
+      "windowDays"
+    ],
+    "required": [
+      "event"
+    ]
+  },
+  "set_overview_layout": {
+    "params": [
+      "cards",
+      "off",
+      "order",
+      "reset",
+      "scope",
+      "widgets"
+    ],
+    "required": []
+  },
+  "set_paper_kind": {
+    "params": [
+      "add",
+      "after",
+      "archived",
+      "closesDeal",
+      "key",
+      "label",
+      "pipelineId",
+      "templateId"
+    ],
+    "required": [
+      "key",
+      "pipelineId"
+    ]
+  },
+  "set_partner_attribution": {
+    "params": [
+      "entity",
+      "entityId",
+      "partnerId"
+    ],
+    "required": [
+      "entity",
+      "entityId",
+      "partnerId"
+    ]
+  },
+  "set_picklist_option": {
+    "params": [
+      "add",
+      "after",
+      "archived",
+      "cumulative",
+      "dialerWords",
+      "isDefault",
+      "label",
+      "list",
+      "minHeadcount",
+      "offeredAt",
+      "role",
+      "tone",
+      "value",
+      "voicemailWords"
+    ],
+    "required": [
+      "list",
+      "value"
+    ]
+  },
+  "set_pipeline_pulse_handoff_stage": {
+    "params": [
+      "pipelineId",
+      "stageId"
+    ],
+    "required": [
+      "pipelineId",
+      "stageId"
+    ]
+  },
+  "set_portal_account_disabled": {
+    "params": [
+      "confirm",
+      "disabled",
+      "partnerUserId"
+    ],
+    "required": [
+      "disabled",
+      "partnerUserId"
+    ]
+  },
+  "set_price": {
+    "params": [
+      "priceListId",
+      "productId",
+      "unitPrice"
+    ],
+    "required": [
+      "priceListId",
+      "productId",
+      "unitPrice"
+    ]
+  },
+  "set_record_layout": {
+    "params": [
+      "object",
+      "off",
+      "order",
+      "reset",
+      "scope",
+      "tabs"
+    ],
+    "required": [
+      "object"
+    ]
+  },
+  "set_referral_revenue_start": {
+    "params": [
+      "date",
+      "dealId"
+    ],
+    "required": [
+      "date",
+      "dealId"
+    ]
+  },
+  "set_setting": {
+    "params": [
+      "key",
+      "value"
+    ],
+    "required": [
+      "key",
+      "value"
+    ]
+  },
+  "set_sidebar_layout": {
+    "params": [
+      "off",
+      "order",
+      "reset",
+      "teamOff"
+    ],
+    "required": []
+  },
+  "set_stage_probability": {
+    "params": [
+      "probability",
+      "stageId"
+    ],
+    "required": [
+      "probability",
+      "stageId"
+    ]
+  },
+  "set_target": {
+    "params": [
+      "currency",
+      "measure",
+      "ownerId",
+      "period",
+      "periodStart",
+      "targetValue",
+      "targetValueCentimes"
+    ],
+    "required": [
+      "period"
+    ]
+  },
+  "set_test_record": {
+    "params": [
+      "id",
+      "isTest",
+      "kind"
+    ],
+    "required": [
+      "id",
+      "isTest",
+      "kind"
+    ]
+  },
+  "set_user_disabled": {
+    "params": [
+      "confirm",
+      "disabled",
+      "userId"
+    ],
+    "required": [
+      "disabled",
+      "userId"
+    ]
+  },
+  "set_user_role": {
+    "params": [
+      "role",
+      "userId"
+    ],
+    "required": [
+      "role",
+      "userId"
+    ]
+  },
+  "set_user_sees_team": {
+    "params": [
+      "seesTeam",
+      "userId"
+    ],
+    "required": [
+      "seesTeam",
+      "userId"
+    ]
+  },
+  "signature_to_kickoff": {
+    "params": [
+      "days",
+      "from",
+      "to"
+    ],
+    "required": []
+  },
+  "source_breakdown": {
+    "params": [
+      "by",
+      "from",
+      "periodDays",
+      "to"
+    ],
+    "required": []
+  },
+  "start_call": {
+    "params": [
+      "contactId",
+      "field",
+      "number"
+    ],
+    "required": [
+      "contactId"
+    ]
+  },
+  "target_progress": {
+    "params": [
+      "period",
+      "periodStart"
+    ],
+    "required": [
+      "period"
+    ]
+  },
+  "team_narrative": {
+    "params": [],
+    "required": []
+  },
+  "timeline": {
+    "params": [
+      "before",
+      "companyId",
+      "contactId",
+      "dealId",
+      "limit"
+    ],
+    "required": []
+  },
+  "top_of_funnel": {
+    "params": [
+      "from",
+      "leadSource",
+      "ownerId",
+      "periodDays",
+      "source",
+      "to",
+      "vertical"
+    ],
+    "required": []
+  },
+  "unarchive_contact": {
+    "params": [
+      "contactId"
+    ],
+    "required": [
+      "contactId"
+    ]
+  },
+  "update_activity": {
+    "params": [
+      "activityId",
+      "body"
+    ],
+    "required": [
+      "activityId",
+      "body"
+    ]
+  },
+  "update_automation": {
+    "params": [
+      "actions",
+      "brandId",
+      "conditions",
+      "enabled",
+      "id",
+      "name",
+      "trigger"
+    ],
+    "required": [
+      "actions",
+      "id",
+      "name",
+      "trigger"
+    ]
+  },
+  "update_brand": {
+    "params": [
+      "brandId",
+      "fromEmail",
+      "fromName",
+      "logoUrl",
+      "name",
+      "signatoryEmail",
+      "signatoryName",
+      "signatoryTitle"
+    ],
+    "required": [
+      "brandId"
+    ]
+  },
+  "update_bundle": {
+    "params": [
+      "active",
+      "bundleId",
+      "description",
+      "name"
+    ],
+    "required": [
+      "bundleId"
+    ]
+  },
+  "update_call": {
+    "params": [
+      "callId",
+      "notes",
+      "outcome"
+    ],
+    "required": [
+      "callId"
+    ]
+  },
+  "update_company": {
+    "params": [
+      "accountOwnerId",
+      "companySize",
+      "customFields",
+      "id",
+      "linkedinUrl",
+      "location",
+      "name",
+      "notes",
+      "phone",
+      "vertical",
+      "website"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "update_contact": {
+    "params": [
+      "companyName",
+      "customFields",
+      "directPhone",
+      "doNotCall",
+      "email",
+      "firstName",
+      "hqPhone",
+      "id",
+      "jobTitle",
+      "lastName",
+      "linkedinUrl",
+      "location",
+      "notes",
+      "phone",
+      "preferredLanguage"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "update_custom_field": {
+    "params": [
+      "after",
+      "archived",
+      "entity",
+      "inList",
+      "key",
+      "label",
+      "option"
+    ],
+    "required": [
+      "entity",
+      "key"
+    ]
+  },
+  "update_dashboard": {
+    "params": [
+      "dashboardId",
+      "filters",
+      "name",
+      "tabs",
+      "version",
+      "visibility",
+      "widgets"
+    ],
+    "required": [
+      "dashboardId",
+      "version"
+    ]
+  },
+  "update_deal": {
+    "params": [
+      "agreedStartAt",
+      "companyId",
+      "currency",
+      "customFields",
+      "dealId",
+      "expectedClose",
+      "location",
+      "ownerId",
+      "title",
+      "value"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "update_deal_winback": {
+    "params": [
+      "competitor",
+      "dealId",
+      "detailedExplanation",
+      "lostReason",
+      "objections",
+      "previousProposal",
+      "suggestedWinbackDate",
+      "whatWouldChange"
+    ],
+    "required": [
+      "dealId"
+    ]
+  },
+  "update_document": {
+    "params": [
+      "audience",
+      "confidential",
+      "dealId",
+      "documentId",
+      "kind",
+      "source",
+      "title"
+    ],
+    "required": [
+      "documentId"
+    ]
+  },
+  "update_lead": {
+    "params": [
+      "companySize",
+      "customFields",
+      "directPhone",
+      "email",
+      "hqPhone",
+      "id",
+      "leadSource",
+      "location",
+      "name",
+      "phone",
+      "vertical"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "update_partner": {
+    "params": [
+      "agreementNotes",
+      "agreementSigned",
+      "agreementSignedAt",
+      "agreementUrl",
+      "commissionFixedAmount",
+      "commissionFixedCurrency",
+      "commissionKind",
+      "commissionPct",
+      "customFields",
+      "id",
+      "kind",
+      "location",
+      "name",
+      "notes",
+      "ownerId",
+      "partnershipNature",
+      "paymentNotes",
+      "paymentReference",
+      "startDate",
+      "status"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "update_partner_lead": {
+    "params": [
+      "customFields",
+      "kind",
+      "location",
+      "ownerId",
+      "partnerLeadId",
+      "partnershipNature"
+    ],
+    "required": [
+      "partnerLeadId"
+    ]
+  },
+  "update_price_list": {
+    "params": [
+      "active",
+      "department",
+      "isDefault",
+      "name",
+      "priceListId"
+    ],
+    "required": [
+      "priceListId"
+    ]
+  },
+  "update_product": {
+    "params": [
+      "active",
+      "description",
+      "name",
+      "productId",
+      "sku",
+      "unit"
+    ],
+    "required": [
+      "productId"
+    ]
+  },
+  "update_quote": {
+    "params": [
+      "discountPct",
+      "name",
+      "notes",
+      "quoteDate",
+      "quoteId",
+      "status",
+      "taxPct"
+    ],
+    "required": [
+      "quoteId"
+    ]
+  },
+  "update_quote_line": {
+    "params": [
+      "description",
+      "discountPct",
+      "lineId",
+      "quantity",
+      "taxPct",
+      "unit",
+      "unitPrice"
+    ],
+    "required": [
+      "lineId"
+    ]
+  },
+  "update_sequence": {
+    "params": [
+      "description",
+      "id",
+      "isActive",
+      "name",
+      "steps"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "update_site": {
+    "params": [
+      "address",
+      "location",
+      "name",
+      "siteId"
+    ],
+    "required": [
+      "siteId"
+    ]
+  },
+  "update_stage": {
+    "params": [
+      "color",
+      "needsCompany",
+      "role",
+      "rottingDays",
+      "stageId"
+    ],
+    "required": [
+      "stageId"
+    ]
+  },
+  "update_task": {
+    "params": [
+      "body",
+      "dueAt",
+      "ownerId",
+      "taskId",
+      "title"
+    ],
+    "required": [
+      "taskId"
+    ]
+  },
+  "update_template": {
+    "params": [
+      "bodyHtml",
+      "id",
+      "isActive",
+      "name",
+      "subject"
+    ],
+    "required": [
+      "id"
+    ]
+  },
+  "upload_partner_agreement": {
+    "params": [
+      "contentType",
+      "fileBase64",
+      "fileName",
+      "partnerId"
+    ],
+    "required": [
+      "fileBase64",
+      "fileName",
+      "partnerId"
+    ]
+  },
+  "upload_proposal": {
+    "params": [
+      "contentType",
+      "dealId",
+      "fileBase64",
+      "fileName",
+      "name",
+      "notes",
+      "proposalDate",
+      "status",
+      "value"
+    ],
+    "required": [
+      "dealId",
+      "name"
+    ]
+  },
+  "void_milestone": {
+    "params": [
+      "confirm",
+      "milestoneId",
+      "reason"
+    ],
+    "required": [
+      "milestoneId",
+      "reason"
+    ]
+  }
+}

@@ -1,0 +1,142 @@
+/*
+ * A visitor's question form and their own reading marks, on the room's pages. Chassis
+ * roles only, and the room's accent through the --ra* roles visitor.module.css sets on the page. Phone
+ * first: every control is the touch register's (44 px and up), the field 16 px so iOS never zooms.
+ */
+
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  margin-top: var(--fx-space-4);
+  padding: var(--fx-space-5);
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-radius-lg);
+  scroll-margin-top: var(--fx-space-6);
+}
+
+.askTitle {
+  margin: 0;
+  font-family: var(--fx-font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: var(--fx-leading-display);
+}
+
+.askHint {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-ui);
+  line-height: var(--fx-leading-body);
+}
+
+.askForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  margin-top: var(--fx-space-2);
+}
+
+/* The label is the section's own heading, said again for a screen reader alone. */
+.askForm > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.askBox {
+  composes: fx-input-touch from global;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  font-size: 1rem;
+  resize: vertical;
+}
+
+.askRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.askSend {
+  composes: fx-btn fx-btn-touch from global;
+  background: var(--ra-fill);
+  border-color: var(--ra-fill);
+  color: var(--ra-on-fill);
+}
+
+.askDone {
+  margin: 0;
+  color: var(--ra-ink);
+  font-weight: 600;
+  outline-offset: 4px;
+}
+
+.askNote {
+  margin: 0;
+  color: var(--fx-danger);
+}
+
+/* A reader's own mark on an item they have been reading: read, or how far they got. */
+.mark {
+  font-size: var(--fx-text-xs);
+  color: var(--ra-ink);
+  font-weight: 600;
+}
+
+/* A room's alerts, under its settings (components/rooms/RoomAlertsForm.tsx). */
+.alertsBlock {
+  margin-top: var(--fx-space-6);
+  padding-top: var(--fx-space-5);
+  border-top: 1px solid var(--fx-line-soft);
+}
+
+.alertsLegend {
+  margin: 0 0 var(--fx-space-2);
+  padding: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--fx-ink);
+}
+
+/* The visitor's own questions on this page, and the answers to them (0045). */
+.asked {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-3);
+}
+
+.askedItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fx-space-2);
+  padding: var(--fx-space-3) var(--fx-space-4);
+  border: 1px solid var(--fx-line-soft);
+  border-radius: var(--fx-radius-lg);
+}
+
+.askedQuestion,
+.askedAnswer {
+  margin: 0;
+  font-size: 1rem;
+  line-height: var(--fx-leading-body);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.askedAnswer {
+  padding-left: var(--fx-space-3);
+  border-left: 3px solid var(--ra);
+}
+
+.askedMeta {
+  margin: 0;
+  color: var(--fx-muted);
+  font-size: var(--fx-text-sm);
+}
