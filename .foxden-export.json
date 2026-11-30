@@ -2,10 +2,10 @@
   "version": 1,
   "source_repository": "Codefox-Technologies/foxden-private",
   "destination_repository": "Codefox-Technologies/foxden",
-  "source_commit": "117c3edb8c1ce6ac9d99c4e5f7ced4acef85a033",
+  "source_commit": "f86d9b8e1234030387a2f444fdda49b846821544",
   "files": {
     ".foxden-source.json": {
-      "sha256": "6575ae66469605a757af9c7492a683d9ba7a41b7b814f8ef9f71d2e0d35da78e",
+      "sha256": "660802fda0aaf2265fa9fc13acf9a38b90cd6d92481faf66becf09fdfdb08d9f",
       "mode": "file"
     },
     ".github/ISSUE_TEMPLATE/bug.yml": {
@@ -137,7 +137,7 @@
       "mode": "file"
     },
     "README.md": {
-      "sha256": "a4ba0587d02d588725c7fddb40d473565e89cf45109a536564db6920a453dafa",
+      "sha256": "2bc83cac57b941bfea2e9d4e07c357ea50d77375d36a188816f30614bb5866d5",
       "mode": "file"
     },
     "SECURITY.md": {

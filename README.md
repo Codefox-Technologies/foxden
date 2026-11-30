@@ -31,7 +31,7 @@ docs/portal's .md files, which GitHub draws as front matter and a component tag.
   <a href="https://docs.codefox.ai">Docs</a> ·
   <a href="#run-it-on-a-server-you-control">Install</a> ·
   <a href="#your-agent-gets-a-job-not-your-password">For agents</a> ·
-  <a href="#seven-apps-you-would-otherwise-rent">The apps</a>
+  <a href="#the-apps-and-the-subscriptions-they-replace">The apps</a>
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ docs/portal's .md files, which GitHub draws as front matter and a component tag.
 <a href="https://docs.codefox.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Docs-read-2C2721?style=for-the-badge&labelColor=F3EEE2&color=2C2721&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjIxRjFBIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDd2MTQiLz48cGF0aCBkPSJNMyAxOGExIDEgMCAwIDEtMS0xVjRhMSAxIDAgMCAxIDEtMWg1YTQgNCAwIDAgMSA0IDQgNCA0IDAgMCAxIDQtNGg1YTEgMSAwIDAgMSAxIDF2MTNhMSAxIDAgMCAxLTEgMWgtNmEzIDMgMCAwIDAtMyAzIDMgMyAwIDAgMC0zLTN6Ii8%2BPC9zdmc%2B"><img alt="Docs: read" src="https://img.shields.io/badge/Docs-read-E6E1D8?style=for-the-badge&labelColor=221F1A&color=E6E1D8&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRjNFRUUyIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI%2BPHBhdGggZD0iTTEyIDd2MTQiLz48cGF0aCBkPSJNMyAxOGExIDEgMCAwIDEtMS0xVjRhMSAxIDAgMCAxIDEtMWg1YTQgNCAwIDAgMSA0IDQgNCA0IDAgMCAxIDQtNGg1YTEgMSAwIDAgMSAxIDF2MTNhMSAxIDAgMCAxLTEgMWgtNmEzIDMgMCAwIDAtMyAzIDMgMyAwIDAgMC0zLTN6Ii8%2BPC9zdmc%2B"></picture></a>
 </p>
 
-## Seven apps you would otherwise rent
+## The apps, and the subscriptions they replace
 
 <p align="center">
 <a href="products/crm"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-fennec-dark.svg"><img src=".github/assets/readme/card-fennec-light.svg" width="268" alt="Fennec CRM. The CRM: every deal with its calls, meetings and agreements on it. The picture shows the pipeline, with Velmora Logistics' 18 000 USD deal lifted off it, carrying its call with Nina Hale and the mutual NDA out to sign. Instead of HubSpot, Pipedrive."></picture></a>
@@ -51,12 +51,12 @@ docs/portal's .md files, which GitHub draws as front matter and a component tag.
 <a href="products/pampas"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-pampas-dark.svg"><img src=".github/assets/readme/card-pampas-light.svg" width="268" alt="Pampas Forms. Forms: where an enquiry arrives and becomes a lead. The picture shows a form that asks one question at a time, what is this about, with “I would like a quote” picked by its letter key. Instead of Typeform, Jotform."></picture></a>
 <a href="products/communications"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-culpeo-dark.svg"><img src=".github/assets/readme/card-culpeo-light.svg" width="268" alt="Culpeo Agent. The support inbox: web chat and Slack, with AI where you allow it. The picture shows Hana Sato asking in the web chat for new uprights, and the reply Your agent drafted, waiting for a person to send it. Instead of Intercom, Crisp."></picture></a>
 <a href="products/cape"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-cape-dark.svg"><img src=".github/assets/readme/card-cape-light.svg" width="268" alt="Cape Calls. The call centre: calls in the browser, on your own Twilio or Telnyx. The picture shows the dial pad calling Hana Sato back after a missed call, beside the day's calls. Instead of Aircall, Dialpad."></picture></a>
-<a href="products/library"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-library-dark.svg"><img src=".github/assets/readme/card-library-light.svg" width="268" alt="Vulpes Library. Docs and knowledge: the handbook your team and your agents both write. The picture shows a graph of linked pages, with the handbook's page on damaged deliveries lifted out of it, its two files, and a line saying Your agent added it. Instead of Notion, Confluence."></picture></a>
+<a href="products/library"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-library-dark.svg"><img src=".github/assets/readme/card-library-light.svg" width="268" alt="Vulpes Library. Docs and knowledge: the handbook your team and your agents both write. The picture shows a graph of linked pages, with the handbook's page on damaged deliveries lifted out of it, its two files, and a line saying Your agent added it. Instead of Notion, Confluence and DocSend."></picture></a>
 <a href="products/admin/apps/auth"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-admin-dark.svg"><img src=".github/assets/readme/card-admin-light.svg" width="268" alt="Foxden Admin. People and access: one sign-in, and the one door your agents come through. The picture shows what Your agent did this morning in four apps, each step in plain words, and the NDA it sent marked “You approved”. Installed beside any app."></picture></a>
 <a href="tools/foxden"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-cli-dark.svg"><img src=".github/assets/readme/card-cli-light.svg" width="268" alt="Foxden CLI. The installer: one command to install, update and roll back. The picture shows foxden --help in a terminal: foxden init for guided setup, and foxden cloud to rent a server in your own cloud account. Starts with foxden init."></picture></a>
 </p>
 
-| Instead of | You run | What it does that the rented one cannot |
+| Instead of | You run | What it does that the subscription cannot |
 |---|---|---|
 | HubSpot, Pipedrive | **[Fennec](products/crm)**, the CRM | Each deal carries its meetings and agreements, and drafts its own agreement at the stage you choose. |
 | Otter, Fireflies | **[Arctic](products/arctic)**, meeting notes | The meeting never leaves your server, and its notes and follow-ups land on the deal in Fennec. |
@@ -64,7 +64,7 @@ docs/portal's .md files, which GitHub draws as front matter and a component tag.
 | Typeform, Jotform | **[Pampas](products/pampas)**, forms | A response becomes a lead in Fennec the moment it is sent. |
 | Intercom, Crisp | **[Culpeo](products/communications)**, support chat | Its AI answers only from what you approved, and your agent can act on a chat in every other app. |
 | Aircall, Dialpad | **[Cape](products/cape)**, the call centre | Calls run on your own Twilio or Telnyx account, checked against Fennec's do-not-call list. |
-| Notion, Confluence | **[Vulpes](products/library)**, docs and files | Every other app keeps its files here, deduplicated and backed up in one place. |
+| Notion, Confluence, DocSend, data rooms | **[Vulpes](products/library)**, docs, knowledge and data rooms | Every other app keeps its files here, deduplicated and backed up in one place. |
 
 ## Try it
 
@@ -129,7 +129,7 @@ server](https://docs.codefox.ai/how-it-works/data#what-leaves-your-server).
 
 Foxden is built by Codefox, a small team of engineers who build software for other companies and run their own on
 Foxden. Our sales, meetings, agreements, forms, support and calls run on it every day, with our agents working in it
-beside us. It is open source because a company should own its back office, not rent it by the seat. We earn our living
+beside us. It is open source because a company should own its back office, not pay for it by the seat. We earn our living
 building and running software for clients, so every app here is the full app, under Apache-2.0.
 
 Foxden is built by Codefox L.L.C-FZ, which holds its copyright with the project's contributors ([NOTICE](NOTICE)).
