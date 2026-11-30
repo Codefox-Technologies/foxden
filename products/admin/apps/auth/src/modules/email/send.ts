@@ -1,6 +1,6 @@
 import { emailSignInConfig } from "@/config/env";
 import { composeEmail } from "@codefox/shared/email/compose.ts";
-import { LINK_FALLBACK, productEmailBrand } from "@codefox/shared/email/shell.ts";
+import { LINK_FALLBACK, productEmailBrand, resolveEmailBrand } from "@codefox/shared/email/shell.ts";
 import { ResendError, sendResendEmail } from "@codefox/shared/email/resend.ts";
 
 /**
@@ -15,9 +15,10 @@ import { ResendError, sendResendEmail } from "@codefox/shared/email/resend.ts";
  * generated; the address is used as an envelope field, never as body content.
  * That is deliberate — an address is attacker-chosen, and a sign-in mail that
  * echoes it is a way to have Codefox's own domain deliver someone else's markup.
- * The one other part is the home organization's name, which an owner sets: the
- * mail names the company running this console, so a customer's own install does
- * not sign its mail "Codefox". It is escaped all the same.
+ * The other parts are the home organization's name and brand, which an owner sets:
+ * the mail names the company running this console and wears its colour and logo,
+ * so a customer's own install does not sign its mail "Codefox". The name is
+ * escaped all the same, and the shared brand drops a colour that is not one.
  */
 
 export interface SendResult {
@@ -26,22 +27,33 @@ export interface SendResult {
   detail?: string;
 }
 
-/** True when the return path is a product's authorize request: the person is signing in to an app, not to the console. */
-export function isProductSignIn(next: string | null | undefined): boolean {
-  return typeof next === "string" && /^\/api\/authorize(\?|$)/.test(next);
+export interface SignInMailOptions {
+  /** The company running this console, once the Owner has named it. */
+  orgName?: string | null;
+  /**
+   * A sign-in to Admin's console. False when the person is on their way to their products (an invitee, a product's
+   * sign-in through this service): the mail is then about signing in to the company, not to Admin.
+   */
+  forConsole: boolean;
+  /** The company's colour and logo, set on Company, over Admin's own look (`resolveEmailBrand`). */
+  brand?: { accent: string | null; logoUrl: string | null } | null;
 }
 
-export async function sendSignInLink(to: string, url: string, orgName = "Codefox", forProduct = false): Promise<SendResult> {
+/** The name a mail speaks in before the Owner has named the company: the suite's, never the vendor's. */
+const UNNAMED = "Foxden";
+
+export async function sendSignInLink(to: string, url: string, mail: SignInMailOptions): Promise<SendResult> {
   const config = emailSignInConfig();
   if (!config) return { ok: false, detail: "email sign-in is not configured" };
+  const orgName = mail.orgName || UNNAMED;
 
   try {
     await sendResendEmail(
       {
         from: config.from,
         to: [to],
-        subject: forProduct ? `Your ${orgName} sign-in link` : `Your ${orgName} Admin sign-in link`,
-        ...signInMail(url, orgName, forProduct),
+        subject: signInSubject(orgName, mail.forConsole),
+        ...signInMail(url, orgName, mail),
       },
       // A hung mail provider must not hold an unauthenticated request open.
       // Ten seconds is well past Resend's normal latency and well short of a
@@ -58,20 +70,34 @@ export async function sendSignInLink(to: string, url: string, orgName = "Codefox
   }
 }
 
+/** The subject: Admin's console for an Owner, the company itself for everybody on their way to their products. */
+export function signInSubject(orgName: string, forConsole = true): string {
+  return forConsole ? `Your ${orgName} Admin sign-in link` : `Your ${orgName} sign-in link`;
+}
+
 /**
  * Both parts of the mail, from one description (`composeEmail`, the suite's one mail), in the machine look
- * Admin wears. Only the console's own words live here. The wordmark is live text rather than the lockup SVG:
- * Gmail strips inline SVG outright and the machine lockups ship no raster master. No byline: a customer's
- * install signs its mail with its own name.
+ * Admin wears, under the company's own colour and logo where the Owner set them. Only the console's own words
+ * live here. The wordmark is live text rather than the lockup SVG: Gmail strips inline SVG outright and the
+ * machine lockups ship no raster master. No byline: a customer's install signs its mail with its own name.
  */
-export function signInMail(url: string, orgName: string, forProduct = false): { html: string; text: string } {
+export function signInMail(
+  url: string,
+  orgName: string,
+  { forConsole = true, brand = null }: Partial<SignInMailOptions> = {},
+): { html: string; text: string } {
+  const look = productEmailBrand("machine", { name: orgName, ...(forConsole ? { descriptor: "Admin" } : {}) });
   return composeEmail({
-    brand: productEmailBrand("machine", { name: orgName, descriptor: forProduct ? undefined : "Admin" }),
+    brand: resolveEmailBrand(brand ? { name: orgName, accent: brand.accent, logoUrl: brand.logoUrl } : null, look),
     preheader: "Your sign-in link works once and expires in 10 minutes.",
-    title: forProduct ? `Sign in to ${orgName}` : `Sign in to ${orgName} Admin`,
-    body: ["Use the button below to finish signing in. It works once and expires in 10 minutes."],
+    title: forConsole ? `Sign in to ${orgName} Admin` : `Sign in to ${orgName}`,
+    body: [
+      forConsole
+        ? "Use the button below to finish signing in. It works once and expires in 10 minutes."
+        : `Use the button below to finish signing in to ${orgName}’s apps on Foxden. It works once and expires in 10 minutes.`,
+    ],
     action: { url, label: "Sign in", fallbackLabel: LINK_FALLBACK },
-    footer: ["If you didn\u2019t ask to sign in, ignore this email. Nothing has changed, and nobody can use the link without this email."],
+    footer: ["If you didn’t ask to sign in, ignore this email. Nothing has changed, and nobody can use the link without this email."],
   });
 }
 

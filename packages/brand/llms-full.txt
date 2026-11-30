@@ -8520,14 +8520,14 @@ import { FoxRun } from "@brand/react/FoxRun";
 import { Help } from "@brand/react/Help"; // packages/brand/react/Help.tsx
 ```
 
-Page help with shortcut sections and the instance's documentation link or an honest missing-site message.
+Page help with shortcut sections and a link to the instance's docs, or the public docs when it sets none.
 
 Props:
 
 - `about` (`ReactNode`, required): What this page shows, in its own words; written only from what it shows.
 - `className` (`string`): Additional classes on the help trigger button.
 - `compact` (`boolean`, default `false`): With `row`: the collapsed rail, where the row is its mark alone and the label is its tooltip.
-- `docs` (`string | null | false`): The instance's docs site (an absolute URL); unset or blank, Help says so. `false` draws no docs line at all (a shared playground, where nobody runs the instance).
+- `docs` (`string | null | false`): The instance's docs site (an absolute URL); unset or null, the public docs (https://docs.codefox.ai). `false` draws no docs line at all (an internal tool, or a shared playground).
 - `icon` (`boolean`, default `false`): Drawn as the rail's icon control (`fx-rail-icon-btn`), the theme switcher's look, for a foot that keeps its tools in one row.
 - `noDocs` (`string | false`): What Help says with no docs site, in place of the "no docs site is set" line (words for the person who runs the instance): a sentence of the product's own, or `false` to say nothing (a shared, hosted instance).
 - `onOpenChange` (`(open: boolean) => void`): Called with the requested popover visibility.

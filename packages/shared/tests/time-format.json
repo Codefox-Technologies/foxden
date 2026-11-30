@@ -45,7 +45,6 @@
   "products/cape/lib/outbound/window.ts": 1,
   "products/cape/lib/reports/zone.ts": 1,
   "products/cape/lib/routing/calendar.ts": 1,
-  "products/cloud/components/playground/glimpses.tsx": 1,
   "products/communications/components/ConversationThread.tsx": 1,
   "products/communications/components/MessageHistory.tsx": 2,
   "products/communications/components/assistance/AiPolicyDialog.tsx": 1,

@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { parseAccessCode, storeAccessCode } from "@/lib/access-code";
 import { randomId } from "@codefox/shared/ids/index.ts";
 import { appendEvent, type EventActor } from "@/lib/audit/log";
 import type { Db, DbOrTx } from "@/lib/db/client";
-import { documents, recipients } from "@/lib/db/schema";
+import { bulkBatches, documents, recipients } from "@/lib/db/schema";
 import { inviteEmail } from "@/lib/email/templates";
 import { enqueueJob } from "@/lib/jobs/service";
 import { alphabet, newId } from "@/lib/ids";
@@ -36,6 +36,30 @@ export async function requireDraftDocument(dbx: DbOrTx, docId: string) {
   if (doc.status !== "draft")
     throw new InvalidStateError("Document is no longer editable: void and reissue");
   return doc;
+}
+
+/**
+ * A bulk send still going out binds each queued row by the template's role
+ * names, frozen when the batch was made: a role added, removed or renamed
+ * meanwhile fails every row still waiting ("no binding for role"). So a
+ * template's roles hold still until its batches have finished. A batch is
+ * finished when every row has a document or a recorded failure.
+ */
+export async function assertNoQueuedBulk(dbx: DbOrTx, templateId: string): Promise<void> {
+  const [busy] = await dbx
+    .select({ id: bulkBatches.id })
+    .from(bulkBatches)
+    .where(
+      and(
+        eq(bulkBatches.templateId, templateId),
+        sql`${bulkBatches.totalCount} > ${bulkBatches.failedCount} + (select count(*) from ${documents} where ${documents.bulkBatchId} = ${bulkBatches.id})`,
+      ),
+    )
+    .limit(1);
+  if (busy)
+    throw new InvalidStateError(
+      "A bulk send from this template is still going out: change its roles once that batch has finished",
+    );
 }
 
 export interface AddRecipientInput {
@@ -81,6 +105,7 @@ export async function addRecipient(
     const roleName =
       doc.kind === "template" ? input.roleName?.trim() || input.name.trim() : null;
     if (roleName !== null) {
+      await assertNoQueuedBulk(dbx, docId);
       const existing = await dbx
         .select({ roleName: recipients.roleName })
         .from(recipients)
@@ -174,7 +199,7 @@ export async function setRecipientAccessCode(
 export async function editRecipient(
   dbx: Db,
   recipientId: string,
-  patch: { name?: string; email?: string },
+  patch: { name?: string; email?: string; roleName?: string },
   actor?: EventActor,
 ): Promise<RecipientRow> {
   return dbx.transaction(async (tx) => {
@@ -188,27 +213,41 @@ export async function editRecipient(
       throw new InvalidStateError(`Document is ${doc.status}: recipients can no longer be edited`);
     if (row.viewedAt)
       throw new InvalidStateError("This recipient has viewed the document: void and reissue instead");
+    if (patch.roleName !== undefined && doc.kind !== "template")
+      throw new InvalidStateError("A role name is for template roles only: on a document, recipients are real people");
     const after = { name: patch.name ?? row.name, email: patch.email ?? row.email };
-    if (after.name === row.name && after.email === row.email) return row;
-    if (doc.kind !== "template" && playgroundOn()) assertSendToSelf(await ownerEmailOf(tx, doc.ownerId), after.email);
-    const resend = row.sentAt !== null && isParticipantRole(row.role);
-    const signingToken = resend ? newSigningToken() : row.signingToken;
-    // Template placeholders whose role label still mirrors the display name
-    // follow a rename — otherwise the binding key silently detaches from the
-    // only name any surface shows. A deliberately distinct roleName stays put.
+    const contactChanged = after.name !== row.name || after.email !== row.email;
+    // A template role's name, in the same transaction as its contact (#1049): given, it is the name; not given,
+    // a role whose name still mirrors the display name follows a rename, otherwise the binding key silently
+    // detaches from the only name any surface shows. A deliberately distinct role name stays put.
     let roleName = row.roleName;
-    if (doc.kind === "template" && row.roleName === row.name && after.name !== row.name) {
-      const next = after.name.trim();
+    if (patch.roleName !== undefined) {
+      roleName = patch.roleName.trim();
+      if (!roleName)
+        throw new InvalidStateError("A role needs a name: it is what a draft made from this template asks to be filled");
+    } else if (doc.kind === "template" && row.roleName === row.name && after.name !== row.name) {
+      roleName = after.name.trim();
+    }
+    if (!contactChanged && roleName === row.roleName) return row;
+    if (roleName !== row.roleName) {
+      await assertNoQueuedBulk(tx, row.documentId);
       const siblings = await tx
         .select({ id: recipients.id, roleName: recipients.roleName })
         .from(recipients)
         .where(eq(recipients.documentId, row.documentId));
-      if (siblings.some((s) => s.id !== row.id && s.roleName === next))
+      if (siblings.some((s) => s.id !== row.id && s.roleName === roleName))
         throw new InvalidStateError(
-          `Template already has a role "${next}": rename the other placeholder first`,
+          `Template already has a role "${roleName}": role names are the binding keys and must be unique`,
         );
-      roleName = next;
     }
+    const [renamedOnly] = contactChanged
+      ? []
+      : await tx.update(recipients).set({ roleName }).where(eq(recipients.id, recipientId)).returning();
+    // A rename alone is authoring state, not ceremony evidence: no event (as updateTemplateRole).
+    if (renamedOnly) return renamedOnly;
+    if (doc.kind !== "template" && playgroundOn()) assertSendToSelf(await ownerEmailOf(tx, doc.ownerId), after.email);
+    const resend = row.sentAt !== null && isParticipantRole(row.role);
+    const signingToken = resend ? newSigningToken() : row.signingToken;
     const [updated] = await tx
       .update(recipients)
       .set({ ...after, signingToken, roleName })
@@ -241,7 +280,8 @@ export async function removeRecipient(outer: DbOrTx, recipientId: string): Promi
   return outer.transaction(async (dbx) => {
     const row = await getRecipient(dbx, recipientId);
     if (!row) throw new InvalidStateError(`recipient not found: ${recipientId}`);
-    await requireDraftDocument(dbx, row.documentId);
+    const doc = await requireDraftDocument(dbx, row.documentId);
+    if (doc.kind === "template") await assertNoQueuedBulk(dbx, row.documentId);
     await dbx.delete(recipients).where(eq(recipients.id, recipientId));
   });
 }

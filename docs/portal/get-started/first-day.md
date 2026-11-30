@@ -36,7 +36,7 @@ company has no name, then **Get your workspace ready**. A finished step shows **
 
 Your logo, brand colour, paper size and support address are on **Workspace** › **Company**.
 
-Read more: [Your company's name and brand](/run-your-company/company).
+Read more: [Set your company's name and brand](/run-your-company/company).
 
 ## Choose how people sign in
 
@@ -63,7 +63,7 @@ not email as **Not emailed**.
 3. Type the **Sender**, such as `Company <hello@company.com>`, and paste your Resend API key as the **Provider key**.
 4. Select **Save sender**. The apps that send email restart, and are back in a minute or two.
 
-Read more: [Set up email](/self-host/email).
+Read more: [Set up outgoing email](/self-host/email).
 
 ## Check your apps are connected
 
@@ -116,5 +116,5 @@ apps and recent sign-ins.
 From here:
 
 - Learn each app in [Use the apps](/apps/).
-- Decide what people can see in [Sharing](/run-your-company/sharing).
+- Decide what people can see in [Sharing levels](/run-your-company/sharing).
 - Keep the server healthy with [Self-host](/self-host/).

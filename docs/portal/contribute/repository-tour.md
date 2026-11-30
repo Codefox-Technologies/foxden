@@ -47,7 +47,7 @@ Most apps are Next.js apps written in TypeScript, and each folder follows a simi
   `docker-compose.yml` and Corsac's is `compose.prod.yaml`);
 - `deploy/` with the app's backup and restore scripts;
 - its database migrations, and an example environment file that names every setting the app reads;
-- `mcp-contract.json`, the committed list of the app's agent tools. A test fails when the tools change and the file
+- `mcp-contract.json` (under `lib/` or `src/`), the committed list of the app's agent tools. A test fails when the tools change and the file
   does not, and [Agent tools](/reference/agent-tools/) is generated from it;
 - `packages/shared` and `packages/brand`: symbolic links to the shared code below.
 

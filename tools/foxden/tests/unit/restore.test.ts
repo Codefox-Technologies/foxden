@@ -151,6 +151,53 @@ describe("foxden restore: the re-key path, provider handoff and doctor gate", ()
     expect(output).toContain("doctor is green");
   });
 
+  // Recovery drill: Fennec's restore wrote a new UPDATER_SECRET and FENNEC_DB_APP_PASSWORD after
+  // restore.sh had started the stack, so the updater stopped answering the app and the role refused .env's password.
+  test("Fennec: the values its running stack holds are the values .env keeps, before and after restore.sh", async () => {
+    const env = [
+      `BACKUP_PASSPHRASE_FILE=${PASSPHRASE}`,
+      "APP_SECRET=old-app-secret",
+      "UPDATER_SECRET=this-box-updater",
+      "FENNEC_DB_APP_PASSWORD=this-box-login",
+      "ACQUISITION_WORKER_SECRET=this-box-worker",
+      "",
+    ].join("\n");
+    const fs = makeFs({ env });
+    const archive = "/var/backups/codefox_crm-20261126-010000.dump.gpg";
+    fs.seed(archive, "encrypted-blob", 0o600);
+    const seen: string[] = [];
+    const look = async (who: string) => seen.push(`${who} ${(await fs.readFile(`${INSTALL_DIR}/.env`)) === env ? "same" : "changed"}`);
+    const { code, output } = await restore(["--product", "fennec", archive, "--yes"], {
+      fs,
+      spawnInherit: async (a) => (await look(a[0]!), 0),
+      runDoctor: async () => (await look("doctor"), 0),
+    });
+    expect(code).toBe(0);
+    expect(seen).toEqual([`${VERIFY} same`, `${RESTORE} same`, "doctor same"]);
+    expect(fs.atomicWrites).toEqual([]);
+    expect(output).toContain("nothing regenerated");
+    expect(output).not.toContain("regenerated UPDATER_SECRET");
+  });
+
+  test("Fennec: a second restore in a row, and one whose restore.sh fails halfway, leave .env as it was too", async () => {
+    const env = [`BACKUP_PASSPHRASE_FILE=${PASSPHRASE}`, "UPDATER_SECRET=this-box-updater", "FENNEC_DB_APP_PASSWORD=this-box-login", ""].join("\n");
+    const fs = makeFs({ env });
+    const archive = "/var/backups/codefox_crm-20261126-010000.dump.gpg";
+    fs.seed(archive, "encrypted-blob", 0o600);
+    const again = await restore(["--product", "fennec", archive, "--yes"], { fs, spawnInherit: async () => 0, runDoctor: async () => 0 });
+    const twice = await restore(["--product", "fennec", archive, "--yes"], { fs, spawnInherit: async () => 0, runDoctor: async () => 0 });
+    // The restore script dies after it stopped the app: its own trap brings the services back on this .env.
+    const halfway = await restore(["--product", "fennec", archive, "--yes"], {
+      fs,
+      spawnInherit: async (a) => (a[0] === RESTORE ? 1 : 0),
+      runDoctor: async () => 0,
+    });
+    expect([again.code, twice.code]).toEqual([0, 0]);
+    expect(halfway.code).not.toBe(0);
+    expect(await fs.readFile(`${INSTALL_DIR}/.env`)).toBe(env);
+    expect(fs.atomicWrites).toEqual([]);
+  });
+
   test("a red doctor keeps the command from declaring success", async () => {
     const { code, output, fs } = await restore([ARCHIVE, "--yes"], { doctorCode: 1 });
     expect(code).toBe(1);

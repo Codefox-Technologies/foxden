@@ -33,3 +33,17 @@ export const ROLE_LABELS: Record<RecipientRole, string> = {
   viewer: "Viewer",
   cc: "CC",
 };
+
+/**
+ * The name a new template role starts with in the builder: what it does
+ * ("Signer"), numbered past the names already taken ("Signer 2"), never a
+ * person's name (#1049). The sender can type a better one.
+ */
+export function nextRoleName(role: RecipientRole, taken: Iterable<string | null>): string {
+  const used = new Set(taken);
+  const label = ROLE_LABELS[role];
+  if (!used.has(label)) return label;
+  let n = 2;
+  while (used.has(`${label} ${n}`)) n++;
+  return `${label} ${n}`;
+}

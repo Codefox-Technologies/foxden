@@ -71,7 +71,7 @@ app, Admin refused (no grant), the account is switched off, or something else fa
    or a daily limit, is refused within a minute.
 
 Whether an assistant asks its person before it deletes, sends or spends is the **Asking before acting** setting. See
-[Ask before acting](/connect/ask-before-acting) and [The AI gateway](/connect/gateway).
+[Choose whether assistants ask before acting](/connect/ask-before-acting) and [The AI gateway](/connect/gateway).
 
 ## An app saves a file into Vulpes
 
@@ -116,7 +116,7 @@ See [Vulpes as the file store](/how-it-works/file-store).
    person who asked sees that the previous version was put back.
 
 If putting the previous version back also fails, the updater keeps the snapshot as a recovery file and stops
-automatic updates for that app until an operator runs an update. See [Update Foxden](/self-host/update).
+automatic updates for that app until an operator runs an update. See [Update and restart the apps](/self-host/update).
 
 ## Related
 

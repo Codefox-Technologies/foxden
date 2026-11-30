@@ -1,5 +1,5 @@
 // A product served under a path of a shared origin (the playground: Arctic at
-// https://cloud.codefox.ai/meet, Corsac at /sign) instead of at the root of its own
+// <playground origin>/meet, Corsac at /sign) instead of at the root of its own
 // host. Opt-in at build time: `NEXT_PUBLIC_BASE_PATH=/meet` sets Next's `basePath`
 // and is inlined into server and browser code alike. Unset, every function here is
 // the identity, so a product built without it behaves exactly as before.

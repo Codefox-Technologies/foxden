@@ -56,7 +56,7 @@ that is not connected to Admin keeps its own sign-in and its own People page.
 One proxy owns ports 80 and 443 and forwards each address to the app behind it. When you install with `foxden`, each
 app gets an address under one domain: `admin.`, `crm.` (Fennec), `meet.` (Arctic), `sign.` (Corsac), `forms.`
 (Pampas), `agent.` (Culpeo), `calls.` (Cape) and `library.`. The proxy gets certificates from Let's Encrypt, or uses
-its own certificate authority on an office network. See [Install Foxden on your server](/self-host/install).
+its own certificate authority on an office network. See [Install Foxden](/self-host/install).
 
 ### Foxden Admin
 
@@ -72,7 +72,7 @@ Admin is a component every connected app relies on, without being in the way of 
 - **MCP gateway.** One connection for an AI assistant reaches every app the person can use, acting as that person.
   See [The AI gateway](/connect/gateway).
 - **Events router.** Apps report events such as "a document was signed" to Admin, which sends them on to the
-  addresses an Owner sets. See [Send events to another system](/connect/events).
+  addresses an Owner sets. See [Receive suite events by webhook](/connect/events).
 - **Activity log.** Admin reads each app's own activity log and shows them together.
 - **Console and control service.** The Owner runs the company and the server from Admin's console. Server changes
   go through a small control service that runs the same `foxden` commands an operator would type. See
@@ -88,7 +88,7 @@ the bytes of their files once the server links them. See [Vulpes as the file sto
 Every app's stack carries the same small updater container. It pulls a new build, takes a snapshot of the database,
 starts the new build, waits for it to report the new version, and puts the database and the previous build back if
 it does not. `foxden update`, Admin's **Update** buttons and automatic updates all ask it the same way. See
-[Update Foxden](/self-host/update).
+[Update and restart the apps](/self-host/update).
 
 ### The renderer
 

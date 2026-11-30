@@ -15,91 +15,91 @@ These are the settings in Pampas's `.env` file on your server, 51 in all: the on
 
 The installer asks for these. Change one later with `foxden config set` (a secret with `--stdin`).
 
-| Setting | Secret | What the installer asks |
-| --- | --- | --- |
-| `ORG_NAME` |  | Organisation name (shown in the app and on outbound email) |
-| `UPDATER_REGISTRY_USERNAME` |  | Registry username (from Codefox) |
-| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token |
+| Setting | Secret | What the installer asks | What it is for |
+| --- | --- | --- | --- |
+| `ORG_NAME` |  | Organisation name (shown in the app and on outbound email) | Your organisation's name, shown in the product and as the sender name on email; while Admin is connected, the product shows the workspace name from Admin instead. |
+| `UPDATER_REGISTRY_USERNAME` |  | Registry username (from Codefox) | The username for pulling the product's images from a private registry; blank pulls public images without signing in. |
+| `UPDATER_REGISTRY_TOKEN` | Yes | Registry pull token | The token for pulling the product's images from a private registry, with UPDATER_REGISTRY_USERNAME; blank pulls without signing in. |
 
 ## Created at install
 
 Random secrets the installer creates. Keep a copy: restoring a backup needs the same values.
 
-| Setting | Secret |
-| --- | --- |
-| `APP_SECRET` | Yes |
-| `POSTGRES_PASSWORD` | Yes |
-| `PAMPAS_DB_APP_PASSWORD` | Yes |
-| `UPDATER_SECRET` | Yes |
-| `PAMPAS_SETUP_TOKEN` | Yes |
+| Setting | Secret | What it is for |
+| --- | --- | --- |
+| `APP_SECRET` | Yes | The root secret every encryption and signing key in the product is derived from; at least 32 characters, and back it up with the database. |
+| `POSTGRES_PASSWORD` | Yes | The password of the database owner in the product's own Postgres container, used by migrations and backups; hex only, since it is placed in a connection URL. |
+| `PAMPAS_DB_APP_PASSWORD` | Yes | The password of `pampas_app`, the database login the app and worker connect as, which owns nothing and is made by the migration step; hex only, since it is placed in a connection URL. |
+| `UPDATER_SECRET` | Yes | The secret that signs requests to the updater sidecar, which installs updates and restarts the product; `foxden init` generates it. |
+| `PAMPAS_SETUP_TOKEN` | Yes | A setup code of at least 16 characters that opens the first-account page, as `/setup?token=<code>`, on an install with no sign-in provider; unset in production, nobody can create the first account that way, and once an account exists it opens nothing (`foxden init` generates it). |
 
 ## Worked out at install
 
 Filled in from your other answers, such as your domain.
 
-| Setting | Secret |
-| --- | --- |
-| `DATABASE_URL` | Yes |
-| `BASE_URL` |  |
-| `ALLOWED_EMAIL_DOMAINS` |  |
-| `SEED_OWNER_EMAIL` |  |
+| Setting | Secret | What it is for |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | The Postgres connection URL the app and worker use; the production Compose file builds it from PAMPAS_DB_APP_PASSWORD for its own database, so set it only when running Pampas outside that file. |
+| `BASE_URL` |  | This server's public address, such as `https://forms.example.com`; every emailed link and the Google and Microsoft sign-in return addresses are built from it, so it must match what you registered with them. |
+| `ALLOWED_EMAIL_DOMAINS` |  | Email domains, comma separated, whose verified Google or Microsoft accounts may sign in and join; free-mail domains such as gmail.com are refused, and the server will not start while it is blank. |
+| `SEED_OWNER_EMAIL` |  | The email address that becomes the first Owner when it first signs in on a fresh install; ignored once the install is set up. |
 
 ## Optional
 
-The app works without these. A new install starts each one blank, which means the app's own default, or at the value under **Starts as** where there is one, unless the installer sets it for you (as it does for who manages people when Foxden Admin is installed too). Change one with `foxden config set`; `foxden config unset` puts back the default.
+The app works without these. A new install starts each one as it is in the example file, which the **Default** column gives: a value, or the default the app uses while the setting is blank. The installer sets some of them for you (as it does for who manages people when Foxden Admin is installed too). Change one with `foxden config set`; `foxden config unset` puts back the default.
 
-| Setting | Secret | What it is for |
-| --- | --- | --- |
-| `TAG` |  |  |
-| `COMPOSE_FILE` |  |  |
-| `UPDATER_MIN_FREE_GB` |  |  |
-| `UPDATER_SNAPSHOT_KEEP` |  |  |
-| `UPDATER_AUTO_UPDATE` |  |  |
-| `UPDATER_CHECK` |  |  |
-| `CODEFOX_APEX` |  |  |
-| `ACCESS_ENFORCEMENT` |  |  |
-| `PEOPLE_MANAGED_BY` |  |  |
-| `CAPTCHA_PROVIDER` |  | The captcha provider forms use: turnstile (Cloudflare) or hcaptcha. Set with its site key and secret, all three together. |
-| `CAPTCHA_SITE_KEY` | Yes | The captcha provider's site key, sent to every respondent's browser. |
-| `CAPTCHA_SECRET` | Yes | The captcha provider's secret key, which Pampas checks each answer with. |
+| Setting | Secret | What it is for | Default |
+| --- | --- | --- | --- |
+| `TAG` |  | The image tag every service of this product runs, a commit SHA or `latest`; `foxden update` moves it and `foxden config set TAG` pins it. | `latest` |
+| `COMPOSE_FILE` |  | The Compose files this install runs, separated by `:`, written by `foxden init` so the scripts and a plain `docker compose` run the same stack. | `docker-compose.deploy.yml` |
+| `UPDATER_MIN_FREE_GB` |  | The free disk space, in GB, the updater requires before it applies an update. | `4` |
+| `UPDATER_SNAPSHOT_KEEP` |  | How many database snapshots, taken before each update, the updater keeps. | `2` |
+| `UPDATER_AUTO_UPDATE` |  | Set to `1` to have the updater install each new release on its own (it checks hourly), or `0` to leave updates to you; `foxden init` writes `1` on a new install. | `0` |
+| `UPDATER_CHECK` |  | Set to `0` to stop the updater asking the image registry for a newer build when Settings > Updates is opened; it then also keeps automatic updates off, and the registry is reached only when someone runs `foxden update`. | `1` |
+| `CODEFOX_APEX` |  | The domain every suite product's address is built from, such as `example.com` for `crm.example.com`; a bare domain with no scheme, and it never turns a feature on by itself. | Unset |
+| `ACCESS_ENFORCEMENT` |  | What the product does with Admin's access feed: `off` ignores it, `shadow` only logs who would be turned away, and `enforce` turns them away. | `shadow` |
+| `PEOPLE_MANAGED_BY` |  | Who manages this product's people and roles: `admin` hands it to Foxden Admin, and the product's own name keeps its own People page in charge. | the product's own name |
+| `CAPTCHA_PROVIDER` |  | The captcha service a form's spam protection can use, `turnstile` (Cloudflare Turnstile) or `hcaptcha`; set it with CAPTCHA_SITE_KEY and CAPTCHA_SECRET, all three or none, and unset, no form can ask for a captcha. | Unset |
+| `CAPTCHA_SITE_KEY` | Yes | The public site key from your captcha provider, given to respondents' browsers to show the captcha; set it with CAPTCHA_PROVIDER and CAPTCHA_SECRET. | Unset |
+| `CAPTCHA_SECRET` | Yes | The secret key from your captcha provider, which the server checks each submitted captcha answer with; set it with CAPTCHA_PROVIDER and CAPTCHA_SITE_KEY. | Unset |
 
 ## Set by Foxden
 
 The same on every install. Do not change these.
 
-| Setting | Secret |
-| --- | --- |
-| `COMPOSE_PROFILES` |  |
+| Setting | Secret | What it is for | Default |
+| --- | --- | --- | --- |
+| `COMPOSE_PROFILES` |  | The Compose profiles this install runs, comma separated; `updater` turns on the updater sidecar that installs updates and restarts the product, and `foxden update` adds it the first time it runs. | `updater` |
 
 ## Set by you
 
-The installer does not manage these. It writes some of them itself: the links to the other apps installed on the same server, who manages people when Foxden Admin is installed too, and your backup answers. The rest are yours to set with `foxden config set` when a page of this guide or the app asks for one. A new install starts each one blank, which means the app's own default, or at the value under **Starts as** where there is one.
+The installer does not manage these. It writes some of them itself: the links to the other apps installed on the same server, who manages people when Foxden Admin is installed too, and your backup answers. The rest are yours to set with `foxden config set` when a page of this guide or the app asks for one. The **Default** column gives what a new install starts with: a value, or the default the app uses while the setting is blank.
 
-| Setting | Secret | Starts as |
-| --- | --- | --- |
-| `PAMPAS_PUBLIC_FORMS` |  |  |
-| `CODEFOX_AUTH_ISSUER` |  |  |
-| `CODEFOX_AUTH_FEED_SECRET` | Yes |  |
-| `CODEFOX_AUTH_ORIGIN` |  |  |
-| `CODEFOX_SUITE` |  |  |
-| `RECALL_ORIGIN` |  |  |
-| `FENNEC_ORIGIN` |  |  |
-| `CORSAC_ORIGIN` |  |  |
-| `COMMUNICATIONS_ORIGIN` |  |  |
-| `CAPE_ORIGIN` |  |  |
-| `LIBRARY_ORIGIN` |  |  |
-| `LIBRARY_FILES_SECRET` | Yes |  |
-| `SUITE_EVENTS_PRIVATE_TARGETS` |  |  |
-| `FENNEC_WEBSITE_SECRET` | Yes |  |
-| `EMAIL_BACKEND` |  | `none` |
-| `RESEND_API_KEY` | Yes |  |
-| `EMAIL_FROM` |  |  |
-| `SMTP_URL` | Yes |  |
-| `GOOGLE_CLIENT_ID` |  |  |
-| `GOOGLE_CLIENT_SECRET` | Yes |  |
-| `ENTRA_CLIENT_ID` |  |  |
-| `ENTRA_CLIENT_SECRET` | Yes |  |
-| `ENTRA_ALLOWED_TENANTS` |  |  |
-| `BACKUP_PASSPHRASE_FILE` |  |  |
-| `BACKUP_RCLONE_REMOTE` | Yes |  |
-| `RESPONDENT_SESSION_TTL_MS` |  |  |
+| Setting | Secret | What it is for | Default |
+| --- | --- | --- | --- |
+| `PAMPAS_PUBLIC_FORMS` |  | Set to `off` to stop anyone publishing or reopening a form, for a public demo that must not gain new anonymous pages; forms already published keep serving. Unset, publishing is allowed; only the public demo suite's own Compose sets it, and this directory's production Compose file does not pass it to the app. | Unset |
+| `CODEFOX_AUTH_ISSUER` |  | The address of your Foxden Admin as the sign-in provider, such as `https://admin.example.com`; set, people sign in through Admin and must be given access to Pampas there first, and unset, Pampas's own Google, Microsoft or password sign-in is used. | Unset |
+| `CODEFOX_AUTH_FEED_SECRET` | Yes | The shared secret for reading Admin's access feed and workspace profile; the same value as the matching FEED_SECRET_* key in Admin, at least 32 characters. | Unset |
+| `CODEFOX_AUTH_ORIGIN` |  | The address of your Foxden Admin, which this product reads its access feed and workspace profile from; filled from CODEFOX_APEX when unset. | Unset |
+| `CODEFOX_SUITE` |  | The products installed on this server, comma separated, as `foxden init` writes it; the app switcher and the links between products read it. | Unset |
+| `RECALL_ORIGIN` |  | The address of Arctic, the meetings app, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
+| `FENNEC_ORIGIN` |  | The address of Fennec, the relationships app, for the app switcher and links to it and, with FENNEC_WEBSITE_SECRET, for sending form responses to Fennec as website leads; filled from CODEFOX_APEX when unset. | Unset |
+| `CORSAC_ORIGIN` |  | The address of Corsac, the signatures app, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
+| `COMMUNICATIONS_ORIGIN` |  | The address of Culpeo, the support inbox, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
+| `CAPE_ORIGIN` |  | The address of Cape, the calls app, for the app switcher and links to it; filled from CODEFOX_APEX when unset. | Unset |
+| `LIBRARY_ORIGIN` |  | The address of Vulpes, the documents and files app, for the app switcher and links to it and, with LIBRARY_FILES_SECRET, for keeping this product's files there; filled from CODEFOX_APEX when unset. | Unset |
+| `LIBRARY_FILES_SECRET` | Yes | The secret that lets this product keep its files in Vulpes, the same value as Vulpes' FILES_SECRET_ key for it; unset, files stay on this server unless the suite links the two. | Unset |
+| `SUITE_EVENTS_PRIVATE_TARGETS` |  | Private hosts and ranges (IPs, CIDRs and host names, comma or space separated) that a delivery may reach, for a destination on your own network; Fennec's host is always allowed. Unset, deliveries go only to public addresses, and link-local and cloud metadata addresses are refused whatever it says. | Unset |
+| `FENNEC_WEBSITE_SECRET` | Yes | The secret Fennec's website webhook checks (Fennec's WEBSITE_WEBHOOK_SECRET), at least 16 characters; with FENNEC_ORIGIN it pairs Pampas with Fennec for website leads with no step in Settings and takes the place of a pairing made there (`foxden link set` writes both ends). | Unset |
+| `EMAIL_BACKEND` |  | How the product sends email: `resend`, `smtp`, or `none` to send nothing. | `none` |
+| `RESEND_API_KEY` | Yes | The Resend API key used to send email when EMAIL_BACKEND is `resend`. | Unset |
+| `EMAIL_FROM` |  | The From address on email the product sends; unset, the product builds one from its own address. | Unset |
+| `SMTP_URL` | Yes | The SMTP server to send email through when EMAIL_BACKEND is `smtp`, as smtp://user:password@host:port. | Unset |
+| `GOOGLE_CLIENT_ID` |  | The client ID of your own Google OAuth app, for signing in with Google directly, the older way in (with CODEFOX_AUTH_ISSUER set, people sign in through Admin and need no Google client); set it with GOOGLE_CLIENT_SECRET. | Unset |
+| `GOOGLE_CLIENT_SECRET` | Yes | The client secret of your own Google OAuth app, the other half of GOOGLE_CLIENT_ID. | Unset |
+| `ENTRA_CLIENT_ID` |  | The application (client) ID of your own Microsoft Entra app registration, for signing in with Microsoft; set it with ENTRA_CLIENT_SECRET. | Unset |
+| `ENTRA_CLIENT_SECRET` | Yes | The client secret of your own Microsoft Entra app registration, the other half of ENTRA_CLIENT_ID. | Unset |
+| `ENTRA_ALLOWED_TENANTS` |  | Microsoft Entra tenant IDs, comma or space separated, whose members may sign in without a matching email domain or an invitation. | Unset |
+| `BACKUP_PASSPHRASE_FILE` |  | The file holding the passphrase nightly backups are encrypted with; without one, the backup refuses to run. | `/etc/foxden/pampas-backup.pass` when that file exists |
+| `BACKUP_RCLONE_REMOTE` | Yes | The rclone remote, as `name:path`, that each nightly backup is copied to off the server; unset, backups stay on the server only, and the health check reports that. | Unset |
+| `RESPONDENT_SESSION_TTL_MS` |  | How long a respondent stays verified after confirming their email address with a one-time code, in milliseconds, extended while they keep using the form. | `86400000` (24 hours) |

@@ -80,8 +80,9 @@ not in the public one. What you work with is in the public copy: the apps and th
 updater and its tests, and the installer. `scripts/verify.sh` runs the typecheck and unit tests for your change on
 your own machine.
 
-Your pull request runs the public checks. A maintainer reviews it and brings it into the development repository,
-where it lands like every other change, and the next export publishes it. See
+Your pull request runs the public checks. A maintainer reviews it and brings it into the development repository
+as a commit you author, where it lands like every other change, and the next export publishes it and credits you.
+See
 [Make a change and open a pull request](/contribute/make-a-change).
 
 ## Related

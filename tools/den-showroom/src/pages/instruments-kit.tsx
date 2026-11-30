@@ -10,7 +10,7 @@ import { List, ListItem } from "@brand/react/List";
 import { Link } from "@brand/react/Link";
 import { Table, TBody, THead, Td, Th, Tr } from "@brand/react/Table";
 import { Icon } from "@brand/react/icons";
-import { docsHref, NO_DOCS_LINE } from "@brand/react/den-v9";
+import { docsHref, NO_DOCS_LINE, PUBLIC_DOCS } from "@brand/react/den-v9";
 import { goCaps, goToLetters, isMac } from "@brand/react/keys";
 import { everywhere, type ShortcutRow, type ShortcutSection } from "@brand/react/shortcuts";
 import { Force, InUse, OpenStage, Page, Section, Specimen } from "../kit";
@@ -42,7 +42,7 @@ const isGoTo = (row: ShortcutRow) => !!row.sequence && row.keys[0] === "g" && ro
 
 /** Help's open panel, drawn in place: the same markup Help.tsx renders inside its popover, so the two states read alike. */
 function HelpPicture({ docs }: { docs: string | null }) {
-  const href = docsHref(docs);
+  const href = docsHref(docs ?? PUBLIC_DOCS);
   return <OpenStage align="end">
     <button type="button" className={buttonClass({ variant: "ghost", size: "sm" })} aria-expanded="true"><Icon name="circle-help" />Help</button>
     <div className="fx-popover fx-help" role="dialog" aria-label="Help" data-side="bottom" data-align="end">
@@ -220,13 +220,13 @@ export function InstrumentsKitPage() {
       </Grid>
     </Section>
 
-    <Section title="Help" lede="The Help button in every top bar, and the ? key, open what this page shows, its shortcuts and the docs. With no docs site set for the instance, Help says so instead of drawing a dead link.">
+    <Section title="Help" lede="The Help button in every top bar, and the ? key, open what this page shows, its shortcuts and the docs. With no docs site set for the instance, Help opens the public docs.">
       <Grid>
         <Specimen caption="With a docs site"><Help about={ABOUT} shortcuts={culpeoShortcuts()} docs="https://docs.codefox.ai/" /></Specimen>
-        <Specimen caption="No docs site set"><Help about={ABOUT} shortcuts={culpeoShortcuts()} docs={null} /></Specimen>
+        <Specimen caption="No docs site set: the public docs"><Help about={ABOUT} shortcuts={culpeoShortcuts()} docs={null} /></Specimen>
         <Specimen caption="Trigger: focus"><Force state="focus" target="button"><Help about={ABOUT} shortcuts={culpeoShortcuts()} docs={null} /></Force></Specimen>
-        <Specimen wide caption="Open with a docs site, drawn in place"><HelpPicture docs="https://docs.codefox.ai/" /></Specimen>
-        <Specimen wide caption="Open with no docs site, drawn in place"><HelpPicture docs={null} /></Specimen>
+        <Specimen wide caption="Open with a docs site, drawn in place"><HelpPicture docs="https://docs.example/" /></Specimen>
+        <Specimen wide caption="Open with no docs site, the public docs, drawn in place"><HelpPicture docs={null} /></Specimen>
       </Grid>
     </Section>
 

@@ -11,6 +11,7 @@ import { db } from "@/lib/db/client";
 import { listContacts } from "@/lib/documents/contacts";
 import { getDocumentDetail } from "@/lib/documents/queries";
 import { mailSetupInAdmin } from "@/lib/config/in-admin";
+import { TemplateKind } from "../TemplateParts";
 
 export const metadata: Metadata = { title: "Builder" };
 export const dynamic = "force-dynamic";
@@ -49,7 +50,10 @@ export default async function BuilderPage({ params }: { params: Promise<{ id: st
   // the suggestion's own tier, so a fresh Admin with no key draws nothing.
   const suggestionsAvailable = await aiReady("fast");
   return (
-    <BuilderCanvas
+    <>
+      {/* A template's builder is inside Templates: the rail stays there (#1047). */}
+      {detail.doc.kind === "template" && <TemplateKind />}
+      <BuilderCanvas
       doc={doc}
       recipients={detail.recipients}
       fields={detail.fields}
@@ -58,6 +62,7 @@ export default async function BuilderPage({ params }: { params: Promise<{ id: st
       mailSetupHref={mailSetupInAdmin()}
       currentUser={{ name: personLabel(user.name, user.email), email: user.email }}
       contacts={contacts.map((c) => ({ id: c.id, name: c.name, email: c.email }))}
-    />
+      />
+    </>
   );
 }

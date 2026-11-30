@@ -391,7 +391,7 @@ Overview tiles, stat tiles, the machine line, the now rule, wait gauges, page he
 - `Tiles` from `@brand/react/Figures`: An overview's summary: one `lead` figure and up to three tiles. Showroom: `#/instruments-kit?section=api-figures-tiles`.
 - `Fox` from `@brand/react/Fox`: A decorative, interactive fox whose gesture follows the screen moment and respects reduced motion. Showroom: `#/instruments-kit?section=api-fox-fox`.
 - `FoxRun` from `@brand/react/FoxRun`: Mount once per shell to open the hidden fox runner when its keyboard code is entered. Showroom: `#/instruments-kit?section=api-foxrun-foxrun`.
-- `Help` from `@brand/react/Help`: Page help with shortcut sections and the instance's documentation link or an honest missing-site message. Showroom: `#/instruments-kit?section=api-help-help`.
+- `Help` from `@brand/react/Help`: Page help with shortcut sections and a link to the instance's docs, or the public docs when it sets none. Showroom: `#/instruments-kit?section=api-help-help`.
 - `MachineLine` from `@brand/react/MachineLine`: Machine attribution with optional source content and a semantic timestamp, in the shared mono register. Showroom: `#/instruments-kit?section=api-machineline-machineline`.
 - `MachineIcon` from `@brand/react/MachineLine`: A small robot: the default mark for "a machine wrote this". Showroom: `#/instruments-kit?section=api-machineline-machineicon`.
 - `NowRule` from `@brand/react/Now`: Across a list: the tag, an optional line of context, then the hairline to the end. Showroom: `#/instruments-kit?section=api-now-nowrule`.

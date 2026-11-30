@@ -5,11 +5,11 @@ import { GET as batchGET } from "@/app/api/v1/bulk-batches/[id]/route";
 import { POST as bulkPOST } from "@/app/api/v1/templates/[id]/bulk-send/route";
 import { createApiKey, verifyBearer, type ApiKeyRow } from "@/lib/api/keys";
 import { db } from "@/lib/db/client";
-import { apiKeys, bulkBatches, documents, fields as fieldsTable, jobOutbox, users } from "@/lib/db/schema";
+import { apiKeys, bulkBatches, documents, fields as fieldsTable, jobOutbox, recipients, users } from "@/lib/db/schema";
 import { addField } from "@/lib/documents/fields";
-import { addRecipient } from "@/lib/documents/recipients";
+import { addRecipient, editRecipient, removeRecipient } from "@/lib/documents/recipients";
 import { createDocument } from "@/lib/documents/service";
-import { templatize } from "@/lib/documents/templates";
+import { templatize, updateTemplateRole } from "@/lib/documents/templates";
 import { listEvents } from "@/lib/documents/test-helpers";
 import { newId } from "@/lib/ids";
 import { dispatchJob } from "@/lib/jobs/handlers";
@@ -65,6 +65,9 @@ async function makeTemplate(owner: string, title: string): Promise<{ id: string;
     recipientId: client.id, type: "text", page: 1, x: 0.1, y: 0.1, w: 0.4, h: 0.05, label: "Company",
   });
   const { templateId: id } = await templatize(db, docId, { title });
+  // templatize names roles for what they do ("Signer", "CC"); the sender names them for the deal.
+  await updateTemplateRole(db, id, { roleName: "Signer" }, { newRoleName: "Client" });
+  await updateTemplateRole(db, id, { roleName: "CC" }, { newRoleName: "Witness" });
   const fields = await db.query.fields.findMany({ where: (f, { eq: e }) => e(f.documentId, id) });
   return { id, companyFieldId: fields.find((f) => f.type === "text")!.id };
 }
@@ -211,6 +214,7 @@ describe("draining a batch", () => {
       recipientId: client.id, type: "dropdown", page: 1, x: 0.1, y: 0.1, w: 0.4, h: 0.05, options: ["Gold", "Silver"],
     });
     const { templateId: tid } = await templatize(db, docId, { title: "Choices tpl" });
+    await updateTemplateRole(db, tid, { roleName: "Signer" }, { newRoleName: "Client" });
     const [choice] = await db.select().from(fieldsTable).where(and(eq(fieldsTable.documentId, tid), eq(fieldsTable.type, "dropdown")));
     const one = (n: number): BulkRow => ({ bindings: [{ roleName: "Client", name: `C${n}`, email: `choice${n}@acme.test` }] });
 
@@ -226,6 +230,31 @@ describe("draining a batch", () => {
       const [f] = await db.select().from(fieldsTable).where(and(eq(fieldsTable.documentId, d.id), eq(fieldsTable.type, "dropdown")));
       expect(f.options).toEqual(["Gold", "Silver"]);
     }
+  });
+
+  // A queued row binds by the role names of the moment it was queued: a role renamed, added or removed meanwhile
+  // would fail every row still waiting, so the template's roles hold still until the batch has finished.
+  it("holds a template's roles still while its batch is going out, and frees them when it has finished", async () => {
+    const tpl = await makeTemplate(userId, "Held roles");
+    const [client] = await db
+      .select()
+      .from(recipients)
+      .where(and(eq(recipients.documentId, tpl.id), eq(recipients.roleName, "Client")));
+    const { id } = await createBulkBatch(db, { templateId: tpl.id, ownerId: userId, rows: [row(41), row(42)] });
+    const held = /bulk send from this template is still going out/;
+    await expect(updateTemplateRole(db, tpl.id, { roleName: "Client" }, { newRoleName: "Buyer" })).rejects.toThrow(held);
+    await expect(editRecipient(db, client.id, { roleName: "Buyer" })).rejects.toThrow(held);
+    await expect(addRecipient(db, tpl.id, { name: "Notary", email: "n@x.com", role: "cc" })).rejects.toThrow(held);
+    await expect(removeRecipient(db, client.id)).rejects.toThrow(held);
+    // An email edit leaves the binding keys alone, so it is not held. (A name edit is, here: this role's name
+    // mirrors the placeholder's, so it would follow.)
+    await editRecipient(db, client.id, { email: "client-example@x.com" });
+    await expect(editRecipient(db, client.id, { name: "Example client" })).rejects.toThrow(held);
+
+    await drain(id);
+    expect(await getBatchProgress(db, id)).toMatchObject({ total: 2, sent: 2, failed: 0, pending: 0 });
+    const renamed = await editRecipient(db, client.id, { roleName: "Buyer" });
+    expect(renamed.roleName).toBe("Buyer");
   });
 
   it("counts completed documents from the documents themselves", async () => {

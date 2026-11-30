@@ -6,7 +6,7 @@ import { db } from "@/db/client";
 import { providerOpen } from "@/modules/signin/doors";
 import { appUrl } from "@/lib/app-url";
 import { safeReturnPath } from "@codefox/shared/auth/return-path.ts";
-import { OAUTH_COOKIE, oauthCookieOptions, packOauthState } from "@/lib/oauth-cookie";
+import { inviteToken, OAUTH_COOKIE, oauthCookieOptions, packOauthState } from "@/lib/oauth-cookie";
 
 /**
  * Start the console's Microsoft (Entra ID) sign-in — the Google start route's
@@ -37,6 +37,8 @@ export async function GET(request: Request) {
       nonce: auth.nonce,
       verifier: auth.verifier,
       next: safeReturnPath(url.searchParams.get("next")),
+      // Started from an invitation's page: the callback holds the account to its address.
+      invite: inviteToken(url.searchParams.get("invite")),
     }),
     oauthCookieOptions(),
   );

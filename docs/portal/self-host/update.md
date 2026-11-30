@@ -82,7 +82,8 @@ commit. With automatic updates on, the app stays on that build until a newer one
 ## Update the foxden tool
 
 `foxden self-update` replaces the `foxden` tool itself and changes nothing on the server. It checks the release's
-checksum and signature, so it needs `cosign` installed. `foxden self-update --check` only says whether a newer
+checksum and signature, so it needs `cosign` installed; without it the command refuses, unless you add
+`--allow-unsigned` to install on the checksum alone. `foxden self-update --check` only says whether a newer
 release exists.
 
 ## Restart an app
@@ -132,7 +133,8 @@ in the app's `backups` folder, unused images with `docker image prune`), then up
 ### The registry rejected this box's pull token
 
 `The registry rejected this box's pull token (UPDATER_REGISTRY_TOKEN); nothing on this box changed.` The pull token
-in the app's settings expired or was revoked. Set a new one with
+in the app's settings expired or was revoked. Only private images need one: a box that pulls public images has
+none, and the updater reads the registry without signing in. Set a new one with
 `foxden config set UPDATER_REGISTRY_TOKEN --stdin --product <app>` (Arctic: `RECALL_REGISTRY_TOKEN`).
 
 ### An update is already in progress

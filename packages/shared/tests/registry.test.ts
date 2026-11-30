@@ -1,12 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { SUITE_APPS, SUITE_ENV_KEYS, originFor, suiteHome, suiteLinks } from "../src/apps/registry.ts";
 import { suiteLinksResponse } from "../src/apps/links-route.ts";
 import { withSuiteOrigins } from "../src/env/index.ts";
-
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
 const FULL = {
   RECALL_ORIGIN: "https://meet.codefox.ai",
@@ -189,7 +184,7 @@ describe("the Foxden playground's switcher", () => {
 });
 
 describe("the connected playground's way back (CODEFOX_SUITE_HOME)", () => {
-  // As products/cloud/playground/suite.compose.yml hands every suite service: every app on its own subdomain,
+  // As the playground's suite compose hands every suite service: every app on its own subdomain,
   // Admin as the one issuer, and the landing page named outright.
   const SUITE = {
     FENNEC_ORIGIN: "https://crm.playground.codefox.ai",
@@ -245,26 +240,5 @@ describe("the connected playground's way back (CODEFOX_SUITE_HOME)", () => {
     const body = await suiteLinksResponse("corsac", SUITE).json();
     expect(body.home).toEqual(ROW);
     expect(body.links.map((l: { id: string }) => l.id)).toEqual(expect.arrayContaining(["fennec", "recall", "corsac"]));
-  });
-
-  it("suite.compose.yml hands every service every switcher key, the landing page included, and never an apex", () => {
-    // A key a service is not handed is a tile its switcher never shows, or no way back to the landing page; an
-    // apex or a suite list would draw production hosts instead. Admin's own row is CODEFOX_AUTH_ORIGIN, which
-    // each product's service sets beside the anchor; the playground runs no Pulse, so it has no row to hand.
-    const file = resolve(REPO, "products/cloud/playground/suite.compose.yml");
-    if (!existsSync(file)) return;
-    const compose = readFileSync(file, "utf8");
-    const anchor = compose.match(/^x-suite-links: &suite-links\n((?: {2}\S.*\n)+)/m)?.[1] ?? "";
-    const keys = [...anchor.matchAll(/^ {2}([A-Z_]+):/gm)].map((m) => m[1]!);
-    const notHere = ["CODEFOX_APEX", "CODEFOX_SUITE", "CODEFOX_AUTH_ORIGIN", "PULSE_ORIGIN"];
-    const wanted = SUITE_ENV_KEYS.filter((k) => !notHere.includes(k));
-    expect(keys.sort()).toEqual([...wanted].sort());
-    expect(compose).not.toMatch(/^\s+CODEFOX_(APEX|SUITE):/m);
-    for (const app of ["fennec", "corsac", "pampas", "culpeo", "arctic", "library", "cape"]) {
-      const block = compose.match(new RegExp(`^  ${app}:\\n((?: {4,}.*\\n|\\n)+)`, "m"))?.[1] ?? "";
-      expect(block, app).toMatch(/<<: \[[^\]]*\*suite-links[^\]]*\]/);
-      expect(block, app).toMatch(/CODEFOX_AUTH_ORIGIN:/);
-    }
-    expect(compose).toMatch(/^x-admin-env: &admin-env\n {2}<<: \[[^\]]*\*suite-links[^\]]*\]/m);
   });
 });

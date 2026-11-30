@@ -556,8 +556,6 @@ export function LibraryShell({
   const typeName = (key: string) => types.find((t) => t.key === key)?.plural ?? null;
   const screen = pathname.startsWith("/p/") ? "Page" : pathname.startsWith("/s/") ? "Space" : pathname.startsWith("/spaces/") ? typeName(pathname.split("/")[2] ?? "") : pathname === "/changes" ? "What changed" : (rows.find((r) => r.active)?.label ?? null);
   // Help (den canon v9, 7.8): what this screen shows, the suite's keys with the rail's g letters, and Library's own.
-  // It has no docs site to point at, and no setting that would add one, so Help draws no docs line at all
-  // (`docs: false`): "Whoever runs it can add one" promised a setting there is not.
   // Each space in its own name (G3), and only the keys that work on this screen (the ones it registered).
   const helpSpace = (slug: string) => {
     const s = spaces.find((x) => x.slug === slug);
@@ -569,7 +567,6 @@ export function LibraryShell({
   const help = {
     about: about ? <p>{about}</p> : null,
     shortcuts: [everywhere(goToLetters([...fixed, ...spaceRows]), { mac: isMac() }), ...ownKeys],
-    docs: false as const,
     open: helpOpen,
     onOpenChange: setHelpOpen,
   };

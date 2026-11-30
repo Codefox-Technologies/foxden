@@ -1432,7 +1432,9 @@ export function checkUpdaterAuto(facts: Facts, manifest: Manifest): CheckResult 
     return warn(
       id,
       `${AUTO_UPDATE_KEY}=1, but the updater did not answer; nothing is checking for new builds`,
-      `\`foxden update\` starts it; \`foxden logs ${updater.container}\` says why it is down`,
+      // A running updater started on another secret (a value `.env` gained since) does not answer either, and an
+      // update never recreates the updater, so the fix is a restart of it, which starts it on `.env` as it is now.
+      `\`foxden restart ${updater.container} --product ${manifest.id}\` starts it on .env's secret; \`foxden logs ${updater.container}\` says why it is down`,
     );
   }
   const auto = journal.auto;

@@ -73,5 +73,5 @@ export async function GET(request: Request) {
   // Step 4. The profile page's photo import shares this address and everything above, and stops here: it signs
   // nobody in (`lib/photo-import.ts`).
   if (stored.purpose === "photo") return finishPhotoImport(stored, { google: exchange.identity.picture });
-  return finishSsoSignIn(request, exchange.identity, stored.next);
+  return finishSsoSignIn(request, exchange.identity, stored.next, stored.invite);
 }

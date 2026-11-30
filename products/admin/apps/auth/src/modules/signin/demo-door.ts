@@ -9,7 +9,7 @@ import type { HeaderBag } from "@codefox/shared/http/client-ip.ts";
 
 /**
  * The playground's "Enter the demo" door: the shared, seeded demo of the whole suite
- * (`products/cloud/playground/suite.compose.yml`) lets anybody in as its one demo person, so a visitor
+ * (its own suite compose) lets anybody in as its one demo person, so a visitor
  * meets every product connected, with no account. On only while `ADMIN_DEMO_SIGNIN_EMAIL` names that
  * person. Whoever is signed in as that person is the demo's visitor (`isDemoVisitor`): the console shows them
  * the workspace (Home, People, Company, product access, Activity, assistants) and keeps the box itself off

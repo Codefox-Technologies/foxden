@@ -2,10 +2,10 @@
   "version": 1,
   "source_repository": "Codefox-Technologies/foxden-private",
   "destination_repository": "Codefox-Technologies/foxden",
-  "source_commit": "f10187c1e34110c12da887b3636e8591eaa36c88",
+  "source_commit": "e1ab737959c589bf7d6dc4dbfccac84527bfa21e",
   "files": {
     ".foxden-source.json": {
-      "sha256": "e6fa3c66a2f6822216836d75980d9ca008b6f03174be73539db32c1be7633d3b",
+      "sha256": "3274f067e8af5557fd306b57e634a73c0de75da5f0bc5937f39b403f657b566c",
       "mode": "file"
     },
     ".github/ISSUE_TEMPLATE/bug.yml": {
@@ -385,7 +385,7 @@
       "mode": "file"
     },
     "docs/portal/apps/arctic/get-started.md": {
-      "sha256": "e74132c21aa5dbd353f09e424c61f9fba3b4091e230373641107c77afc093119",
+      "sha256": "5155dab8ef6df22919618876872f7af04cf76379f77ea06c8106394cb62c68ad",
       "mode": "file"
     },
     "docs/portal/apps/arctic/import-recordings.md": {
@@ -437,7 +437,7 @@
       "mode": "file"
     },
     "docs/portal/apps/cape/take-and-make-calls.md": {
-      "sha256": "12f87caf44dde2f89957652d0608b0f62c032c25da82de6fca46c5f57adaac20",
+      "sha256": "1c1d5079c609e0dee271ddb15e106b54376f10c7fe2111c4ffbb71eed1fb0029",
       "mode": "file"
     },
     "docs/portal/apps/corsac/get-started.md": {
@@ -493,7 +493,7 @@
       "mode": "file"
     },
     "docs/portal/apps/culpeo/set-up-for-your-team.md": {
-      "sha256": "f95e5e9a06a34e6b93a80987cfeb64efffbe2fab67c235330cbdb6fa190f981d",
+      "sha256": "f6d64faf1f7224cedb529042891c0a3a6cc396df8e1ce73ba734e647ac81a8cf",
       "mode": "file"
     },
     "docs/portal/apps/fennec/contacts-and-companies.md": {
@@ -533,7 +533,7 @@
       "mode": "file"
     },
     "docs/portal/apps/library/get-started.md": {
-      "sha256": "f4a99b69b02c2020be6af7e15603dd9a96cffe612a780dbd18df5d109ddb64f6",
+      "sha256": "069897d0149dee54ba62bfda390f5aa8f6127c145b13cca714b27dcb79fdd045",
       "mode": "file"
     },
     "docs/portal/apps/library/index.md": {
@@ -601,7 +601,7 @@
       "mode": "file"
     },
     "docs/portal/connect/ai-assistant.md": {
-      "sha256": "72ef604d2a72d07ef9ecfb1810506e7b8c91c380556a65a61b7d9dff646c4865",
+      "sha256": "d4dc12a9c2625552df39cb16180ff45fbb607d280a57b3a89fa080ae880ee387",
       "mode": "file"
     },
     "docs/portal/connect/ask-before-acting.md": {
@@ -645,11 +645,11 @@
       "mode": "file"
     },
     "docs/portal/contribute/make-a-change.md": {
-      "sha256": "efe41e8400416a17f476eb6a8a77721ba9c9d7df0fa88108943ffde0f531ed0e",
+      "sha256": "cc9aa56b5c4efcc20f3baf0ebbcf75afe2b518da8b5c68a8c63bc92c7a7114c9",
       "mode": "file"
     },
     "docs/portal/contribute/repository-tour.md": {
-      "sha256": "6106620e3cd00bc3048cc05fbf6fc85cc22ae8174510980642912d9528fe701d",
+      "sha256": "51409092406ea6fd892b0cd0991456d3dd30dd087ac4405bae37c40cd5692ca4",
       "mode": "file"
     },
     "docs/portal/contribute/write-docs.md": {
@@ -657,7 +657,7 @@
       "mode": "file"
     },
     "docs/portal/get-started/first-day.md": {
-      "sha256": "0c3d6101ec83b91b690395aaabc10fae9308fead35efc09274e79f88488e29e5",
+      "sha256": "4ae5aa8aa5a1eca817349cce21ea2b5eefa0f9f4dba202a9f3e8d160500e9494",
       "mode": "file"
     },
     "docs/portal/get-started/glossary.md": {
@@ -669,7 +669,7 @@
       "mode": "file"
     },
     "docs/portal/get-started/install.md": {
-      "sha256": "4c16a9d0c571aadb319e9c5b04a40ba9a71b5ea8d4afd4f573e825fc09d4df87",
+      "sha256": "ee9a0e83fa7f7c2ec57f409748580f173618302be482337bd1b3d6a478dffc53",
       "mode": "file"
     },
     "docs/portal/get-started/what-is-foxden.md": {
@@ -681,23 +681,23 @@
       "mode": "file"
     },
     "docs/portal/how-it-works/big-picture.md": {
-      "sha256": "c065d050da7b9fbd8fc7a251d1ff9e4a0997bfdeec01750da4dd236ad3fc3dde",
+      "sha256": "174ac9d0bbe3bb2d571665ab045d1e79ec8cfa7e2151cb7e2cade89040f3eddb",
       "mode": "file"
     },
     "docs/portal/how-it-works/data.md": {
-      "sha256": "7c391ffa9a7587daca16156d0a7b898d439282fe63c564aaacba030aa9aaef42",
+      "sha256": "5778d52922bd547f266db32705b3f89069bc60741baeccdf72f94291157d92e6",
       "mode": "file"
     },
     "docs/portal/how-it-works/file-store.md": {
-      "sha256": "0b6fc11f470c46e72f373a03d6fffca7e8e2002b788642d7338984754c7790f8",
+      "sha256": "e847ded209f5057a2df627b024e529db486fa14e38fc5c591bc2f352e8c8b3e7",
       "mode": "file"
     },
     "docs/portal/how-it-works/flows.md": {
-      "sha256": "ee9fee2230b6687a7990a160ba8dee989aa9e49377b227c6557adb8f440cefef",
+      "sha256": "474ac6c1d02086486e50bcfa5e9ea4eb26866b33c1968ed86b0758f1c3ba61c2",
       "mode": "file"
     },
     "docs/portal/how-it-works/how-foxden-is-built.md": {
-      "sha256": "f6002c302343a510b853135d89d1dd74f0222c7a0115a435fd1c6fe9cd391bed",
+      "sha256": "f1520b02153749876e7d13c635d9f26f41ae2823f246deec7191b99b3f1a0be2",
       "mode": "file"
     },
     "docs/portal/how-it-works/identity-and-access.md": {
@@ -709,7 +709,7 @@
       "mode": "file"
     },
     "docs/portal/how-it-works/trust.md": {
-      "sha256": "17565905ad723ab70362e02c264a9203f7fd4d9d40a9101724821e7ff500e57b",
+      "sha256": "6c48ef38de28caa4a53b83b24b39973df1fb68f7410b755979766c2f35f8e603",
       "mode": "file"
     },
     "docs/portal/index.md": {
@@ -717,11 +717,11 @@
       "mode": "file"
     },
     "docs/portal/package-lock.json": {
-      "sha256": "ccf8b6dc861d6184e82333ceb3f446d5798b5050bc62ef36ed5ca5eac3ff27a7",
+      "sha256": "c94f29f697e015d84675e8c877aeaef0481d8d40579749672576ba4bad78bd72",
       "mode": "file"
     },
     "docs/portal/package.json": {
-      "sha256": "3a82c9c814da97ef9fb6390faa250d1cf87b5bd49cabdb1d48644540d1b2a89a",
+      "sha256": "fdff205b56c3fbc6ebd04228ff30ae54f5f26bfa802ade9bb54cc99b16fa931e",
       "mode": "file"
     },
     "docs/portal/public/apps/arctic.svg": {
@@ -805,27 +805,27 @@
       "mode": "file"
     },
     "docs/portal/reference/settings/admin.md": {
-      "sha256": "7f59195df709e64aa50bde46b5c4cd98bd4fc1a4840aca01ca61b53dd7af36b2",
+      "sha256": "604b14946c2955987eb933ada60761b36a7e9c5ab8b0cd4db8cfa8c9f39edc16",
       "mode": "file"
     },
     "docs/portal/reference/settings/arctic.md": {
-      "sha256": "13a8892ebbce634ca8129266578397a217afa176f513c9fd0b00571e9f12ce1a",
+      "sha256": "aae7fc49b42bc8869d4c9aa7e2423c8b9ddfeb7e3231bfa20ff59ca684e04f21",
       "mode": "file"
     },
     "docs/portal/reference/settings/cape.md": {
-      "sha256": "894dc1e5d5bc8c75e94eb3ae6e3e5e8c27d59fcd28b445a81dc926156f4d0f16",
+      "sha256": "7d0796bf2371d549070d25ea46c6f304bbfc2d326ffa30ed25c3d4139528a3b6",
       "mode": "file"
     },
     "docs/portal/reference/settings/corsac.md": {
-      "sha256": "35c5ad8e2d1260f0af07f2dcbaff4f7538f1f0333ebe0a6649b62088f1a79e57",
+      "sha256": "7e974f4236a4fa1787dfbd0acc362a409b82bc27a34c6a2b7e5ef24e51927790",
       "mode": "file"
     },
     "docs/portal/reference/settings/culpeo.md": {
-      "sha256": "bcbded0001991ef6c537b699e8a325752d786c8f8e5615aa67fb829847e38a55",
+      "sha256": "e253c47d4cba5e6784fc395c27e35e884f124eb52b3fe93b17e28a80a43a4112",
       "mode": "file"
     },
     "docs/portal/reference/settings/fennec.md": {
-      "sha256": "a7fdcec37690dcb5c6941d9dd7e0f008d53dffdbfae2dc13c58e34a345722c9f",
+      "sha256": "ef0802e3e6d2da95af679c3556d5ab389c5a3e5d028b2a7b4888f3186495b4ab",
       "mode": "file"
     },
     "docs/portal/reference/settings/index.md": {
@@ -833,15 +833,27 @@
       "mode": "file"
     },
     "docs/portal/reference/settings/library.md": {
-      "sha256": "a4691cf04c8900329bc79197db3fe8a6bf0b7d9c8467976b3d9cead7a7f6ba58",
+      "sha256": "be5f4d7b8f57aed6e88e371e8dd144c7fb4b9fcc13b8ab108f0d26b98b512482",
       "mode": "file"
     },
     "docs/portal/reference/settings/pampas.md": {
-      "sha256": "e27546bed7c58383431306e2297f22ed8bae756b86eea758e887a01a750a2b17",
+      "sha256": "33e378bcbed3b16d23f38d8e643e6d6806d79514bcbbc7343a9f5ee449a54f77",
       "mode": "file"
     },
     "docs/portal/reference/sizing.md": {
       "sha256": "29f1b57cf6cc66d18ab94839440fd330223297eea3ce870ba461024b6ff2ab5b",
+      "mode": "file"
+    },
+    "docs/portal/releases/0.1.1.md": {
+      "sha256": "9720545095e7174f4f76890b215c716cf85ddac19a87037fb8f1fdf8064e2138",
+      "mode": "file"
+    },
+    "docs/portal/releases/0.1.2.md": {
+      "sha256": "a8b27cfc37cffba8f624873bcf51a51d6ffd371cd7decf3359063679c2797990",
+      "mode": "file"
+    },
+    "docs/portal/releases/index.md": {
+      "sha256": "1ad5eae8ae377933f429c3f48811153edbb886d22986f7afb598525adbebb719",
       "mode": "file"
     },
     "docs/portal/run-your-company/activity.md": {
@@ -881,7 +893,7 @@
       "mode": "file"
     },
     "docs/portal/scripts/generate.mjs": {
-      "sha256": "2d3843c826c7e6d75b1dce2bfbb582c50da6f6324f8dc1c06e77d1dab0b57d2d",
+      "sha256": "8f1d692f15f50647b17966c6724575acc58c4fc006afd2910b1355aa7bdc6640",
       "mode": "file"
     },
     "docs/portal/scripts/lint.mjs": {
@@ -889,7 +901,7 @@
       "mode": "file"
     },
     "docs/portal/self-host/backup.md": {
-      "sha256": "bae096b7f9b0848cf62c048ea81f32a565a9bda1b5e5cdce9ae148249748edb2",
+      "sha256": "d0316d4e915bc0d858544ce0eaf0cf473fdb15d7db63a462252e07f90598ac64",
       "mode": "file"
     },
     "docs/portal/self-host/configure.md": {
@@ -909,11 +921,11 @@
       "mode": "file"
     },
     "docs/portal/self-host/install.md": {
-      "sha256": "396909d73fc610c4214bcf0e974f80af0695ee7aa4801d6b469e420849254733",
+      "sha256": "4309b28aacd226f3f46f3b611412991db02d80fb0c6ed63bb55bc3105f2b3fe8",
       "mode": "file"
     },
     "docs/portal/self-host/plan.md": {
-      "sha256": "ec906597a0433a0f4fd10595b92132eb0d66435fc6b8cb9aef9cdab03969b76e",
+      "sha256": "f1cf5d499ba2eb0f8d03a083bc5a4d9a99ae09c87a7b3719edad6c1adb25b2d0",
       "mode": "file"
     },
     "docs/portal/self-host/running-admin.md": {
@@ -921,7 +933,7 @@
       "mode": "file"
     },
     "docs/portal/self-host/running-arctic.md": {
-      "sha256": "f8524f39b8bbd2f0d4083c50003d133cb074996bd91008939f75d4e71e1b175a",
+      "sha256": "bbce251a03fb8eb336874ff615c02df3f5273ad9abea75f92acf5f85fdbb3df6",
       "mode": "file"
     },
     "docs/portal/self-host/running-cape.md": {
@@ -941,7 +953,7 @@
       "mode": "file"
     },
     "docs/portal/self-host/running-library.md": {
-      "sha256": "145d3fc161dc3dcfa3a3e5d2c5a7e19160aa0725411491c1c4a0b6c20aa77c97",
+      "sha256": "54bb29e55ebd01bb2d3becba14e9c4b929c99869674179561165c7aa838eb46f",
       "mode": "file"
     },
     "docs/portal/self-host/running-pampas.md": {
@@ -949,15 +961,15 @@
       "mode": "file"
     },
     "docs/portal/self-host/secure.md": {
-      "sha256": "210bf34e88c184533cd6d75c1f41dd03c0de73ed28659fdf4ce479742e130341",
+      "sha256": "c43060c4acfee9d660ab5b4e0bb0b6e930d69aa0b3b9b6bbc5513de11bb8e165",
       "mode": "file"
     },
     "docs/portal/self-host/troubleshoot.md": {
-      "sha256": "fe8d9afee6c40f72073a79d92818c29826e68e0e2f8a303ab0868cd0645971e8",
+      "sha256": "0aa2aa3825435d3e14e315295907532a14afce942de3f10db19c9690c9cb5abf",
       "mode": "file"
     },
     "docs/portal/self-host/update.md": {
-      "sha256": "e078dd541cf5ee9e294a7b95543e6694230808259d68de30a01bcd1c267216ca",
+      "sha256": "cc853b85f79088dc367ed946112b0aa3e7639a0cf09384401730350ae5820689",
       "mode": "file"
     },
     "packages/brand/.gitignore": {
@@ -1429,11 +1441,11 @@
       "mode": "file"
     },
     "packages/brand/llms-full.txt": {
-      "sha256": "c670c48081ff2394858474fc90d0252ad458b7d26a202b4a53b140f71d48b250",
+      "sha256": "fcb2ac7a21c5ab8b5cee7899987b7447f487ee4bf471282517910baa5f1a6be5",
       "mode": "file"
     },
     "packages/brand/llms.txt": {
-      "sha256": "704b4c4f408fb093b04cc20dbf7db3dfe50d2a8e53965a8938b36b94da8a6082",
+      "sha256": "cb28a6d8412242193dcb34ede333e0a257d3ab8cff5ad8be89efbcfef2e80a7d",
       "mode": "file"
     },
     "packages/brand/package-lock.json": {
@@ -1609,7 +1621,7 @@
       "mode": "file"
     },
     "packages/brand/react/Help.tsx": {
-      "sha256": "8e4aea4230716d86f4a94725d9d4d0d10e26ac4707bd638fc92ac44553e2470e",
+      "sha256": "6e61f2d66ce7114e40c2555b064d050f9cff31b6a81025771fb4b541ecef41ff",
       "mode": "file"
     },
     "packages/brand/react/Highlight.tsx": {
@@ -1941,7 +1953,7 @@
       "mode": "file"
     },
     "packages/brand/react/den-v9.ts": {
-      "sha256": "9fc287c99a8035933cd382d04927fa399509b5b5ece3fbef937c94b37b86ad79",
+      "sha256": "500e52eddb041d338179d81c28e250d3c60271baa848b8eb54fb98d776667be9",
       "mode": "file"
     },
     "packages/brand/react/desktop-notice-pref.ts": {
@@ -2605,7 +2617,7 @@
       "mode": "file"
     },
     "packages/brand/tests/go-mode.test.mjs": {
-      "sha256": "0cf1a80f5d7ecc7dbcff209431629d2aa101badb614a54b1b92dee775215d0a5",
+      "sha256": "9ad73c22334c7f1bfdfdd83c9f9a92395920174c038c21305514a728ef02ed6c",
       "mode": "file"
     },
     "packages/brand/tests/help-gate.browser.mjs": {
@@ -2861,7 +2873,7 @@
       "mode": "file"
     },
     "packages/shared/src/apps/registry.ts": {
-      "sha256": "efbe58ae5297c81f3044b3244476a7832817054faaaa8fd57a2db1af39f915bf",
+      "sha256": "f3725f143ee4b9b5fa9d2fc7ad2b40a0f45caad04a251877382a947c0baf325e",
       "mode": "file"
     },
     "packages/shared/src/assertions/client.ts": {
@@ -3397,7 +3409,7 @@
       "mode": "file"
     },
     "packages/shared/src/http/base-path.ts": {
-      "sha256": "5554553e735e7e3aedf2912c96656ff2cca503af9b16593fa30e614eaeccd390",
+      "sha256": "714e5838df52e39927c1d2c732663388ec38db27c8d5e148906f6d6c11a7f18a",
       "mode": "file"
     },
     "packages/shared/src/http/body.ts": {
@@ -4317,7 +4329,7 @@
       "mode": "file"
     },
     "packages/shared/tests/registry.test.ts": {
-      "sha256": "fb4d38860752e271aee98a12666e0992b8830bdaa978e8a9ba5076c044558bab",
+      "sha256": "cf7306c7607e6081d4159bf8e3a50b0cfaf605d9b40271898c246b137acd4305",
       "mode": "file"
     },
     "packages/shared/tests/relay.test.ts": {
@@ -4425,7 +4437,7 @@
       "mode": "file"
     },
     "packages/shared/tests/time-format.json": {
-      "sha256": "02925420ab40c40a2ae75330ccc4e5000498654dbf0e06112d64fd4496706ab9",
+      "sha256": "2e6e3c5cc49a8515c53c67d7527fc0aeffc93684decb082338dbf6b363dfa02b",
       "mode": "file"
     },
     "packages/shared/tests/tokens.test.ts": {
@@ -4493,7 +4505,7 @@
       "mode": "file"
     },
     "products/admin/apps/auth/.env.example": {
-      "sha256": "714c992fbfefcaacd65f5dcd2c5426d3d7749d90ed6932b480df83d9abe51d02",
+      "sha256": "37892a00eb37648cb6029d2ae531aaadfd887ffa364fc4f1c0a935bfca632a07",
       "mode": "file"
     },
     "products/admin/apps/auth/.gitignore": {
@@ -4904,12 +4916,20 @@
       "sha256": "02ce015aed162dd6dfdb8db1992e22efe0852463aa93db955444f293cb3d5a90",
       "mode": "file"
     },
+    "products/admin/apps/auth/src/app/api/auth/email/callback/route.test.ts": {
+      "sha256": "d2cc97a5e50bf1cc3ae1de91a604c9e6ecd349eb839b2552bfa7372e62696fa7",
+      "mode": "file"
+    },
     "products/admin/apps/auth/src/app/api/auth/email/callback/route.ts": {
-      "sha256": "fe2ba9a6eaaed0503012cc16b7ffec26e393c653b05a69f65f8555a52c2839bf",
+      "sha256": "c4254595c7654c7640b03ca9926d5339e9cb01cdee4b849180771ebfd2a1e3d8",
+      "mode": "file"
+    },
+    "products/admin/apps/auth/src/app/api/auth/email/start/route.test.ts": {
+      "sha256": "edc29955e82d5c1a7f6b15eea77e44fc69a60db96550544b1262263052abde03",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/auth/email/start/route.ts": {
-      "sha256": "9a091363811a36ab27a8fbe7abc80e66074843a90f8ab79b7b1edbf34c449cef",
+      "sha256": "9c00979a99af73406f8e9219facb0175ba5f7640f17104395dc51791d8765823",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/auth/entra/callback/route.test.ts": {
@@ -4917,19 +4937,19 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/auth/entra/callback/route.ts": {
-      "sha256": "289ef4675d30d5205e5de702fc3aac115a06aedc13cfd351c73c6118cd3bf162",
+      "sha256": "2854da12b601bc8ab01e5b90530d9361d8a53270a52d112703ca8e62f708fd75",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/auth/entra/start/route.ts": {
-      "sha256": "69928543cc17b8bf0aa5748c0de9ed7a5792a12f5d62e6bf7358104ed8ad4d2b",
+      "sha256": "14b05a3cbb9aab11eb4da54cf8ead8f1ea2aa25b79e10204951ddb11a456b3a7",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/auth/google/callback/route.ts": {
-      "sha256": "00d4e2b76a8bb3b4d2659c0150d7f11d8fef2bba60393c94f695ff2f4cf3cb44",
+      "sha256": "2475157b0cd5ef3012aec2f253fb9e807c2309ba149a869ea6390c2a48c43a62",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/auth/google/start/route.ts": {
-      "sha256": "40b5d09d1eb87d4ac6c70dd965df42617796258f0a89fb1fb11fecc2f7a396ff",
+      "sha256": "0d0ba3be2c5e510948a2e91cc17da3c776e95b71b00dc75f1f1c7ac2b62a6b7f",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/auth/session/route.ts": {
@@ -4944,8 +4964,12 @@
       "sha256": "b11cdd94b1600dd8fbb23a6e1d4e63c84233748ad9602cec347a95b75e15e816",
       "mode": "file"
     },
+    "products/admin/apps/auth/src/app/api/auth/signout/route.test.ts": {
+      "sha256": "c21a517009c16715b6ebc337d6ccd6f5f9814428130a37777859dddf0038dd8c",
+      "mode": "file"
+    },
     "products/admin/apps/auth/src/app/api/auth/signout/route.ts": {
-      "sha256": "77e5b4f3dbbd3ffda34a88d5cc92b0d2da80b8891288e869ee54336be57d663a",
+      "sha256": "e82c740bbc03ec1795b56ffa38174847a1d7e1f044877d165f76277a0ba806ef",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/api/authorize/route.test.ts": {
@@ -5309,11 +5333,11 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/invite/[token]/page.test.ts": {
-      "sha256": "2840a327b0f3a0c94ee1a0bbb4d0029c947c84fa7692bbbbf26454e8b7dce076",
+      "sha256": "18a44024af45d30c0d8acdd6d4534647ac15629df60653e65f4a8e49156a17be",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/invite/[token]/page.tsx": {
-      "sha256": "19edf0f38af615d14317bf5ce744a03be23a784534f5ac741a8a34b7b69a87ab",
+      "sha256": "29d6b4c1520d90d18686a416e7e03d7a74c75ef8f9658b3c2e5da521779a15d4",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/layout.tsx": {
@@ -5357,7 +5381,7 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/profile/frame.tsx": {
-      "sha256": "f022e7f30d1979e9f2b5d6db5c8ebfb6fbd1a6d8fb23ee1fdbbd4f88e9f2edac",
+      "sha256": "11f7e72adcdb93a66710b2f672602659f19713180dc5359c707e00c4e732312f",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/profile/page.tsx": {
@@ -5372,8 +5396,12 @@
       "sha256": "257f492f394e05e419cd9c96ed29c2e54e6637bf1732215a1f32f21f5e42a06e",
       "mode": "file"
     },
+    "products/admin/apps/auth/src/app/signin/page.test.ts": {
+      "sha256": "de41edc475e94273abfc61d8147dfe3bcb939e8308cc445a836cdc26ccda569d",
+      "mode": "file"
+    },
     "products/admin/apps/auth/src/app/signin/page.tsx": {
-      "sha256": "b346c9fccbdad90eeda4e5143dc4f9edfd443d437daca1d998e15f6cec42beba",
+      "sha256": "23d25fad1e7f399727337ee8028b99c1a98caa307ba98cbf46b4ecd282ac5f07",
       "mode": "file"
     },
     "products/admin/apps/auth/src/app/signout/page.tsx": {
@@ -5437,7 +5465,7 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/components/auth-chrome.tsx": {
-      "sha256": "01c22a81b30b23a53ba7b501e38eb2063bade29b55cf6294d515e3dbc2bbc3d1",
+      "sha256": "176ea3ffb3b2c21d63ec2a8dbdfe7d969140ee6e8135779cb888a282aecbcd0d",
       "mode": "file"
     },
     "products/admin/apps/auth/src/components/auth-shell.tsx": {
@@ -5533,7 +5561,7 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/config/env.ts": {
-      "sha256": "fb070fd1ef138a261b49d2fd247ddde3a6e0be6b6d58d5e8c065e5ad46d03194",
+      "sha256": "1b3476ef5aa795ed987aea6ad126cfdc86bd907176c7a69d4a2aade98a06e82e",
       "mode": "file"
     },
     "products/admin/apps/auth/src/db/client.ts": {
@@ -5937,11 +5965,11 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/lib/oauth-cookie.test.ts": {
-      "sha256": "8b21ef3a8c4412d7dfe2dbe4d95851c148c18aa7898cae25c4d552c9095f4896",
+      "sha256": "7a8f08dc65e453ec8b65daf1adfe3a8f1cd8f5992d74266ecae394d63240c3f1",
       "mode": "file"
     },
     "products/admin/apps/auth/src/lib/oauth-cookie.ts": {
-      "sha256": "325ff3852a194870ca32a1c1f559c6bebc208b2328f877f0cc3e200fe72ec507",
+      "sha256": "a7fa418148efb935428a4ecbe3a4ad813a9be128bc3b40bf608bd64b088ea873",
       "mode": "file"
     },
     "products/admin/apps/auth/src/lib/overview.ts": {
@@ -5976,8 +6004,12 @@
       "sha256": "d0687124e69b76a242135eb9b2bc51e0838c3c5c94dc7ab6b08125399c01f285",
       "mode": "file"
     },
+    "products/admin/apps/auth/src/lib/sso-callback.test.ts": {
+      "sha256": "4905cb181077fccd0369a6fbf1fcdd8a9c36a4ba4269da5b0a0b9f4c764ee54b",
+      "mode": "file"
+    },
     "products/admin/apps/auth/src/lib/sso-callback.ts": {
-      "sha256": "e997ce1c1a699e08e47514615b4838df59332c408aab87b85fdd17986d4722d5",
+      "sha256": "692faaad954af6786c281b8d4cf2abb97f19dcb18b2f08384d7448162c8ace7f",
       "mode": "file"
     },
     "products/admin/apps/auth/src/lib/start.ts": {
@@ -6133,11 +6165,11 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/email/send.test.ts": {
-      "sha256": "bd9617bb31d0cb233fbe8a16bdb7376656c58f2bdbc0569b1c2eb17186a7105c",
+      "sha256": "a9725e1fa05a5d43c98678c1d42fc665636a9ed7e0d3c972aae0f058b2e897b4",
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/email/send.ts": {
-      "sha256": "d09bca5e521757a6a35917869af58962e67ebc5a23ec4878e77b733b0d6913cb",
+      "sha256": "524eaae192a28d4322c23143b57ff31ebde844fc050223d2025fef61719d1d98",
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/feed/service.ts": {
@@ -6593,11 +6625,11 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/signin/demo-door.test.ts": {
-      "sha256": "a6612027e46a7dce41222f85d93c2b9bde78c6a0048a4597e8ee669452083fa2",
+      "sha256": "44506ad8a03042bea9f38eb3d39ddfa77a0ed64e071904cbe83137791e69325b",
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/signin/demo-door.ts": {
-      "sha256": "f44855911a082b2541bb4bb72acb021cf456d1650a2480fad7616270322c787a",
+      "sha256": "3a52fac1a27286b6bec1b0b128dfdf3e29c5ad7d6f553bbdf07af1099b238793",
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/signin/doors.test.ts": {
@@ -6609,7 +6641,11 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/signin/email.ts": {
-      "sha256": "e592b2bd949eef344975cea2f6bd94dc8c03d39a12d98c46ff7aed684d7bbde3",
+      "sha256": "981ebb621ab6a2ad81ff4036ab420a6c4a64e6c0dc520091b63e7a84c8148628",
+      "mode": "file"
+    },
+    "products/admin/apps/auth/src/modules/signin/invitation-address.ts": {
+      "sha256": "4916f6623921871642c89a4ba9656e041f5677328fcdef1473dd95a23f1d0ca1",
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/signin/policy.test.ts": {
@@ -6625,7 +6661,7 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/signin/service.ts": {
-      "sha256": "c3a328ef7ec329f07f6714b7d2912ed36c214f6924e43cf0c84c3bcfedd32ba9",
+      "sha256": "75c2591791febe330bde50d295a8a651856915dac94d704d67f4b4f6ba4a94aa",
       "mode": "file"
     },
     "products/admin/apps/auth/src/modules/signin/setup-link.test.ts": {
@@ -7133,7 +7169,7 @@
       "mode": "file"
     },
     "products/arctic/.env.prod.example": {
-      "sha256": "4649596fe62cbb7f27bb6460e2a793c4829a66400ce9304d1e3fc0a1957258d6",
+      "sha256": "eb5519b534ddbcd2706a52433ae89975f430ec6a4da7cf5286d74516945bf1e2",
       "mode": "file"
     },
     "products/arctic/.gitignore": {
@@ -9501,7 +9537,7 @@
       "mode": "file"
     },
     "products/arctic/lib/mcp-members.test.ts": {
-      "sha256": "0ebc8222eaa726fde04cf3ccaae25026b311c0d9570ce5987ef8732f472d820b",
+      "sha256": "4452c1bde290a04f893c9d91b744037daae7e82aed6bb1c55fa9785da49ed317",
       "mode": "file"
     },
     "products/arctic/lib/mcp-members.ts": {
@@ -9705,7 +9741,7 @@
       "mode": "file"
     },
     "products/arctic/lib/people-fold.test.ts": {
-      "sha256": "30fd7601bae258dc94aa03a99a293d4eb234cc35a430d11bdf19fbdac60f18bd",
+      "sha256": "c6ea4d7b3121d1bec49bde378473875f1b9aa7dcc55430a5c58b1fe3f9e3a38c",
       "mode": "file"
     },
     "products/arctic/lib/people-fold.ts": {
@@ -9713,11 +9749,11 @@
       "mode": "file"
     },
     "products/arctic/lib/people-from-admin.test.ts": {
-      "sha256": "c3263a1b9f90bad0cc10e3638836cbe8c08210b89632f37c7bb33f1aabd0a092",
+      "sha256": "2c11e6082d929052435d150a32ecc0193b4d88d32de0ab7aee75d92e319abe23",
       "mode": "file"
     },
     "products/arctic/lib/people-from-admin.ts": {
-      "sha256": "22eb4b622fc6fcbab915f0c0c0c1d22309911a659ead0b1521dcca6d30b86cc9",
+      "sha256": "426ff62f7cacf8ff3ec8ffdd24d9147725150d155b9ae028d95099836562c534",
       "mode": "file"
     },
     "products/arctic/lib/people-images.test.ts": {
@@ -9745,7 +9781,7 @@
       "mode": "file"
     },
     "products/arctic/lib/playground-doors.pg.test.ts": {
-      "sha256": "24c92ab52e0a6b5e9fee70dccb71819b6d61e8ae9e5c08725f353ddf3bb004cb",
+      "sha256": "7fe6461fe35dee9333130ee88487a418dca6e77090ae5db50922c312e759902d",
       "mode": "file"
     },
     "products/arctic/lib/playground-limits.ts": {
@@ -9761,7 +9797,7 @@
       "mode": "file"
     },
     "products/arctic/lib/playground.pg.test.ts": {
-      "sha256": "8ca92a7816150b26acf350b7ac80b372cd8a3f808a49467b9fa7f70b275f3551",
+      "sha256": "b5c8d1595939a76d645c9ed455edfce730897a09dddb699680b91b2209cdb25f",
       "mode": "file"
     },
     "products/arctic/lib/playground.ts": {
@@ -10429,7 +10465,7 @@
       "mode": "file"
     },
     "products/cape/.env.prod.example": {
-      "sha256": "82e88184daf101e8e13c8db0e5ee34166311d8ae09060b9471ecbf9ed054e1f3",
+      "sha256": "136a7442e28459adaca2803052c26da31c52451f6bce9fe2132cff8126466fe1",
       "mode": "file"
     },
     "products/cape/.gitignore": {
@@ -14865,11 +14901,11 @@
       "mode": "file"
     },
     "products/cape/package-lock.json": {
-      "sha256": "1ba6abe76ffa2e8a8e489fc209c9e92e152b50f76dcffb7c30881c8e674512f9",
+      "sha256": "c6dc47ec424ad34a40317c3e698dd8b975c216d6ae947e66ce1d4ff80642f1ca",
       "mode": "file"
     },
     "products/cape/package.json": {
-      "sha256": "0c602a6c8eab25a604ccc2769b511beec4bb3a468147a1bc6401d212364ab3cd",
+      "sha256": "769121355428acb63f5973a361eec6c338a5752da2999fc9706a35e526d67e4b",
       "mode": "file"
     },
     "products/cape/packages/brand": {
@@ -15005,7 +15041,7 @@
       "mode": "file"
     },
     "products/communications/.env.example": {
-      "sha256": "828cec0fa2b9ade475810606fdf16f03409f57ca9e2eea19bb504a12656e71d9",
+      "sha256": "0a47b3eb282db6127a37fa50442fc80b72444703ca6903501e4abebc443be9c0",
       "mode": "file"
     },
     "products/communications/.gitignore": {
@@ -17013,7 +17049,7 @@
       "mode": "file"
     },
     "products/corsac/.env.production.example": {
-      "sha256": "4bed158f3c6f84d9d6f6ca3bc1d79a2acbcff5f2e74caa9c6eafa49f4baa68f9",
+      "sha256": "03dcce47860d365ad91cb6e23ac716fe43738b46a28fd62e54a2eae3e4b30fd1",
       "mode": "file"
     },
     "products/corsac/.gitignore": {
@@ -17053,11 +17089,11 @@
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/[id]/TemplateView.tsx": {
-      "sha256": "3e65903cbb272cf3e252688a825c2b4e9bcba83241242ade71bcabaccb5bb5a8",
+      "sha256": "a36cf9e4be8c980898febf3629fc734d844190857e52623c3b49f539dd1ac9a0",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/[id]/builder/page.tsx": {
-      "sha256": "4de8e04a5a85de692563165e444685fd0f2326f9e4fa868eac081b796dce1b73",
+      "sha256": "263fd2a58db544c94186d7c0ec43c9e1c389a706dca07f60022ceab84b48f3a7",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/[id]/bulk/page.tsx": {
@@ -17065,15 +17101,15 @@
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/[id]/page.tsx": {
-      "sha256": "2c5d6b858faedb85798af5ae030f8430d545bcf286ef9773a0ee28fe0a75ba5e",
+      "sha256": "2e716ca6ae6299043f860f3f6d2b65f0fa75714c8efd8a31ebaa5564cdb26e3a",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/actions.int.test.ts": {
-      "sha256": "70a76accff724ee7d8213687ee44f5fa0b28614ffdb48f127c465f499edce8cd",
+      "sha256": "5e327539b289e8a5717fcf011b552afdd54569e4a90a33e70d455bab943e34ea",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/actions.ts": {
-      "sha256": "44c23a2f2ba6461e206fc77912af8de62a962fbc21327245e9a4ffbac821b566",
+      "sha256": "1c50b4830f4a606a9ae686e587e47759b055dcc1f45e26ff33853661bb1d6310",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/archive/page.tsx": {
@@ -17089,11 +17125,11 @@
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/new/NewDocumentForm.tsx": {
-      "sha256": "ef90a97bde1702d1cda5db78e62fb5ca139b36e1b2b686ee23f5ebfc984ffe71",
+      "sha256": "98ad2131968a1f5687419b1f4bd56b5434c34d464466c73db6ba7cb99f2be6c3",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/new/page.tsx": {
-      "sha256": "8d8d9863a761181274b232ce770425deaed2f008e3e6f0096003f8232092539d",
+      "sha256": "6247c95dfb9cef03ff30b306f36f4bc07771c69a01d4fc6d03d0985effbe8fc5",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/new/upload.module.css": {
@@ -17101,7 +17137,7 @@
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/documents/page.tsx": {
-      "sha256": "c84e477461d7c03011793bf79ac3fcdb4f57a398a93679307feefd6f12ff8a06",
+      "sha256": "a7121d4c218c7da31b4dfd9923a12384c037e0f0506a67c4fb1c97636d863173",
       "mode": "file"
     },
     "products/corsac/app/(dashboard)/layout.tsx": {
@@ -17833,7 +17869,7 @@
       "mode": "file"
     },
     "products/corsac/components/builder/BuilderCanvas.tsx": {
-      "sha256": "ec7903d93fc9af02c36bfcc49a023962af595d4b7f576144e2bfc60e909474f7",
+      "sha256": "f7a0d8645cdf7dece4f6a1071439267ace41c0cc1dcbb25e9924c8b3b345b36f",
       "mode": "file"
     },
     "products/corsac/components/builder/ContactBook.tsx": {
@@ -17849,7 +17885,7 @@
       "mode": "file"
     },
     "products/corsac/components/builder/RecipientPanel.tsx": {
-      "sha256": "c14c603b8949b535f858bb840d5e3d91578682862817c8f98574190a6aa53dd6",
+      "sha256": "df1a00add156774991b3982e4ceae4f8b7b443e99d0b206e59300e7a734f7590",
       "mode": "file"
     },
     "products/corsac/components/builder/SendPanel.tsx": {
@@ -18205,7 +18241,7 @@
       "mode": "file"
     },
     "products/corsac/lib/api/templates-api.int.test.ts": {
-      "sha256": "00b6d4e538b958d5cbcad970390e1736a3f8658eef666461790c0d21abd53641",
+      "sha256": "a77a00faea9e4b73ae170535a1aba73c3fa5a09debe640265b4634ee10e18372",
       "mode": "file"
     },
     "products/corsac/lib/api/webhooks-api.int.test.ts": {
@@ -18413,7 +18449,7 @@
       "mode": "file"
     },
     "products/corsac/lib/bulk/bulk.int.test.ts": {
-      "sha256": "880626995bc8610afe7847fed889fde0deb0402d246b2610dc7d6b80c1cb3a1c",
+      "sha256": "1d1c93d70aa0b6c71dc7b2e456a6aa29effe903326199fd6572cbed9611abe3b",
       "mode": "file"
     },
     "products/corsac/lib/bulk/csv.test.ts": {
@@ -18833,15 +18869,15 @@
       "mode": "file"
     },
     "products/corsac/lib/documents/recipients.int.test.ts": {
-      "sha256": "33ab19eeba75bc4eaecad6b31b8883ab1fb21313bdd81cc472f15654274b38db",
+      "sha256": "a66aa66979965a0b9f48d216e93f87aca56812fea492728f4e45bde5621dddbd",
       "mode": "file"
     },
     "products/corsac/lib/documents/recipients.ts": {
-      "sha256": "7efb3ae495a7a83d1a4bf2fcc36cb7da6a4028fe1ec5d644b226222eb286624a",
+      "sha256": "6776ca796a47f612ea1afcd3da24c74caccbff152b368339518010c3fbfe2951",
       "mode": "file"
     },
     "products/corsac/lib/documents/roles.ts": {
-      "sha256": "71b57344db168a63fe73fc1da22c005ff33b127051eec683fe68547179b57183",
+      "sha256": "c8945f11926a8f1ef1b092b77ef8f68da1d50c569071593ce2bc0acfdfd6534a",
       "mode": "file"
     },
     "products/corsac/lib/documents/send.int.test.ts": {
@@ -18873,11 +18909,11 @@
       "mode": "file"
     },
     "products/corsac/lib/documents/templates.int.test.ts": {
-      "sha256": "964f6f678cedc850f67a9ab71bb7e50091c93bac133fcc6065aff27a4a73f66e",
+      "sha256": "f972d2183aad7fa6e9543532a7342227d33873b1dcc53ab1875e0d2028b9e58d",
       "mode": "file"
     },
     "products/corsac/lib/documents/templates.ts": {
-      "sha256": "579b68f8dcbb20d7045c94701f94f21ac66cb070db504fa58eed0a9c8cc7a00e",
+      "sha256": "c4f93eced0ee45bcfcd20272379efb92ccca395318465db9dba09a7fb8837d01",
       "mode": "file"
     },
     "products/corsac/lib/documents/test-helpers.ts": {
@@ -19133,11 +19169,11 @@
       "mode": "file"
     },
     "products/corsac/lib/mcp/tools.int.test.ts": {
-      "sha256": "93c2dda4c9ca2e465c5ca1c513c14bd8b22a7063a81a9c624b4cfaf8e5103a01",
+      "sha256": "09e61e98b2e4e9cdb681ad801ecd8a77bb9fe72a2d233ea4f8a0e1c9b2444631",
       "mode": "file"
     },
     "products/corsac/lib/mcp/tools.ts": {
-      "sha256": "3df3fc0c8dbc76ae0b0b5b2ecd7f6ddf95a1fb62b3ec09a3fc1ba73a7f77529b",
+      "sha256": "10152144b70d158ef46e641021d1a2d923931678247ba1a6fd327795de7ee61e",
       "mode": "file"
     },
     "products/corsac/lib/members/list.ts": {
@@ -19165,7 +19201,7 @@
       "mode": "file"
     },
     "products/corsac/lib/playground-guest.test.ts": {
-      "sha256": "55ac05856d59e8ce04cd68b25f6af0f86abb1b1aea1d3aea2c0e98a4f600c19f",
+      "sha256": "a06cecb1efc1c1432bdd7cb37fff36f7ba32a538ebd1659023747a0d1b959815",
       "mode": "file"
     },
     "products/corsac/lib/playground-seed.ts": {
@@ -19185,7 +19221,7 @@
       "mode": "file"
     },
     "products/corsac/lib/playground.test.ts": {
-      "sha256": "d4fbdc3ed585bd83ffadbfa28dba093891a69e1c2af7e3d5c583bd78a64f6806",
+      "sha256": "7d0ed6ffa4b93116014c21fc050dd35c975ebae416f2ab2f6e1fd04e8032c800",
       "mode": "file"
     },
     "products/corsac/lib/playground.ts": {
@@ -19593,7 +19629,7 @@
       "mode": "file"
     },
     "products/crm/.env.example": {
-      "sha256": "2f82fd681ad7e9219d3a0f9bcd8e2d576e2c57c19e3b11722e319b0b32f77875",
+      "sha256": "b7b8636268fd37473296600db25343615d18500d21ceb2867771054ac6cc9c3d",
       "mode": "file"
     },
     "products/crm/.gitignore": {
@@ -26309,7 +26345,7 @@
       "mode": "file"
     },
     "products/library/.env.prod.example": {
-      "sha256": "90d354cf1eeecc143e042fa451acd27aff179173b25893bdc2866d5aa303d1b0",
+      "sha256": "12ee409184a1c747f5d4a56c88f782bfe8fef7a700b4b2cf6a06065ba28b6034",
       "mode": "file"
     },
     "products/library/.gitignore": {
@@ -28529,7 +28565,7 @@
       "mode": "file"
     },
     "products/library/components/shell/LibraryShell.tsx": {
-      "sha256": "dd2a126dfa4166ff3ce98b033dcecf639d77ea0f27824d64b4248675705b1ce0",
+      "sha256": "a8e3e999c7c2a845d187b0ecc83cc986d5e31a6d819bbc757da471ef78621adf",
       "mode": "file"
     },
     "products/library/components/shell/ListBand.tsx": {
@@ -33177,7 +33213,7 @@
       "mode": "file"
     },
     "products/pampas/.env.example": {
-      "sha256": "5c9b93d43bb19c6104676c5dd0077782aea0cff745cb59d4d127ff0ea4b461ef",
+      "sha256": "ef013cb1cc9ed8cb2673556da453e60227b9be8569de08f547ec46b3783af026",
       "mode": "file"
     },
     "products/pampas/.gitignore": {
@@ -36165,7 +36201,7 @@
       "mode": "file"
     },
     "tools/den-showroom/src/generated/props.json": {
-      "sha256": "aafeedbd00d76ba368cf767f7ab46be9ef84e05cbfcaf95be4a4928769be4914",
+      "sha256": "ad788c6663ef22ffe1e245f772515c579d866b3ed2b4de8e7fe3e048dd9e52c8",
       "mode": "file"
     },
     "tools/den-showroom/src/icons.tsx": {
@@ -36253,7 +36289,7 @@
       "mode": "file"
     },
     "tools/den-showroom/src/pages/instruments-kit.tsx": {
-      "sha256": "846b7c0da323bbe5dfd18f7caa5329cfe106293007d22609b940e346c6d76259",
+      "sha256": "612f50685cd322771f2062c9dd2697e8eb68f09af285202c2a0884cd911eaa01",
       "mode": "file"
     },
     "tools/den-showroom/src/pages/kit.tsx": {
@@ -36421,23 +36457,23 @@
       "mode": "file"
     },
     "tools/foxden/manifests/cape.yaml": {
-      "sha256": "3edad7c19b80fcb94b973d7dad5d210e058ec2cdffef2b1040914f5aae4a4ce5",
+      "sha256": "4b71e6a88f602eef07b35ce92b6d584e2c338c0c7db94d77dc700754b595ff0b",
       "mode": "file"
     },
     "tools/foxden/manifests/communications.yaml": {
-      "sha256": "3da86ab1352394383814c926f877dfb72bd2acccc92da0d3726ccfbfe659c13d",
+      "sha256": "d68ca2cd8b1a7321b1d11cb04376f5ce562d2a9d84ac8ac983f441def36754b3",
       "mode": "file"
     },
     "tools/foxden/manifests/corsac.yaml": {
-      "sha256": "58ce2223c5e0af9b81a203c2f2349635b7016ec03735c7e28efe46a19339e7c3",
+      "sha256": "8841d72913ce7230c13b0593721c9671ffe6b1447954e1d6775ca6665c8bd669",
       "mode": "file"
     },
     "tools/foxden/manifests/fennec.yaml": {
-      "sha256": "058f5d2bdb4650b61912bfdd88d43ced992b16ba8502e0fa155610366ef04561",
+      "sha256": "0c9cd914716e55295713baef24d8775655bac9e39c77ffd37693101ad003f5ce",
       "mode": "file"
     },
     "tools/foxden/manifests/library.yaml": {
-      "sha256": "289f84b186a824fc18d674cc99e7af9a7222e32d8fd9b8b736d1d05f9b96cf8e",
+      "sha256": "d35b95cea9a38c102ad6c35c18867a9ceda63fcdfddf192560967d681ca1843c",
       "mode": "file"
     },
     "tools/foxden/manifests/management.yaml": {
@@ -36445,11 +36481,11 @@
       "mode": "file"
     },
     "tools/foxden/manifests/pampas.yaml": {
-      "sha256": "344ea8e30be54354020cbac3470c056b2161edeef87a9ffb50b1df2d85afa73e",
+      "sha256": "e617202281a7214dfc324c9444412f3c20c9ff7bcfe80e0572c5f2ca7b814d7e",
       "mode": "file"
     },
     "tools/foxden/manifests/pulse.yaml": {
-      "sha256": "118300df48e5c6211802346f64afaababbc55405c696000abef37d3c0228c4e9",
+      "sha256": "4835103af63e6e7ba35fa4408d1e680449f353d655bf047304ed94a794f657fb",
       "mode": "file"
     },
     "tools/foxden/manifests/recall.yaml": {
@@ -36781,7 +36817,7 @@
       "mode": "file"
     },
     "tools/foxden/src/commands/doctor/checks.ts": {
-      "sha256": "f3cae63f57e4842d50a52d578d4dd481a14c48a0cb85e83f56eab4bd203c9eb9",
+      "sha256": "cdc4c1ef1ecb4ec817a7ecf2c75e8e2d1accda9c6cac5ab3643c92ca50417cc3",
       "mode": "file"
     },
     "tools/foxden/src/commands/doctor/facts.ts": {
@@ -36921,11 +36957,11 @@
       "mode": "file"
     },
     "tools/foxden/src/commands/restart.ts": {
-      "sha256": "2fc7b4ec82cf91dc0a3b50255e54ba120bacb023b3415b3f2d838763fda04ed9",
+      "sha256": "4fd4ddf089c004b2f7779e821276582f28be41f613dba7211cf3e522ec39339c",
       "mode": "file"
     },
     "tools/foxden/src/commands/restore.ts": {
-      "sha256": "9087db339609878dbb63e5f362e35ffa42d26371618c6f77d62cfb00fdd9fb7b",
+      "sha256": "02d52e66fe3a7777b55ff9ce89f7df05b78dd52814970e02a5bc8b5e33cb81c3",
       "mode": "file"
     },
     "tools/foxden/src/commands/runner-failure.ts": {
@@ -37121,7 +37157,7 @@
       "mode": "file"
     },
     "tools/foxden/src/manifest/schema.ts": {
-      "sha256": "3644051ac3ddd8b083486f2b432718597d95f814006c7ae4bd1ef19dcdcb9b45",
+      "sha256": "59a39f055c71edf82ce80ebeaebdc595c0af0a8975fe0990695ef23653ed767e",
       "mode": "file"
     },
     "tools/foxden/src/network.ts": {
@@ -37841,7 +37877,7 @@
       "mode": "file"
     },
     "tools/foxden/tests/unit/doctor-updater-auto.test.ts": {
-      "sha256": "e8e518f6c9eb62ce34e4fa123cec09ba0a89ed9a45af3f0b1613f90001761575",
+      "sha256": "4d9d8851ea5e88952b67974dcd5cd0581188fe83d61509a69bf399753002c17a",
       "mode": "file"
     },
     "tools/foxden/tests/unit/doctor.test.ts": {
@@ -37977,7 +38013,7 @@
       "mode": "file"
     },
     "tools/foxden/tests/unit/manifest.test.ts": {
-      "sha256": "bd19b0ad7cf0c924c104236db16febbfb3817e82d0d22e2dcfd8725b11acaaac",
+      "sha256": "61cc3756a62c0e6cbc37c37b8fe33a898d47a804aebd4a5ef7333cf75515e683",
       "mode": "file"
     },
     "tools/foxden/tests/unit/mcp-clients.test.ts": {
@@ -38021,11 +38057,11 @@
       "mode": "file"
     },
     "tools/foxden/tests/unit/restart.test.ts": {
-      "sha256": "7ef6efd11f8b148248a490ad940407561c1d1b4e6f84c802a63e5f2e82bff12b",
+      "sha256": "a18ab4d6961a9f18a71ff5991780fedcab03c1ecae94811ce2d2381414295307",
       "mode": "file"
     },
     "tools/foxden/tests/unit/restore.test.ts": {
-      "sha256": "4ad672e09740ad89f1da90aef401a592d87c02a2e864e456b0c4fcdb6c143a10",
+      "sha256": "0a853c525146575efdbf08ec6d905ca14d79fa38a6c4325d2a3eddd739b749aa",
       "mode": "file"
     },
     "tools/foxden/tests/unit/runner-failure.test.ts": {

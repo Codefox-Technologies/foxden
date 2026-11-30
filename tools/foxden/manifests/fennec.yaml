@@ -102,18 +102,17 @@ restore:
   # new box means every user reconnects Google, every key and connector is
   # re-made, and every sent unsubscribe link answers 400. It travels with the
   # backup the way it was escrowed at init, as Corsac's and Admin's do.
-  # ACQUISITION_WORKER_SECRET only pairs the worker with the app, so a new box
-  # gets a new one. POSTGRES_PASSWORD is baked into DATABASE_URL and the db
+  # POSTGRES_PASSWORD is baked into DATABASE_URL and the db
   # user's password on the OLD host — the restore recreates the db with the
   # archive's password (already in .env), so it does NOT appear here.
-  regenerateSecrets:
-    - ACQUISITION_WORKER_SECRET
-    # A pairing with this box's own sidecar; the new box's first update re-pairs.
-    - UPDATER_SECRET
-    # The runtime login fennec_app is a cluster role, in no dump: restore.sh's
-    # `up -d` runs the migrate one-shot, which makes it on the new box with
-    # whatever .env says, so a fresh one costs nothing and never travels.
-    - FENNEC_DB_APP_PASSWORD
+  # Nothing box-local is regenerated either. UPDATER_SECRET, FENNEC_DB_APP_PASSWORD
+  # and ACQUISITION_WORKER_SECRET were minted on this box by `foxden init`, no
+  # archive carries them, and the running containers already hold them;
+  # restore.sh's `up -d` runs migrate, which sets this .env's password on
+  # fennec_app again. A new value written after restore.sh had started the
+  # stack parted .env from the updater and the role until a restart by hand
+  # (recovery drill, 26 Nov 2026).
+  regenerateSecrets: []
   providerHandoff:
     - name: "APP_SECRET from the old box"
       key: APP_SECRET

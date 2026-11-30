@@ -91,12 +91,14 @@ restore:
   # On a new box the operator carries the old value across, as the recovery
   # docs say. POSTGRES_PASSWORD stays with the archive: the restored volume is
   # the database it opens.
-  regenerateSecrets:
-    # A pairing with this box's own sidecar; the new box's first update re-pairs.
-    - UPDATER_SECRET
-    # The runtime login is a cluster role, in no dump: the new box's `migrate`
-    # makes communications_app afresh with the new box's password.
-    - COMMUNICATIONS_DB_APP_PASSWORD
+  # Nothing box-local is regenerated either. UPDATER_SECRET and
+  # COMMUNICATIONS_DB_APP_PASSWORD were minted on this box by `foxden init`, no
+  # archive carries them, and the running containers already hold them;
+  # restore.sh's `up -d` runs migrate, which sets this .env's password on
+  # communications_app again. A new value written after restore.sh had started
+  # the stack parted .env from the updater and the role until a restart by hand
+  # (recovery drill, 26 Nov 2026).
+  regenerateSecrets: []
   providerHandoff:
     - name: "Codefox Admin assistance gateway"
       note: "only if CODEFOX_AUTH_ORIGIN is set: mint a fresh FEED_SECRET_COMMUNICATIONS in Admin for the new host and paste it here; the old box's secret keeps working, which is the reason to rotate it."
@@ -107,9 +109,9 @@ restore:
     - name: "Resend outbound email"
       note: "if COMMUNICATIONS_RESEND_API_KEY is set, re-verify the sender domain (SPF/DKIM) for the new host; the emails that reopen a visitor's conversation otherwise land in spam."
     - name: "Slack app (if an inbox uses Slack)"
-      note: "APP_SECRET is regenerated above, and the Slack bot token, signing secret and app-level token are sealed under it, so they cannot travel. Paste them again in Settings › Slack. If the host changed, update the app's Request URLs in Slack to the new BASE_URL and press Verify; thread mappings are kept, so reconnecting the same workspace continues existing threads."
+      note: "the Slack bot token, signing secret and app-level token are sealed under APP_SECRET, which the restore keeps, so they travel. If the host changed, update the app's Request URLs in Slack to the new BASE_URL and press Verify; thread mappings are kept, so reconnecting the same workspace continues existing threads."
     - name: "WhatsApp sender (if WhatsApp is connected)"
-      note: "Same reason: the access token, app secret and verify token are sealed under APP_SECRET. Paste all three again in Settings › WhatsApp. If the host changed, update the Callback URL in Meta → WhatsApp → Configuration and re-run the verify handshake, or no inbound message arrives. Conversations and their history are kept."
+      note: "the access token, app secret and verify token are sealed under APP_SECRET, which the restore keeps, so they travel. If the host changed, update the Callback URL in Meta → WhatsApp → Configuration and re-run the verify handshake, or no inbound message arrives. Conversations and their history are kept."
     - name: "Cloudflare Turnstile"
       note: "if the Turnstile pair is set, add the new hostname to the widget in the Cloudflare dashboard (or set COMMUNICATIONS_TURNSTILE_HOSTNAMES); every new visitor session is refused until it is there."
 

@@ -4,6 +4,7 @@ import { db } from "@/db/client";
 import { appUrl } from "@/lib/app-url";
 import { setSessionCookie } from "@/lib/session";
 import { isIdentitySignInNext } from "@/lib/signin-next";
+import { invitationMismatchPath, wrongAccountForInvitation } from "@/modules/signin/invitation-address";
 import { importSignInPicture } from "@/modules/profile/service";
 import { createSession } from "@/modules/sessions/service";
 import {
@@ -23,8 +24,16 @@ export async function finishSsoSignIn(
   request: Request,
   identity: SsoIdentity,
   next: string | null,
+  invite?: string,
 ): Promise<NextResponse> {
   const back = (path: string) => NextResponse.redirect(appUrl(path));
+
+  // First, a sign-in started from an invitation's page: an account that is not the invited address is told so there, before
+  // anything is resolved or created for it (`invitation-address.ts`).
+  if (invite && (await wrongAccountForInvitation(db, invite, identity.email))) {
+    console.warn(`[signin] refused invitation_email_mismatch for ${identity.provider} @${domainOf(identity.email)}`);
+    return back(invitationMismatchPath(invite));
+  }
 
   // 4a — the identity-provider path. When this sign-in was started by
   // `/api/authorize` (an app logging a person in through the suite IdP), the
@@ -61,6 +70,13 @@ export async function finishSsoSignIn(
     console.warn(
       `[signin] refused ${result.refusal} for ${identity.provider} @${domainOf(identity.email)}: ${result.detail}`,
     );
+    // Signed in fine, with no level in Admin: the person is who they said, so they keep the session any product's
+    // sign-in through here would give them (4a), and the refusal page names them, opens their own products and
+    // offers a sign-out. The console itself still refuses them on every request (`validateSession`).
+    if (result.refusal === "no_console_access" && result.identity) {
+      await startSession(request, result.identity.id);
+      keepPicture(result.identity.id, identity.picture);
+    }
     return back(`/signin?refused=${result.refusal}`);
   }
 

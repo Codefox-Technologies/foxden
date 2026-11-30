@@ -6,7 +6,8 @@
 //
 // Sources, all read from this repository:
 //   - each app's settings and sizing: tools/foxden/manifests/<app>.yaml (with _shared.yaml spliced in), the example
-//     .env each manifest names (a new install starts from a copy of it), and the CLI's own rule for which keys are secret
+//     .env each manifest names (a new install starts from a copy of it; a `#: ` line above a key says what it is for),
+//     the compose files' `${KEY:-value}` defaults, and the CLI's own rule for which keys are secret
 //   - each app's agent tools: the app's mcp-contract.json, named as the Foxden gateway names them
 //   - the suite events: packages/shared/src/contracts/suite-events.ts
 //   - the CLI: tools/foxden/src/commands/nav.ts, the command map `foxden --help` is drawn from
@@ -70,57 +71,93 @@ const KINDS = [
   ['prompted', 'You answer at install', 'The installer asks for these. Change one later with `foxden config set` (a secret with `--stdin`).'],
   ['generated', 'Created at install', 'Random secrets the installer creates. Keep a copy: restoring a backup needs the same values.'],
   ['derived', 'Worked out at install', 'Filled in from your other answers, such as your domain.'],
-  ['optional', 'Optional', 'The app works without these. A new install starts each one blank, which means the app\'s own default, ' +
-    'or at the value under **Starts as** where there is one, unless the installer sets it for you (as it does for who manages ' +
-    'people when Foxden Admin is installed too). Change one with `foxden config set`; `foxden config unset` puts back the default.'],
+  ['optional', 'Optional', 'The app works without these. A new install starts each one as it is in the example file, ' +
+    'which the **Default** column gives: a value, or the default the app uses while the setting is blank. The installer sets some ' +
+    'of them for you (as it does for who manages people when Foxden Admin is installed too). Change one with `foxden config set`; ' +
+    '`foxden config unset` puts back the default.'],
   ['fixed', 'Set by Foxden', 'The same on every install. Do not change these.'],
   ['immutable', 'Set once', 'Written at install and never changed afterwards.'],
   ['unmanaged', 'Set by you', 'The installer does not manage these. It writes some of them itself: the links to the other apps installed ' +
-    'on the same server, who manages people when Foxden Admin is installed too, and your backup answers. The rest are yours to set with `foxden config set` when a page of this guide or the app ' +
-    'asks for one. A new install starts each one blank, which means the app\'s own default, or at the value under **Starts as** where ' +
-    'there is one.'],
+    'on the same server, who manages people when Foxden Admin is installed too, and your backup answers. The rest are yours to set with ' +
+    '`foxden config set` when a page of this guide or the app asks for one. The **Default** column gives what a new install starts ' +
+    'with: a value, or the default the app uses while the setting is blank.'],
 ];
+// The kinds whose value the installer writes, so a default says nothing about them.
+const SET_AT_INSTALL = new Set(['prompted', 'generated', 'derived', 'immutable']);
 
-/** The values a new install starts from: `foxden init` copies the example `.env` the manifest names, then fills it in. */
-function exampleValues(path) {
+/**
+ * What the example `.env` the manifest names says about each key. `foxden init` copies that file to start a new install,
+ * so its values are what an install starts from. A `#: ` line directly above a key describes it for this reference; a
+ * trailing `Default: ...` names what the app does while the key is blank.
+ */
+function example(path) {
   const values = {};
+  const about = {};
+  let notes = [];
   for (const line of read(path).split('\n')) {
+    if (line.startsWith('#:')) { notes.push(line.slice(2).trim()); continue; }
     const m = /^([A-Z][A-Z0-9_]*)=(.*)$/.exec(line);
-    if (!m) continue;
-    const raw = m[2].trim();
-    const quoted = /^(["'])(.*)\1/.exec(raw);
-    // Unquoted, a `#` at the start or after a space opens a comment, as Compose reads the file.
-    values[m[1]] = quoted ? quoted[2] : raw.replace(/(^|\s+)#.*$/, '').trim();
+    if (m) {
+      const raw = m[2].trim();
+      const quoted = /^(["'])(.*)\1/.exec(raw);
+      // Unquoted, a `#` at the start or after a space opens a comment, as Compose reads the file.
+      values[m[1]] = quoted ? quoted[2] : raw.replace(/(^|\s+)#.*$/, '').trim();
+      if (notes.length) about[m[1]] = notes.join(' ');
+    }
+    notes = [];
   }
-  return values;
+  return { values, about };
 }
 
+/** The `${KEY:-value}` defaults in the compose files an app runs, the first one for each key. */
+function composeDefaults(m) {
+  const out = {};
+  for (const f of m.stack.composeFiles) {
+    for (const [, key, value] of read(join(m.productPath, f)).matchAll(/\$\{([A-Z][A-Z0-9_]*):-([^}]*)\}/g)) {
+      if (!(key in out)) out[key] = value;
+    }
+  }
+  return out;
+}
+
+const undescribed = [];
 for (const app of APPS) {
   const m = manifest(app.manifest);
-  const starts = exampleValues(m.envExample);
+  const { values: starts, about: notes } = example(m.envExample);
+  const fromCompose = composeDefaults(m);
   // The rows, each kind's own and then the unmanaged keys; secret as `foxden config` decides it (commands/config.ts `classify`).
   // Pulse's keys are left out: Pulse is Codefox's own and not part of the suite a reader installs. So is the classifier
   // vendor's key, which serves only an Arctic extension that is off unless ARCTIC_FEATURES turns it on.
   const rows = [
     ...m.env.filter(Boolean).map((r) => ({ ...r, secret: r.secret === true || r.kind === 'generated' || looksSecretName(r.key) })),
     ...(m.unmanaged ?? []).map((key) => ({ key, kind: 'unmanaged', secret: looksSecretName(key) })),
-  ].filter((r) => !/(^|_)PULSE(_|$)/.test(r.key) && r.key !== 'TYPESAFE_API_KEY');
+  ]
+    .filter((r) => !/(^|_)PULSE(_|$)/.test(r.key) && r.key !== 'TYPESAFE_API_KEY')
+    .map((r) => {
+      const note = notes[r.key] ?? r.about ?? '';
+      const said = /\s*Default:\s*(.+?)\.?$/.exec(note);
+      const what = said ? note.slice(0, said.index).trim() : note;
+      if (!what) undescribed.push(`${m.envExample}: ${r.key}`);
+      const value = starts[r.key];
+      const compose = fromCompose[r.key];
+      const fallback = value && !r.secret ? `\`${value}\`` : said ? said[1] : compose ? `\`${compose}\`` : 'Unset';
+      return { ...r, what, fallback };
+    });
   const sections = [];
   for (const [kind, label, says] of KINDS) {
     const these = rows.filter((r) => r.kind === kind);
     if (these.length === 0) continue;
     const head = ['Setting', 'Secret'];
     const cols = [(r) => `\`${r.key}\``, (r) => (r.secret ? 'Yes' : '')];
-    if ((kind === 'optional' || kind === 'unmanaged') && these.some((r) => starts[r.key] && !r.secret)) {
-      head.push('Starts as');
-      cols.push((r) => (starts[r.key] && !r.secret ? `\`${starts[r.key]}\`` : ''));
-    }
     if (these.some((r) => r.prompt)) {
       head.push('What the installer asks');
       cols.push((r) => r.prompt ?? '');
-    } else if (these.some((r) => r.about)) {
-      head.push('What it is for');
-      cols.push((r) => r.about ?? '');
+    }
+    head.push('What it is for');
+    cols.push((r) => r.what);
+    if (!SET_AT_INSTALL.has(kind)) {
+      head.push('Default');
+      cols.push((r) => r.fallback);
     }
     sections.push(`## ${label}\n\n${says}\n\n` + table(head, these.map((r) => cols.map((c) => c(r)))));
   }
@@ -133,6 +170,11 @@ for (const app of APPS) {
       `\`foxden config set <KEY> <value>\`, or for a secret \`foxden config set <KEY> --stdin\`. ` +
       `\`foxden config list --json\` says, key by key, whether it is yours to set.\n\n${sections.join('\n\n')}`,
   );
+}
+if (undescribed.length) {
+  console.error('Every setting needs a `#: ` line above it in its example .env, saying what it is for:');
+  for (const u of undescribed) console.error(`  ${u}`);
+  process.exit(1);
 }
 page(
   'settings/index.md',

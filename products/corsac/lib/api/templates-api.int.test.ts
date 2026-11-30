@@ -359,10 +359,10 @@ describe("POST /api/v1/documents/{id}/templatize", () => {
     expect(body.status).toBe("draft");
     expect(body.id).not.toBe(docId);
 
-    // Placeholders: roleName = original name, deep-copied under fresh ids.
+    // Placeholders: every recipient, named for what it does, deep-copied under fresh ids.
     expect(body.recipients).toHaveLength(2);
     const roleNames = body.recipients.map((r) => r.roleName).sort();
-    expect(roleNames).toEqual(["Alice", "Watcher"]);
+    expect(roleNames).toEqual(["CC", "Signer"]);
     const sourceRcpIds = new Set([alice.id, cc.id]);
     for (const r of body.recipients) expect(sourceRcpIds.has(r.id)).toBe(false);
     const placeholderIds = new Set(body.recipients.map((r) => r.id));

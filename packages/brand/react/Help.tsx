@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { buttonClass } from "./controls";
-import { docsHref } from "./den-v9";
+import { docsHref, PUBLIC_DOCS } from "./den-v9";
 import { goCaps, onPaletteOpened } from "./keys";
 import { trickScore } from "./fox-game";
 import { useLocale } from "./locale";
@@ -14,9 +14,8 @@ import { safeLocal } from "./storage";
  * Help (den canon v9, 7.8): the "?" in every top bar, and the `?` key, open
  * one popover anchored to the button: what this page shows (written only
  * from what it shows), the shortcut sheet with the g keys read off the rail,
- * and the docs, or the honest line when no docs site is set for the
- * instance ("No docs site is set for this instance. Whoever runs it can add
- * one.").
+ * and the docs: the install's own docs site, or the public docs
+ * (https://docs.codefox.ai) when it sets none.
  *
  * The sheet is `shortcuts.ts`' sections, so it cannot drift from the keys:
  * pass `[everywhere(goToLetters(railItems), { mac })]` plus the product's
@@ -25,8 +24,8 @@ import { safeLocal } from "./storage";
  *
  * The `?` key: mount `SuiteKeys` with `onHelp={() => setOpen(true)}` and
  * pass the same `open`/`onOpenChange` here, so the key and the button open
- * the same popover. The docs origin is an instance setting the product
- * reads; unset, Help says so instead of drawing a dead link.
+ * the same popover. `docs` unset or null opens the public docs; `false`
+ * draws no docs line (an internal tool, a shared playground).
  *
  * Help also keeps the fox's score: on a browser where somebody has found one
  * of its eight tricks (fox-game.ts), the footer ends in eight tiny paw marks,
@@ -102,7 +101,7 @@ function Keys({ row }: { row: ShortcutRow }) {
   );
 }
 
-/** Page help with shortcut sections and the instance's documentation link or an honest missing-site message. */
+/** Page help with shortcut sections and a link to the instance's docs, or the public docs when it sets none. */
 export function Help({
   about,
   shortcuts,
@@ -120,7 +119,7 @@ export function Help({
   about: ReactNode;
   /** Shortcut sections, including any g-key page destinations derived from the rail. */
   shortcuts: readonly ShortcutSection[];
-  /** The instance's docs site (an absolute URL); unset or blank, Help says so. `false` draws no docs line at all (a shared playground, where nobody runs the instance). */
+  /** The instance's docs site (an absolute URL); unset or null, the public docs (https://docs.codefox.ai). `false` draws no docs line at all (an internal tool, or a shared playground). */
   docs?: string | null | false;
   /**
    * What Help says with no docs site, in place of the "no docs site is set" line (words for the person who
@@ -143,7 +142,7 @@ export function Help({
   icon?: boolean;
 }) {
   const titleId = useId();
-  const href = docs === false ? null : docsHref(docs);
+  const href = docs === false ? null : docsHref(docs ?? PUBLIC_DOCS);
   // `docs={false}` and `noDocs={false}` mean the same thing: no docs line at all.
   const noDocs = docs === false ? false : ownNoDocs;
   // Controlled or not, Help closes when ⌘K opens the palette (or the sheet) over it: the palette took the keyboard,

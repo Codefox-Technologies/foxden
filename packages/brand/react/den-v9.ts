@@ -64,6 +64,9 @@ export function machineLineClass({ compact = false }: { compact?: boolean } = {}
  * The English of messages.palette.noDocs, which Help reads. */
 export const NO_DOCS_LINE = PALETTE_MESSAGES.noDocs;
 
+/** The public docs, which Help opens when an install sets no docs address of its own. */
+export const PUBLIC_DOCS = "https://docs.codefox.ai";
+
 /** A docs link only for an absolute http(s) URL; anything else is "not set". */
 export function docsHref(value: string | null | undefined): string | null {
   const v = value?.trim();

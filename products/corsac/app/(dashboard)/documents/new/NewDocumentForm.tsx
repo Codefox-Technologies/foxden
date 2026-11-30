@@ -38,7 +38,8 @@ const upload = guard("Could not upload the document", createDocumentAction, (s) 
  * does with the one you give it: a hop when the drop takes it, a puzzled
  * tilt when the drop or the server refuses it.
  */
-export default function NewDocumentForm() {
+export default function NewDocumentForm({ kind = "document" }: { kind?: "document" | "template" }) {
+  const template = kind === "template";
   const [state, formAction, pending] = useActionState<UploadState, FormData>(upload, {});
   const [title, setTitle] = useState("");
   const [titleEdited, setTitleEdited] = useState(false);
@@ -65,6 +66,7 @@ export default function NewDocumentForm() {
         <Fox moment="waiting" size={72} className={styles.fox} cheer={cheer.n || undefined} cheerWith={cheer.with} />
         <Card className={styles.card}>
           <form action={formAction}>
+            <input type="hidden" name="kind" value={kind} />
             <CardBody className={styles.body}>
               {state.error && !state.field && (
                 <Alert tone="danger" size="sm" live="assertive">
@@ -93,7 +95,12 @@ export default function NewDocumentForm() {
                 }}
                 onReject={() => nudge(FILE_EGG.refused)}
               />
-              <Field label="Document name" hint="What your signers will see in their invitation." error={titleError} required>
+              <Field
+                label={template ? "Template name" : "Document name"}
+                hint={template ? "Each draft made from it starts with this name." : "What your signers will see in their invitation."}
+                error={titleError}
+                required
+              >
                 <Input
                   name="title"
                   type="text"
@@ -114,7 +121,7 @@ export default function NewDocumentForm() {
                 </Button>
               }
             >
-              Next you place the fields and choose who signs.
+              {template ? "Next you name the roles and place their fields." : "Next you place the fields and choose who signs."}
             </CardFooter>
           </form>
         </Card>

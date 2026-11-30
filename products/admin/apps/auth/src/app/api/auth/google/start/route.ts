@@ -6,7 +6,7 @@ import { db } from "@/db/client";
 import { providerOpen } from "@/modules/signin/doors";
 import { appUrl } from "@/lib/app-url";
 import { safeReturnPath } from "@codefox/shared/auth/return-path.ts";
-import { OAUTH_COOKIE, oauthCookieOptions, packOauthState } from "@/lib/oauth-cookie";
+import { inviteToken, OAUTH_COOKIE, oauthCookieOptions, packOauthState } from "@/lib/oauth-cookie";
 
 /**
  * Start the console's Google sign-in.
@@ -45,7 +45,8 @@ export async function GET(request: Request) {
   const store = await cookies();
   store.set(
     OAUTH_COOKIE,
-    packOauthState({ state: auth.state, nonce: auth.nonce, next: safeReturnPath(requested) }),
+    // `invite`: started from an invitation's page, whose address the callback holds the account to.
+    packOauthState({ state: auth.state, nonce: auth.nonce, next: safeReturnPath(requested), invite: inviteToken(url.searchParams.get("invite")) }),
     oauthCookieOptions(),
   );
 

@@ -88,11 +88,13 @@ restore:
   # every already-sealed artifact impossible to re-sign — the .env example
   # says "not rotatable in isolation, and not recoverable". The secret
   # travels with the archive, the way POSTGRES_PASSWORD does everywhere.
-  regenerateSecrets:
-    # A pairing with this box's own sidecar; the new box's first update re-pairs.
-    - UPDATER_SECRET
-    # The runtime login's: restore.sh's `up -d` runs migrate, which sets it again.
-    - CORSAC_DB_APP_PASSWORD
+  # Nor UPDATER_SECRET or CORSAC_DB_APP_PASSWORD: `foxden init` minted them on
+  # this box, no archive carries them, and the running containers already hold
+  # them; restore.sh's `up -d` runs migrate, which sets this .env's password on
+  # the role again. A new value written after restore.sh had started the stack
+  # parted .env from the updater and the role until a restart by hand
+  # (recovery drill, 26 Nov 2026).
+  regenerateSecrets: []
   providerHandoff:
     - name: "GHCR pull token"
       key: UPDATER_REGISTRY_TOKEN

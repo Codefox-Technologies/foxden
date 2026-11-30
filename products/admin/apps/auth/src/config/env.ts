@@ -151,7 +151,7 @@ const envObject = z.object({
   ADMIN_SETUP_TOKEN: z.string().min(32, "ADMIN_SETUP_TOKEN must be at least 32 characters (the installer generates it)").optional(),
 
   /**
-   * The Foxden playground's shared demo only (`products/cloud/playground/suite.compose.yml`): the one
+   * The Foxden playground's shared demo only (its suite compose): the one
    * address the sign-in page's "Enter the demo" button signs anybody in as, with no proof at all
    * (`modules/signin/demo-door.ts`). Never written by `foxden init` and never in a manifest: on a real
    * console it would hand the console to whoever pressed the button. Unset, the default, there is no button
@@ -163,7 +163,7 @@ const envObject = z.object({
    * The explicit "this server is a playground" switch the demo door needs: `on` (case and spaces ignored) or
    * unset. `ADMIN_DEMO_SIGNIN_EMAIL` is refused at boot without it (`envSchema`'s last check) and the door stays
    * off (`demoDoorEmail`), so a stray copy of the demo address into a real console's `.env` cannot hand it to
-   * whoever presses the button. Set by `products/cloud/playground/suite.compose.yml` only; never by `foxden init`.
+   * whoever presses the button. Set by the playground's suite compose only; never by `foxden init`.
    */
   ADMIN_PLAYGROUND: z.string().trim().toLowerCase().optional(),
 

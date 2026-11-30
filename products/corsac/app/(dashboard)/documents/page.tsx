@@ -244,8 +244,8 @@ export default async function DocumentsPage({
       <TBody>
         {visible.length === 0 ? (
           /* An empty list is the one screen with room to say what the
-             surface is for, so it does. No button: Upload document is the
-             page's one filled control, in view a few rows up. */
+             surface is for, so it does. No button: Upload document (or New
+             template) is the page's one filled control, a few rows up. */
           <TableEmpty
             columns={isTemplateView ? 3 : 4}
             filtered={filtered}
@@ -254,7 +254,7 @@ export default async function DocumentsPage({
               filtered
                 ? "Clear the filters beside the Filter button, or press a figure again, to see every document."
                 : isTemplateView
-                  ? "A template is a document you keep to reuse. Open a document you have already set up and choose Save as template; every draft made from it starts with the same fields."
+                  ? "A template is a document you keep to reuse. Choose New template to start one from a PDF, or open a document you have already set up and choose Save as template; every draft made from it starts with the same fields."
                   : "Upload a PDF, place the signature fields, and send it. You get back a sealed copy and a verify link anyone can check without an account."
             }
           />
@@ -343,16 +343,19 @@ export default async function DocumentsPage({
         <PageHeader
           title={isTemplateView ? "Templates" : "Documents"}
           description={description}
-          // Upload belongs to Documents; a template is made from an existing
-          // document (see the empty state), not uploaded here, so the
-          // Templates view carries no primary.
+          // Each view has its own upload: a PDF uploaded from Templates
+          // becomes a template (#1065), so the template context is never lost.
           actions={
             <>
               {/* The Archive (0039): both kinds, put away and restorable. */}
               <Link href="/documents/archive" className="fx-btn">
                 View archive
               </Link>
-              {!isTemplateView && (
+              {isTemplateView ? (
+                <Link href="/documents/new?kind=template" className="fx-btn fx-btn-primary">
+                  New template
+                </Link>
+              ) : (
                 <Link href="/documents/new" className="fx-btn fx-btn-primary">
                   Upload document
                 </Link>

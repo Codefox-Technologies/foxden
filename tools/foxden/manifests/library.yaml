@@ -102,10 +102,12 @@ restore:
   # signs everybody out for nothing, so it moves with the box.
   script: deploy/restore.sh
   # LIBRARY_DB_APP_PASSWORD pairs the box with its own database only: restore.sh
-  # runs `migrate` after pg_restore, which sets it on library_app.
-  regenerateSecrets:
-    - UPDATER_SECRET
-    - LIBRARY_DB_APP_PASSWORD
+  # runs `migrate` after pg_restore, which sets it on library_app. It and
+  # UPDATER_SECRET are kept: `foxden init` minted them on this box, no archive
+  # carries them, and the running containers already hold them. A new value
+  # written after restore.sh had started the stack parted .env from the updater
+  # and the role until a restart by hand (recovery drill, 26 Nov 2026).
+  regenerateSecrets: []
   providerHandoff:
     - name: "GHCR pull token"
       key: UPDATER_REGISTRY_TOKEN
@@ -494,7 +496,7 @@ env:
 
 # Operator-set; the CLI writes none of these.
 unmanaged:
-  # Turns making new public links, off only on the public demo suite (products/cloud/playground): a normal install leaves it unset.
+  # Turns making new public links, off only on the public demo suite: a normal install leaves it unset.
   - LIBRARY_PUBLIC_LINKS
   # Sign-in doors, standalone only: each a client registered elsewhere.
   - GOOGLE_CLIENT_ID

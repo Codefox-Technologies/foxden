@@ -88,13 +88,15 @@ restore:
   # state) and signs sessions, so a new one revokes every key a client holds.
   # NOT MINIO_PASSWORD or POSTGRES_PASSWORD: the archive restores into stores
   # this .env already opens.
-  regenerateSecrets:
-    # A pairing with this box's own sidecar; the new box's first update re-pairs.
-    - UPDATER_SECRET
-    # NOT PULSE_DB_APP_PASSWORD: no archive carries it (roles are not in a
-    # pg_dump), and restore.sh's `migrate` one-shot has already set this .env's
-    # value on pulse_app by the time a re-key would run; a new value written
-    # after it would part .env from the database until the next `migrate`.
+  # NOT PULSE_DB_APP_PASSWORD: no archive carries it (roles are not in a
+  # pg_dump), and restore.sh's `migrate` one-shot has already set this .env's
+  # value on pulse_app by the time a re-key would run; a new value written
+  # after it would part .env from the database until the next `migrate`.
+  # NOT UPDATER_SECRET, for the same reason: `foxden init` minted it on this
+  # box and the running updater already holds it; a new one written after
+  # restore.sh's `up -d` left the updater deaf to the app until a restart by
+  # hand (recovery drill, 26 Nov 2026).
+  regenerateSecrets: []
   providerHandoff:
     - name: "Codefox Admin"
       note: "point Admin's PULSE_ORIGIN (or its CODEFOX_APEX) at https://pulse.<new-domain>: the sign-in client, the MCP audit rail and the `codefox` gateway all reach Pulse there."

@@ -450,6 +450,9 @@ async function runRestore(args: string[], deps: RestoreDeps): Promise<number> {
 
   // Step 6: re-key every regenerate-on-eject key, written back to .env
   // atomically, warned per key: sessions/tokens tied to the OLD host are gone.
+  // restore.sh has already started the stack on the old .env by now, so a key a running container reads (the
+  // updater's secret, a runtime login's password) must never be listed: nothing here restarts what reads it, and
+  // every manifest's list is empty for that reason (manifest.test.ts holds them to it).
   const regenerated: Record<string, string> = {};
   for (const key of manifest.restore.regenerateSecrets) {
     regenerated[key] = hex32();

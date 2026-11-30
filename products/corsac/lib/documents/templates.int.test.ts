@@ -52,9 +52,9 @@ async function makeSourceDoc() {
 }
 
 const BINDINGS = [
-  { roleName: "Alice", name: "Ana", email: "ana@acme.com" },
-  { roleName: "Bob", name: "Ben", email: "ben@acme.com", authMethod: "email_link" as const },
-  { roleName: "Watcher", name: "Cara", email: "cara@acme.com" },
+  { roleName: "Signer 1", name: "Ana", email: "ana@acme.com" },
+  { roleName: "Signer 2", name: "Ben", email: "ben@acme.com", authMethod: "email_link" as const },
+  { roleName: "CC", name: "Cara", email: "cara@acme.com" },
 ];
 
 describe("templatize", () => {
@@ -77,21 +77,21 @@ describe("templatize", () => {
     const source = (await getDocument(db, src.docId))!;
     expect(template.sourceSha256).toBe(source.sourceSha256);
 
-    // Placeholders: new ids, roleName = original name, contact kept, no tokens or state.
+    // Placeholders: new ids, roleName names the role, contact kept, no tokens or state.
     const placeholders = await recsOf(templateId);
     expect(placeholders).toHaveLength(3);
     const sourceRcpIds = new Set([src.alice.id, src.bob.id, src.cc.id]);
     for (const p of placeholders) {
       expect(sourceRcpIds.has(p.id)).toBe(false);
-      expect(p.roleName).toBe(p.name);
+      expect(p.roleName).not.toBe(p.name);
       expect(p.signingToken).toBeNull();
       expect(p.sentAt).toBeNull();
       expect(p.viewedAt).toBeNull();
       expect(p.completedAt).toBeNull();
     }
-    const pAlice = placeholders.find((p) => p.roleName === "Alice")!;
-    const pBob = placeholders.find((p) => p.roleName === "Bob")!;
-    const pCc = placeholders.find((p) => p.roleName === "Watcher")!;
+    const pAlice = placeholders.find((p) => p.roleName === "Signer 1")!;
+    const pBob = placeholders.find((p) => p.roleName === "Signer 2")!;
+    const pCc = placeholders.find((p) => p.roleName === "CC")!;
     expect(pAlice.email).toBe("alice@x.com");
     expect(pAlice.orderIndex).toBe(0);
     expect(pBob.orderIndex).toBe(1);
@@ -158,6 +158,87 @@ describe("templatize", () => {
     expect(tReadOnly.signatureImageKey).toBeNull();
     expect(tReadOnly.insertedAt).toBeNull();
     expect(tReadOnly.id).not.toBe(readOnlyText.id);
+  });
+
+  // Issue #1049: a template saved from an NDA kept a role named after the person who signed it, so every draft made
+  // from it asked for that person again. Every recipient becomes a role, CCs included, and a role is named for what
+  // it does, never for who filled it on the source document.
+  it("keeps every recipient as a role named for what it does, not for who it was", async () => {
+    const src = await makeSourceDoc();
+    const { templateId } = await templatize(db, src.docId, {});
+    const placeholders = (await recsOf(templateId)).sort((a, b) => (a.orderIndex ?? 99) - (b.orderIndex ?? 99));
+    expect(placeholders.map((p) => [p.roleName, p.role])).toEqual([
+      ["Signer 1", "signer"],
+      ["Signer 2", "signer"],
+      ["CC", "cc"],
+    ]);
+    for (const p of placeholders) expect(["Alice", "Bob", "Watcher"]).not.toContain(p.roleName);
+
+    // A document with one signer gets a plain "Signer", and the template makes a draft for anyone.
+    const { id: oneId } = await createDocument(db, {
+      ownerId: null,
+      title: "NDA",
+      pdf: { bytes: await pdfBytes(1), filename: "nda.pdf" },
+    });
+    const owner = await addRecipient(db, oneId, { name: "Ada Example", email: "ada@x.com", role: "signer" });
+    await addField(db, oneId, {
+      recipientId: owner.id, type: "signature", page: 1, x: 0.1, y: 0.8, w: 0.3, h: 0.06, required: true,
+    });
+    const { templateId: ndaId } = await templatize(db, oneId, {});
+    expect((await recsOf(ndaId)).map((p) => p.roleName)).toEqual(["Signer"]);
+    const { id: draftId } = await instantiate(db, ndaId, {
+      ownerId: null,
+      bindings: [{ roleName: "Signer", name: "Tess Partner", email: "tess@partner.com" }],
+    });
+    expect((await recsOf(draftId)).map((r) => r.name)).toEqual(["Tess Partner"]);
+  });
+
+  it("numbers many roles in signing order, approvers and viewers apart, and every one binds", async () => {
+    const { id: docId } = await createDocument(db, {
+      ownerId: null,
+      title: "Board consent",
+      pdf: { bytes: await pdfBytes(1), filename: "board.pdf" },
+    });
+    await db.update(documents).set({ ordering: "sequential" }).where(eq(documents.id, docId));
+    // Added out of signing order, and with namesakes: names and insertion order must not matter.
+    const people = [
+      { name: "Sam Lee", email: "s3@x.com", role: "signer" as const, orderIndex: 4 },
+      { name: "Sam Lee", email: "s1@x.com", role: "signer" as const, orderIndex: 0 },
+      { name: "Ava Approver", email: "ap@x.com", role: "approver" as const, orderIndex: 1 },
+      { name: "Sam Lee", email: "s2@x.com", role: "signer" as const, orderIndex: 2 },
+      { name: "Vic Viewer", email: "vw@x.com", role: "viewer" as const, orderIndex: 3 },
+      { name: "Copy One", email: "c1@x.com", role: "cc" as const },
+      { name: "Copy Two", email: "c2@x.com", role: "cc" as const },
+    ];
+    for (const p of people) {
+      const r = await addRecipient(db, docId, p);
+      if (p.role === "signer")
+        await addField(db, docId, {
+          recipientId: r.id, type: "signature", page: 1, x: 0.1, y: 0.1 + 0.1 * p.orderIndex, w: 0.3, h: 0.05, required: true,
+        });
+    }
+    const { templateId } = await templatize(db, docId, {});
+    const byEmail = new Map((await recsOf(templateId)).map((p) => [p.email, p.roleName]));
+    expect(Object.fromEntries(byEmail)).toEqual({
+      "s1@x.com": "Signer 1",
+      "s2@x.com": "Signer 2",
+      "s3@x.com": "Signer 3",
+      "ap@x.com": "Approver",
+      "vw@x.com": "Viewer",
+      "c1@x.com": "CC 1",
+      "c2@x.com": "CC 2",
+    });
+    const roles = [...byEmail.values()] as string[];
+    expect(new Set(roles).size).toBe(roles.length);
+    const { id: draftId } = await instantiate(db, templateId, {
+      ownerId: null,
+      bindings: roles.map((roleName, i) => ({ roleName, name: `Person ${i}`, email: `p${i}@acme.com` })),
+    });
+    const draft = await recsOf(draftId);
+    expect(draft).toHaveLength(7);
+    // The signing order crosses over: Signer 1 still signs first.
+    const first = draft.find((r) => r.orderIndex === 0)!;
+    expect(first.name).toBe(`Person ${roles.indexOf("Signer 1")}`);
   });
 
   it("templatizes a sent (non-draft) document", async () => {
@@ -262,7 +343,7 @@ describe("instantiate", () => {
     ).rejects.toThrow(InvalidStateError);
     await expect(
       instantiate(db, templateId, { ownerId: null, bindings: BINDINGS.slice(0, 2) }),
-    ).rejects.toThrow(/Watcher/);
+    ).rejects.toThrow(/"CC"/);
     const orphans = await db.select().from(documents).where(eq(documents.templateId, templateId));
     expect(orphans).toHaveLength(0);
   });
@@ -273,9 +354,9 @@ describe("instantiate", () => {
     await expect(
       instantiate(db, templateId, {
         ownerId: null,
-        bindings: [...BINDINGS, { roleName: "Alice", name: "Ana2", email: "ana2@acme.com" }],
+        bindings: [...BINDINGS, { roleName: "Signer 1", name: "Ana2", email: "ana2@acme.com" }],
       }),
-    ).rejects.toThrow(/Alice/);
+    ).rejects.toThrow(/"Signer 1"/);
   });
 
   it("rejects a binding naming a role the template does not have", async () => {
@@ -332,7 +413,7 @@ describe("access codes and templates", () => {
 
     const { id } = await instantiate(db, templateId, {
       ownerId: null,
-      bindings: [{ roleName: "Ada", name: "Ana", email: "ana@acme.com" }],
+      bindings: [{ roleName: "Signer", name: "Ana", email: "ana@acme.com" }],
     });
     const [signer] = await db.select().from(recipients).where(eq(recipients.documentId, id));
     expect(signer.authMethod).toBe("email_link");
@@ -360,7 +441,7 @@ describe("template independence", () => {
     const tFields = await fieldsOf(templateId);
     const tText = tFields.find((f) => f.type === "text")!;
     await updateField(db, tText.id, { x: 0.5 });
-    const pBob = (await recsOf(templateId)).find((p) => p.roleName === "Bob")!;
+    const pBob = (await recsOf(templateId)).find((p) => p.roleName === "Signer 2")!;
     await removeRecipient(db, pBob.id);
     expect(await fieldsOf(templateId)).toHaveLength(2);
 
@@ -403,7 +484,7 @@ describe("choice field options through templates", () => {
 
     const { id: newDocId } = await instantiate(db, templateId, {
       ownerId: null,
-      bindings: [{ roleName: "Alice", name: "Ana", email: "ana@acme.com" }],
+      bindings: [{ roleName: "Signer", name: "Ana", email: "ana@acme.com" }],
     });
     const iFields = await db.select().from(fields).where(eq(fields.documentId, newDocId));
     const byType = Object.fromEntries(iFields.map((f) => [f.type, f]));

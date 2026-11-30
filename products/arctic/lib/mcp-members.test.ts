@@ -413,7 +413,7 @@ describe("Codefox Admin as the master for people", () => {
   });
 
   it("leaves every door open when admin is refused beside Foxden Cloud's issuer", async () => {
-    Object.assign(process.env, ADMIN_ENV, { CODEFOX_AUTH_ISSUER: "https://cloud.codefox.ai/sso/inst_1" });
+    Object.assign(process.env, ADMIN_ENV, { CODEFOX_AUTH_ISSUER: "https://cloud.example.test/sso/inst_1" });
     const { res, json } = await run(admin, "set_member_role", { member: "member@acme.test", role: "admin" });
     expect(res.isError).toBeFalsy();
     expect(json.member.role).toBe("admin");

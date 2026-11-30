@@ -20,7 +20,7 @@ the server is reached: certificates, the firewall, the control service and the c
 | `/etc/foxden/box.key` | The box key: every secret that links two apps (Arctic to Fennec, Fennec to Corsac, and the others) is worked out from it. The feed secrets between Admin and each app are not: they are random, and written into both `.env` files. | root only |
 | `/etc/foxden/suite.env` | The settings every app shares, typed once: the Google and Microsoft clients, the Resend key and sender, the AI key. | root only |
 | `/root/.config/rclone/rclone.conf` | The key to your off-site backup bucket, once you set one. | root only |
-| `/etc/foxden/control.key` | The key Admin signs its requests to the control service with. It is made from Admin's `APP_SECRET`, so it needs no copy of its own. | root only |
+| `/etc/foxden/control.key` | Only on a server where you ran `foxden console on` to run the control service on the host yourself: the key Admin signs its requests with. By default there is no such file: Admin and the control service both work the key out from Admin's `APP_SECRET`, so it needs no copy of its own. | root only |
 
 The hand-over screen at the end of the install lists the secrets and passphrase files under **These cannot be
 recovered if the box is lost. Escrow them today**. Copy them off the server the same day, into a password manager or

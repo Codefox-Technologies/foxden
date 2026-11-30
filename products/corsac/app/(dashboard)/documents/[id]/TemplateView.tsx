@@ -103,7 +103,7 @@ export default async function TemplateView({
     { label: "Created", value: day(doc.createdAt) },
   ].filter((f) => !!f);
 
-  const builderHref = `/documents/${doc.id}/builder`;
+  const builderHref = `/documents/${doc.id}/builder?kind=template`;
   const missing =
     roles.length === 0
       ? "It has no roles yet. Add who signs and place their fields in the builder."
@@ -133,7 +133,7 @@ export default async function TemplateView({
                   roles={roles.map((r) => ({ roleName: r.roleName, duty: r.duty }))}
                 />
                 <Link href={builderHref} className="fx-btn">
-                  Edit in builder
+                  Edit template
                 </Link>
                 {!onPlayground && (
                   <Link href={`/documents/${doc.id}/bulk`} className="fx-btn">
@@ -145,7 +145,7 @@ export default async function TemplateView({
             ) : (
               <>
                 <Link href={builderHref} className="fx-btn fx-btn-primary">
-                  Finish in the builder
+                  Finish template
                 </Link>
                 {canAct && <DocumentActions docId={doc.id} title={doc.title} status={doc.status} kind={doc.kind} canRemove={canRemove} inUse={inUseWords(usage)} />}
               </>

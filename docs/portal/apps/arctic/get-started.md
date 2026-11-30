@@ -30,7 +30,8 @@ what it wrote.
 ## Let it in
 
 1. Join the call yourself.
-2. When the meeting page shows **Admit the bot in your meeting** (or the Zoom or Teams version of it), admit the
+2. When the status reads **Waiting to be admitted**, the meeting page shows **Admit the bot in your meeting** (on Zoom
+   **Admit the bot from the Zoom waiting room**, on Teams **Admit the bot from the Teams lobby**). Admit the
    notetaker from the call's waiting room or lobby. On Teams it waits under Suspected threats.
 3. Read the chat in the call: the notetaker says it is recording and transcribing, and how to stop the video or make it
    leave.

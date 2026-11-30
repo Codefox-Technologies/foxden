@@ -36,6 +36,15 @@ describe("oauth cookie", () => {
   });
 });
 
+describe("the invitation a sign-in started from", () => {
+  it("round-trips an invitation token, and drops anything not shaped like one", () => {
+    expect(unpackOauthState(packOauthState({ state: "s", nonce: "n", next: null, invite: "Ab-_9" }))?.invite).toBe("Ab-_9");
+    for (const invite of ["", "../x", "a b", 7, "x".repeat(129)]) {
+      expect(unpackOauthState(JSON.stringify({ state: "s", nonce: "n", next: null, invite }))).not.toHaveProperty("invite");
+    }
+  });
+});
+
 describe("the photo import's purpose", () => {
   it("round-trips a photo import with whose photo it is", () => {
     const raw = packOauthState({ state: "s", nonce: "n", next: "/profile", purpose: "photo", identityId: "idn_1" });

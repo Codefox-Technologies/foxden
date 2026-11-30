@@ -87,11 +87,13 @@ restore:
   # restored rows unreadable (soft-launch test, 24 Nov 2026). On a new box the
   # operator carries the old value across, as the recovery docs say.
   # POSTGRES_PASSWORD stays with the archive (see fennec's reasoning).
-  regenerateSecrets:
-    # A pairing with this box's own sidecar; the new box's first update re-pairs.
-    - UPDATER_SECRET
-    # The runtime login's: restore.sh's `up -d` runs migrate, which sets it again.
-    - PAMPAS_DB_APP_PASSWORD
+  # Nothing box-local is regenerated either. UPDATER_SECRET and
+  # PAMPAS_DB_APP_PASSWORD were minted on this box by `foxden init`, no archive
+  # carries them, and the running containers already hold them; restore.sh's
+  # `up -d` runs migrate, which sets this .env's password on the role again. A
+  # new value written after restore.sh had started the stack parted .env from
+  # the updater and the role until a restart by hand (recovery drill, 26 Nov 2026).
+  regenerateSecrets: []
   providerHandoff:
     - name: "Codefox Admin sign-in client"
       note: "only if CODEFOX_AUTH_ISSUER is set: point Admin's PAMPAS_ORIGIN (or its CODEFOX_APEX) at https://forms.<new-domain>; Admin registers Pampas' sign-in callback from that origin, and refuses every sign-in until it moves."
@@ -248,7 +250,7 @@ env:
 # answers for a host-side `docker login` only; the updater sidecar needs it in
 # .env, so it is the UPDATER_REGISTRY_* rows above now.)
 unmanaged:
-  # Turns publishing new public forms, off only on the public demo suite (products/cloud/playground): a normal install leaves it unset.
+  # Turns publishing new public forms, off only on the public demo suite: a normal install leaves it unset.
   - PAMPAS_PUBLIC_FORMS
   # The suite bug-report button. The secret is generated once on the Pulse box
   # (BUG_INTAKE_SECRET) and pasted into every product, so foxden cannot mint it

@@ -98080,7 +98080,7 @@
     "Help/Help": {
       "component": "Help",
       "module": "Help",
-      "comment": "Page help with shortcut sections and the instance's documentation link or an honest missing-site message.",
+      "comment": "Page help with shortcut sections and a link to the instance's docs, or the public docs when it sets none.",
       "props": [
         {
           "name": "about",
@@ -98111,7 +98111,7 @@
           "type": "string | null | false",
           "required": false,
           "default": null,
-          "comment": "The instance's docs site (an absolute URL); unset or blank, Help says so. `false` draws no docs line at all (a shared playground, where nobody runs the instance).",
+          "comment": "The instance's docs site (an absolute URL); unset or null, the public docs (https://docs.codefox.ai). `false` draws no docs line at all (an internal tool, or a shared playground).",
           "native": false
         },
         {

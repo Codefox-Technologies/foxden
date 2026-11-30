@@ -308,7 +308,7 @@ export default async function DocumentDetailPage({
               {/* One filled control per page. */}
               {canChange && doc.status === "draft" && (
                 <Link href={`/documents/${doc.id}/builder`} className="fx-btn fx-btn-primary">
-                  Edit in builder
+                  Edit document
                 </Link>
               )}
               {canChange && <DocumentActions docId={doc.id} title={doc.title} status={doc.status} kind={doc.kind} canRemove={canRemove} />}

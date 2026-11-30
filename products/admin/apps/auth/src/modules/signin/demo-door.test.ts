@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 /**
  * The demo door hands the console to whoever presses it, so nothing that sets up a real console may ever
  * turn it on: not Admin's production compose and not `foxden init`'s manifest. Only the playground's
- * shared demo (products/cloud/playground/suite.compose.yml) names it.
+ * shared demo (its suite compose) names it.
  */
 const read = (relative: string) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), "utf8");
 

@@ -76,7 +76,7 @@ export function ProfileFrame({
     // `AuthShell`'s ground and card, under the console's own name (the FOXDEN ADMIN lockup, as on sign-in) rather
     // than the bare Codefox wordmark: the profile is Admin's page, reached from Admin's own menu.
     <main className="fx-screen auth-stage px-4 pt-12 pb-20">
-      <AuthChrome />
+      <AuthChrome fallback={back?.href} />
       <div className={`w-full ${wide ? "max-w-4xl" : "max-w-md"} min-w-0 wrap-anywhere`}>
       <div className="mb-4 flex justify-center"><ProductLockup app="management" height={28} /></div>
       <Card className="auth-card relative">{fox ?? <Fox moment="perched" welcomeBack className="fx-screen-fox" />}<CardBody>

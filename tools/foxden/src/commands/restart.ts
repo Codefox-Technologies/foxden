@@ -13,8 +13,11 @@
  * of downtime: for a question compose already answers in one (`up -d a b`). So
  * the question is plural wherever the operator is: the picker's last row opens a
  * multi-select, and the flag and positional both take a list.
- * The updater sidecar is left out of "the whole stack" (named, it is recreated),
- * and nothing is recreated while it is mid-update: it owns that update's rollback.
+ * The updater sidecar is left out of the forced recreate of "the whole stack"
+ * (named, it is recreated), and nothing is recreated while it is mid-update: it
+ * owns that update's rollback. It reads `.env` only when it starts, so after the
+ * stack it gets a plain `up -d`: compose recreates it only when its settings
+ * changed, and says nothing to it while an update runs.
  */
 import { QUICK_TIMEOUT_MS } from "../ports/runner.ts";
 import { productOrRefuse } from "../product.ts";
@@ -344,7 +347,7 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
       console.log(`  ${glyph} install dir  ${installDir}`);
       console.log(`  ${glyph} recreates    ${affected.length > 0 ? affected.join(", ") : "(docker lists no services)"}`);
       if (parsed.services === undefined && updaterService && listed.services.includes(updaterService)) {
-        console.log(`  ${glyph} leaves out   ${updaterService} (foxden restart ${updaterService} recreates it)`);
+        console.log(`  ${glyph} then         ${updaterService}, recreated only if its settings in .env changed (foxden restart ${updaterService} --product ${manifest.id} forces it)`);
       }
       console.log(`  ${glyph} health gate  ${parsed.wait ? manifest.health.url : "not awaited (--no-wait)"}`);
       console.log(paint(caps, "foxden restart: --dry-run: nothing was recreated.", "dim"));
@@ -380,6 +383,8 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
   );
   climb.start("recreate");
   const upArgv = [...baseArgv, "up", "-d", "--force-recreate"];
+  /** The whole stack's run, with the updater among its services: it is brought up to `.env` after the rest. */
+  let updaterInStack = false;
   // `up -d --force-recreate web worker`: compose recreates both in one call, so
   // one health gate covers what used to be two runs and two windows of downtime.
   if (parsed.services !== undefined) upArgv.push(...parsed.services);
@@ -390,8 +395,9 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
       climb.fail("recreate", `docker could not list ${manifest.name}'s services`);
       return framedListFailure("compose config failed", config);
     }
-    const stack = config.stdout.split("\n").map((l) => l.trim()).filter((svc) => svc !== "" && svc !== updaterService);
-    upArgv.push(...stack);
+    const listed = config.stdout.split("\n").map((l) => l.trim()).filter((svc) => svc !== "");
+    updaterInStack = listed.includes(updaterService);
+    upArgv.push(...listed.filter((svc) => svc !== updaterService));
   }
   const up = await runner.run(upArgv, { env });
   if (up.code !== 0) {
@@ -407,12 +413,42 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
     );
   }
 
+  // The updater reads `.env` only when it starts, so a value changed since (a restore's or a `config set`'s) left
+  // it deaf to the app (recovery drill: doctor's "the updater did not answer" until a restart by hand).
+  // Plain `up -d`, never --force-recreate: compose recreates it only when its settings differ from what it runs
+  // with, and the journal is asked again first, since an update can start at any hour and the updater owns its
+  // rollback. Left as it was, the run says so and how to apply it.
+  let updaterLeft: string | null = null;
+  if (updaterInStack && updaterService) {
+    const busyNow = await updateInFlight(runner, fs, manifest, installDir);
+    const brought = busyNow ? null : await runner.run([...baseArgv, "up", "-d", "--no-deps", updaterService], { env });
+    if (busyNow) updaterLeft = `an update started meanwhile (${busyNow.state})`;
+    else if (brought && brought.code !== 0) updaterLeft = `docker could not bring it up on the current .env (exit ${brought.code})`;
+  }
+  const updaterDoc = updaterLeft ? { updaterLeft } : {};
+  const tellUpdater = (): void => {
+    if (!updaterLeft || parsed.json) return;
+    note(
+      paint(
+        caps,
+        `foxden restart: ${updaterService} was left as it was, ${updaterLeft}; it reads .env only when it starts.\n` +
+          `  → foxden restart ${updaterService} --product ${manifest.id}   once \`foxden status\` shows no update running`,
+        "warn",
+      ),
+      undefined,
+      caps,
+    );
+  };
+
   climb.done("recreate");
 
   if (!parsed.wait) {
     climb.skip("health", "not awaited (--no-wait)");
-    if (parsed.json) emitJson({ ok: true, target, healthy: null });
-    else console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${target} recreated (health not awaited)`);
+    if (parsed.json) emitJson({ ok: true, target, healthy: null, ...updaterDoc });
+    else {
+      console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${target} recreated (health not awaited)`);
+      tellUpdater();
+    }
     return 0;
   }
 
@@ -435,9 +471,10 @@ async function runRestart(args: string[], deps: RestartDeps): Promise<number> {
   else climb.fail("health", `${manifest.health.url} did not answer within ${Math.round(HEALTH_TIMEOUT_MS / 1000)}s`);
 
   if (parsed.json) {
-    emitJson({ ok: healthy, target, healthy, version: health.version, seconds });
+    emitJson({ ok: healthy, target, healthy, version: health.version, seconds, ...updaterDoc });
     return healthy ? 0 : 1;
   }
+  tellUpdater();
   if (healthy) {
     const version = health.version ? paint(caps, `  serving ${health.version}`, "dim") : "";
     console.log(`${paint(caps, symbol(caps, "ok"), "ok")} ${target} is back, healthy after ${seconds}s${version}`);

@@ -46,6 +46,7 @@ import {
   archiveDocumentAction,
   createDocumentAction,
   deleteDocumentAction,
+  editRecipientAction,
   restoreDocumentAction,
   sendDocumentAction,
   updateSendSettingsAction,
@@ -189,6 +190,33 @@ describe("dashboard server actions", () => {
       h: 0.04,
     });
     expect(res.error).toMatch(/out of page bounds/);
+  });
+
+  // #1065 and #1049: Templates' own upload makes a template and stays in Templates, and the builder names its roles.
+  it("uploads a PDF as a template and renames its roles from the builder", async () => {
+    const fd = new FormData();
+    fd.set("title", "Referral agreement");
+    fd.set("kind", "template");
+    fd.set("pdf", new File([new Uint8Array(await pdfBytes())], "referral.pdf", { type: "application/pdf" }));
+    const url = await expectRedirect(() => createDocumentAction({}, fd));
+    const id = url.match(/^\/documents\/(doc_\w+)\/builder\?kind=template$/)?.[1];
+    expect(id).toBeDefined();
+    expect((await getDocument(db, id!))!.kind).toBe("template");
+
+    const { recipient } = await addRecipientAction(id!, {
+      name: "Partner",
+      email: "partner@corsac.test",
+      role: "signer",
+      roleName: "Referral partner",
+    });
+    expect(recipient!.roleName).toBe("Referral partner");
+    const edited = await editRecipientAction(id!, recipient!.id, {
+      name: "Partner",
+      email: "partner@corsac.test",
+      roleName: "Counterparty signatory",
+    });
+    expect(edited.error).toBeUndefined();
+    expect(edited.recipient!.roleName).toBe("Counterparty signatory");
   });
 
   it("redirects to /login without a session", async () => {

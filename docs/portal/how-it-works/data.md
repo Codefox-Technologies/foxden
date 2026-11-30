@@ -60,8 +60,8 @@ Nothing below happens until you set it up, except Corsac's timestamps, the conta
 
 | Where it goes | What is sent | When |
 |---|---|---|
-| The AI providers you add in Admin (Anthropic, OpenAI, Google, Groq, xAI, DeepSeek, Moonshot, OpenRouter, Voyage AI) | The text of each AI request, the audio of Fennec's and Cape's calls for transcription, and the text of Cape's spoken prompts. Every app's AI goes through Admin; no app holds a provider key. | Only after an Owner adds a provider key. With none, AI is off in every app. See [Turn on AI](/run-your-company/ai). |
-| Your email service (Resend, or your own SMTP server in the apps that offer it) | The emails the apps send: sign-in links, invitations, signing requests, notifications. | Once email is set up. See [Set up email](/self-host/email). |
+| The AI providers you add in Admin (Anthropic, OpenAI, Google, Groq, xAI, DeepSeek, Moonshot, OpenRouter, Voyage AI) | The text of each AI request, the audio of Fennec's and Cape's calls for transcription, and the text of Cape's spoken prompts. Every app's AI goes through Admin; no app holds a provider key. | Only after an Owner adds a provider key. With none, AI is off in every app. See [Turn on AI and watch what it costs](/run-your-company/ai). |
+| Your email service (Resend, or your own SMTP server in the apps that offer it) | The emails the apps send: sign-in links, invitations, signing requests, notifications. | Once email is set up. See [Set up outgoing email](/self-host/email). |
 | Google and Microsoft | Sign-in at Admin, and, for each person who connects an account, reads of their calendar, mail or directory profile. In Arctic, a person who imports from Google Drive also lets it read the Drive files they import. Only a person who turns on booking links gives an app the right to write calendar events. | Once you add a Google or Microsoft client and people connect. |
 | Meeting platforms | Arctic's notetaker joins the meetings it is asked to record. | When a person sends it to a meeting. |
 | Video sites and link hosts | Arctic fetches the YouTube, Vimeo or Loom video, or the media file, behind a link a person imports. Only the address is sent. | When a person imports a link. |
@@ -77,4 +77,4 @@ address service to create the DNS records, and the server renews the address eve
 
 - [Identity and access](/how-it-works/identity-and-access)
 - [Vulpes as the file store](/how-it-works/file-store)
-- [Secure your server](/self-host/secure)
+- [Keys, secrets and access](/self-host/secure)

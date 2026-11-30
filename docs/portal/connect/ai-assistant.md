@@ -92,7 +92,7 @@ that service yourself, a moment ago.
 
 ## Approve the connection
 
-When you sign in, Admin shows a page headed with your assistant's name and **wants to connect to all your Codefox
+When you sign in, Admin shows a page headed with your assistant's name and **wants to connect to all your Foxden
 apps**. It lists:
 
 - the account the assistant will act as;
@@ -143,7 +143,7 @@ If the page lists it under **Not yet**, you have access but the assistant cannot
 
 You can also ask the assistant to call `foxden_status`: it names each app it cannot reach and why.
 
-### The approval page says "This account has no Codefox apps to connect"
+### The approval page says "This account has no Foxden apps to connect"
 
 The account you signed in with has no access to any app. Ask your Owner for access, or select **Use a different
 account**.

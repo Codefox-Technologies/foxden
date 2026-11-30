@@ -35,14 +35,20 @@ export async function GET(request: Request) {
     // Domain and code only. An email that reached a refusal is still somebody's
     // address, and the container log is not where it needs to be.
     console.warn(`[signin] email refused ${result.refusal}: ${result.detail}`);
+    // The mailbox was proven, with no level in Admin: the person keeps the session a product's sign-in would give
+    // them, and the refusal page names them, opens their own products and offers a sign-out (as `sso-callback.ts`).
+    if (result.refusal === "no_console_access" && result.identity) await startSession(request, result.identity.id);
     return back(`/signin?refused=${result.refusal}`);
   }
 
-  const token = await createSession(db, result.identity.id, {
+  await startSession(request, result.identity.id);
+  return back(next ?? "/");
+}
+
+async function startSession(request: Request, identityId: string): Promise<void> {
+  const token = await createSession(db, identityId, {
     ip: clientIp(request, { hop: "first" }) ?? null,
     userAgent: request.headers.get("user-agent"),
   });
   await setSessionCookie(token);
-
-  return back(next ?? "/");
 }

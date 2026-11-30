@@ -879,8 +879,8 @@ const saveAsTemplateTool: Handler = async (ctx, args) => {
               "from it stays test-mode and mails no real counterparty: capture a live " +
               "document to go live. "
             : "") +
-          "Role names were taken from the source recipients' names: rename them with " +
-          "set_template_role so binding keys read as roles, not people.",
+          "Roles are named for what they do (Signer, Signer 2, CC): rename them with " +
+          "set_template_role to say who each is to the deal (e.g. Counterparty signatory).",
       }),
     );
   } catch (e) {
@@ -3320,7 +3320,7 @@ export const corsacToolset: McpToolset = [
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       description:
         "Copy a document you own (any status) into a new reusable TEMPLATE. Each recipient " +
-        "becomes a role named after them (rename with set_template_role); fields and send " +
+        "becomes a role named for what it does, e.g. Signer 1, Signer 2, CC (rename with set_template_role); fields and send " +
         "settings are copied; signatures and signing state are not. A test-mode document " +
         "gives a test-mode template. The source document is untouched. Returns the templateId, its roles and fieldCount.",
       inputSchema: {

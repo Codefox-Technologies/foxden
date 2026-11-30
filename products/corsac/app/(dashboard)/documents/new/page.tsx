@@ -7,19 +7,23 @@ import NewDocumentForm from "./NewDocumentForm";
 
 export const metadata: Metadata = { title: "New document" };
 
-/** Session-guarded server shell: the head band (canon 4), then the centred upload card, a client child. */
-export default async function NewDocumentPage() {
+/**
+ * Session-guarded server shell: the head band (canon 4), then the centred upload card, a client child.
+ * `?kind=template` is Templates' own upload (#1065): the PDF becomes a template, and the page stays in Templates.
+ */
+export default async function NewDocumentPage({ searchParams }: { searchParams: Promise<{ kind?: string }> }) {
   await requirePageUser();
+  const template = (await searchParams).kind === "template";
   return (
     <main className={styles.main}>
       <HeadBand composition="workspace" className={styles.band}>
         <PageHeader
-          back={{ href: "/documents", label: "Documents" }}
-          title="Upload document"
-          description="Start a document from a PDF."
+          back={template ? { href: "/documents?kind=template", label: "Templates" } : { href: "/documents", label: "Documents" }}
+          title={template ? "New template" : "Upload document"}
+          description={template ? "Start a template from a PDF: every draft made from it starts with its pages, roles and fields." : "Start a document from a PDF."}
         />
       </HeadBand>
-      <NewDocumentForm />
+      <NewDocumentForm kind={template ? "template" : "document"} />
     </main>
   );
 }

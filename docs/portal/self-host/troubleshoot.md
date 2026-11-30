@@ -53,7 +53,7 @@ the one dimension that is short. Resize the server, free disk space, or install 
 
 ### ghcr.io cannot be reached
 
-`could not reach https://ghcr.io/v2/ over HTTPS`. The app images come from there. Allow outbound HTTPS (port 443) to
+`could not reach https://ghcr.io/v2/`. The app images come from there. Allow outbound HTTPS (port 443) to
 `ghcr.io` in your network or the provider's firewall.
 
 ### Docker is too old
@@ -83,7 +83,8 @@ or install from your computer with `foxden init --host <server>:<port>`.
 ### The registry refused the login
 
 `foxden init: the registry rejected those credentials.` The registry username or pull token is wrong or expired. Get a
-new token from whoever gave you the first, then run `foxden init --resume`. Leave both blank for public images.
+new token from whoever gave you the first, then run `foxden init --resume`. Leave both blank for public images: the
+server then pulls without signing in.
 
 ### An app did not report healthy
 
@@ -116,7 +117,7 @@ The hand-over screen says `... did not answer over https`. The apps run; the cer
 `foxden doctor` says `Admin is installed but its control service is not running: the console can show server settings
 and change none`. Admin's **Server** pages show what is set, without buttons. Run `foxden update --product admin`,
 which puts the control service back, then reload Admin. If the control socket is left behind, `foxden doctor` says
-`the control socket ... exists but ... is running` instead, and Admin shows **The server is not answering Admin**; the
+`the control socket ... exists but neither Admin's control container nor the ... unit is running` instead, and Admin shows **The server is not answering Admin**; the
 same `foxden update --product admin` fixes it.
 
 ### An app refuses to start after handing its people to Admin
@@ -127,8 +128,9 @@ with `foxden config set PEOPLE_MANAGED_BY <app> --product <app>`.
 
 ### A shared setting differs between apps
 
-`foxden doctor` says an app's settings `differ from /etc/foxden/suite.env`, or that `suite.env` holds a setting the
-app does not. Run `foxden suite sync` to copy the shared value in (`--force` to replace the app's own).
+`foxden doctor` says `/etc/foxden/suite.env holds ... but <App>'s .env does not`, or that an app `has its own ...,
+different from ... in /etc/foxden/suite.env`. Run `foxden suite sync` to copy the shared value in (`--force` to
+replace the app's own).
 
 ### Arctic's notetaker is signed out
 

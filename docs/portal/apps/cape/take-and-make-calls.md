@@ -51,7 +51,7 @@ minute.
 | 1 to 9, then letters | Choose a wrap-up outcome (each outcome shows its key) |
 | Esc | Dismiss |
 
-**Caller's voice** is a slider, from **Quieter** to **Louder** in dB, that you can move while a call runs; the arrow
+**Caller’s voice** is a slider, from **Quieter** to **Louder** in dB, that you can move while a call runs; the arrow
 keys move it a step and Page Up and Page Down ten. It is also in the console's sound tools while you wait.
 
 The keypad sends tones, for example to an automated menu. A caller on hold for an hour goes back to the queue. On some

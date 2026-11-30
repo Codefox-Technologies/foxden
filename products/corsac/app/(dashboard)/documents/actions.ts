@@ -145,13 +145,16 @@ export async function createDocumentAction(
   const user = await requireUser();
   const title = String(formData.get("title") ?? "").trim();
   const file = formData.get("pdf");
-  if (!title) return { error: "Give the document a title", field: "title" };
+  // Templates' own upload (#1065) makes a template straight from the PDF and keeps the rail on Templates.
+  const kind = formData.get("kind") === "template" ? "template" : "document";
+  if (!title) return { error: kind === "template" ? "Give the template a name" : "Give the document a title", field: "title" };
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a PDF file", field: "pdf" };
   let id: string;
   try {
     ({ id } = await createDocument(db, {
       ownerId: user.id,
       title,
+      kind,
       pdf: { bytes: Buffer.from(await file.arrayBuffer()), filename: file.name },
       actor: { name: user.name, email: user.email },
     }));
@@ -159,7 +162,7 @@ export async function createDocumentAction(
     return e instanceof InvalidPdfError ? { error: e.message, field: "pdf" } : { error: errorMessage(e) };
   }
   revalidatePath("/documents");
-  redirect(`/documents/${id}/builder`);
+  redirect(kind === "template" ? `/documents/${id}/builder?kind=template` : `/documents/${id}/builder`);
 }
 
 export async function addRecipientAction(
@@ -180,11 +183,12 @@ export async function addRecipientAction(
 export async function editRecipientAction(
   docId: string,
   recipientId: string,
-  patch: { name?: string; email?: string },
+  patch: { name?: string; email?: string; roleName?: string },
 ): Promise<{ recipient?: RecipientRow; error?: string }> {
   const g = await requireRecipientAccess(recipientId);
   if ("error" in g) return { error: g.error };
   try {
+    // A template role's name rides along (#1049): one transaction with the contact.
     const recipient = await editRecipient(db, recipientId, patch, { name: g.name, email: g.email });
     revalidateDoc(docId);
     return { recipient };
@@ -472,7 +476,7 @@ export async function templatizeAction(docId: string, title?: string): Promise<{
     return { error: errorMessage(e) };
   }
   revalidatePath("/documents");
-  redirect(`/documents/${templateId}`);
+  redirect(`/documents/${templateId}?kind=template`);
 }
 
 export async function instantiateAction(

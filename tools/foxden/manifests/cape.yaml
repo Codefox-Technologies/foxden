@@ -85,12 +85,14 @@ restore:
   # makes cape_app and its grants (roles are not in a -Fc dump).
   script: deploy/restore.sh
   # NOT APP_SECRET: it seals stored documents and the phone account saved in
-  # Cape's Settings › Provider; a new one opens neither. The three below pair this box
-  # with itself only.
-  regenerateSecrets:
-    - UPDATER_SECRET
-    - CAPE_ENGINE_SECRET
-    - CAPE_DB_APP_PASSWORD
+  # Cape's Settings › Provider; a new one opens neither. Nor UPDATER_SECRET,
+  # CAPE_ENGINE_SECRET or CAPE_DB_APP_PASSWORD: they pair this box with itself
+  # only, `foxden init` minted them here, no archive carries them, and the
+  # running containers already hold them (restore.sh's migrate sets this .env's
+  # password on cape_app again). A new value written after restore.sh had
+  # started the stack parted .env from the updater and the role until a restart
+  # by hand (recovery drill, 26 Nov 2026).
+  regenerateSecrets: []
   providerHandoff:
     - name: "Phone numbers and webhooks"
       note: "point the TeXML / voice application's webhooks at https://calls.<new-domain>; until then calls ring the old box. For Telnyx, Cape's Settings › Provider repairs them; for Twilio it re-attaches numbers to Cape, and the two TwiML Apps' URLs are changed in the Twilio Console."

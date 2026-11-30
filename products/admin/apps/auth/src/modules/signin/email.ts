@@ -269,6 +269,7 @@ export async function signInWithEmail(db: Db, rawEmail: string, identityOnly = f
       ok: false,
       refusal: "no_console_access",
       detail: `${email} has no management grant.`,
+      identity,
     };
   }
 

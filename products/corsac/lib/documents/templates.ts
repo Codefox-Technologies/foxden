@@ -1,12 +1,12 @@
-import { and, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { appendEvent, type EventActor } from "@/lib/audit/log";
 import type { Db, DbOrTx } from "@/lib/db/client";
 import { documents, fields, recipients, users } from "@/lib/db/schema";
 import { newId } from "@/lib/ids";
 import { getObject, putObject } from "@/lib/storage";
 import { addField, type FieldType } from "./fields";
-import { addRecipient } from "./recipients";
-import type { RecipientRole } from "./roles";
+import { addRecipient, assertNoQueuedBulk } from "./recipients";
+import { ROLE_LABELS, type RecipientRole } from "./roles";
 import { InvalidStateError } from "./service";
 import { playgroundOn } from "@/lib/playground";
 import type { TemplateUsage } from "./template-view";
@@ -22,8 +22,8 @@ async function requireDocumentRow(tx: DbOrTx, id: string): Promise<DocumentRow> 
 
 /**
  * Deep-copies a document (any status) into a fresh `kind: 'template'`.
- * Recipients become placeholders: contact and role are kept, `roleName` is set
- * to the recipient's name, and no credential or lifecycle state crosses over —
+ * Recipients become placeholders, every one of them (CCs too): contact and role
+ * are kept, `roleName` names the role (`placeholderRoleNames`), and no credential or lifecycle state crosses over:
  * instantiation re-mints tokens. Fields are copied re-pointed at the new
  * placeholder ids, and the source PDF is copied to the template's own key.
  */
@@ -38,7 +38,12 @@ export async function templatize(
       throw new InvalidStateError(`only documents can be templatized: ${docId}`);
     if (!source.sourceFileKey)
       throw new InvalidStateError(`document has no source PDF: ${docId}`);
-    const srcRecipients = await tx.select().from(recipients).where(eq(recipients.documentId, docId));
+    // In the order every screen lists them (getDocumentDetail's), so "Signer 1" is the one shown first.
+    const srcRecipients = await tx
+      .select()
+      .from(recipients)
+      .where(eq(recipients.documentId, docId))
+      .orderBy(asc(recipients.orderIndex));
     const srcFields = await tx.select().from(fields).where(eq(fields.documentId, docId));
 
     const templateId = newId("doc");
@@ -70,19 +75,15 @@ export async function templatize(
 
     // Raw inserts by design: addRecipient would mint a signing token, and
     // placeholders must carry none. Every value is a straight copy of an
-    // already-validated row, plus roleName. Role names are the binding keys
-    // instantiation matches on, so they are trimmed and de-duplicated here
-    // (namesake recipients get a numeric suffix) — a template with two
-    // identical role names can never be instantiated.
+    // already-validated row, plus roleName: the binding key instantiation
+    // matches on, named for what the role does ("Signer 2", "CC"), never for
+    // who filled it on the source (#1049). The contact stays as the
+    // placeholder's default; the sender renames a role in the builder.
     const placeholderIdBySourceId = new Map<string, string>();
-    const takenRoleNames = new Set<string>();
+    const roleNames = placeholderRoleNames(srcRecipients);
     for (const r of srcRecipients) {
       const id = newId("rcp");
       placeholderIdBySourceId.set(r.id, id);
-      const base = r.name.trim() || "Role";
-      let roleName = base;
-      for (let n = 2; takenRoleNames.has(roleName); n++) roleName = `${base} (${n})`;
-      takenRoleNames.add(roleName);
       await tx.insert(recipients).values({
         id,
         documentId: templateId,
@@ -92,7 +93,7 @@ export async function templatize(
         orderIndex: r.orderIndex,
         signingToken: null,
         authMethod: withoutAccessCode(r.authMethod),
-        roleName,
+        roleName: roleNames.get(r.id)!,
       });
     }
 
@@ -122,6 +123,32 @@ export async function templatize(
     await appendEvent(tx, { documentId: templateId, type: "created", payload: { kind: "template" }, actor: opts.actor });
     return { templateId };
   });
+}
+
+/**
+ * A template role's name, from what the recipient does on the source: "Signer"
+ * when there is one signer, "Signer 1", "Signer 2" in signing order when there
+ * are more, and likewise "Approver", "Viewer" and "CC". Never the person's
+ * name: a template saved from an NDA asked every later draft for the person
+ * who signed the source (#1049). Unique by construction, so it is a binding key.
+ */
+export function placeholderRoleNames(
+  rows: { id: string; role: string; orderIndex: number | null }[],
+): Map<string, string> {
+  // Stable, and no orderIndex (parallel signing, CCs) ties: Infinity - Infinity would be NaN.
+  const last = Number.MAX_SAFE_INTEGER;
+  const ordered = [...rows].sort((a, b) => (a.orderIndex ?? last) - (b.orderIndex ?? last));
+  const total = new Map<string, number>();
+  for (const r of ordered) total.set(r.role, (total.get(r.role) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  const names = new Map<string, string>();
+  for (const r of ordered) {
+    const n = (seen.get(r.role) ?? 0) + 1;
+    seen.set(r.role, n);
+    const label = ROLE_LABELS[r.role as RecipientRole] ?? "Role";
+    names.set(r.id, total.get(r.role) === 1 ? label : `${label} ${n}`);
+  }
+  return names;
 }
 
 export interface TemplateRoleSelector {
@@ -189,6 +216,7 @@ export async function updateTemplateRole(
       if (!next) throw new InvalidStateError("the new role name must not be empty");
       if (placeholders.some((p) => p.id !== target.id && p.roleName === next))
         throw new InvalidStateError(`template already has a role "${next}"`);
+      if (next !== target.roleName) await assertNoQueuedBulk(tx, templateId);
       nextRoleName = next;
     }
     const [updated] = await tx

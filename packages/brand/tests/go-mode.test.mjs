@@ -135,6 +135,15 @@ test('rendered: rows, tooltips and Help agree, and sections sit in the nav in or
     assert.equal(listed.length, rows.length);
   });
 
+  await t.test('Help opens the public docs unless the product sets its own, and false draws no docs line', () => {
+    const docsLine = (docs) => render(h(Help, { about: h('p', null, 'Home'), shortcuts: [], docs, open: true })).match(/<p class="fx-help-docs">.*?<\/p>/)?.[0] ?? null;
+    const link = (href) => `<p class="fx-help-docs"><a href="${href}" target="_blank" rel="noreferrer">Read the docs</a></p>`;
+    assert.equal(docsLine(null), link('https://docs.codefox.ai/'));
+    assert.equal(docsLine(undefined), link('https://docs.codefox.ai/'));
+    assert.equal(docsLine('https://docs.example/'), link('https://docs.example/'));
+    assert.equal(docsLine(false), null);
+  });
+
   await t.test('at rest SuiteKeys draws no hint, so its markup is what it was', () => {
     assert.doesNotMatch(render(h(SuiteKeys, { destinations: rows, navigate: () => {} })), /fx-go-hint|data-fx-go/);
   });

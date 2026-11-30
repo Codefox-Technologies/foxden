@@ -85,7 +85,8 @@ export type SignInRefusal =
 
 export type SignInResult =
   | { ok: true; identity: IdentityRow; role: string; bootstrapped: boolean }
-  | { ok: false; refusal: SignInRefusal; detail: string };
+  /** `identity` only with `no_console_access`: who signed in, with no level in Admin. */
+  | { ok: false; refusal: SignInRefusal; detail: string; identity?: IdentityRow };
 
 /**
  * Steps 0–3 of a sign-in: **authenticate an identity, provision it if the
@@ -236,6 +237,7 @@ export async function signInWithSso(db: Db, sso: SsoIdentity): Promise<SignInRes
       ok: false,
       refusal: "no_console_access",
       detail: `${email} has no management grant.`,
+      identity,
     };
   }
 
@@ -490,7 +492,7 @@ export const REFUSAL_COPY: Record<SignInRefusal, { title: string; body: string }
   },
   no_console_access: {
     title: "This console is for Owners",
-    body: "Your address is recognised, but Foxden Admin's console is for Owners and the people an Owner lets view it, so you were not signed in here. To use an app, open it and sign in there: it brings you back through this page and into the app.",
+    body: "Your account is recognised, but Foxden Admin's console is for Owners and the people an Owner lets view it. Open one of your apps instead: it signs you in with the same account.",
   },
   email_belongs_to_another_account: {
     title: "That address is already in use",

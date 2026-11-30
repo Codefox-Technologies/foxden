@@ -84,5 +84,6 @@ export async function GET(request: Request) {
     request,
     { provider: "entra", subject: decision.subject, email: decision.email, name: decision.name, picture: null },
     stored.next,
+    stored.invite,
   );
 }

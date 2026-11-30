@@ -93,7 +93,14 @@ foxden backup offsite set --provider s3 --bucket company-backups --endpoint http
 
 `foxden` asks for the key pair, checks that it can list the bucket, and points every app at it. Use `--provider b2`
 for Backblaze B2. `--prefix` is the folder inside the bucket. `foxden backup offsite check` tests the destination
-again; `foxden backup offsite clear` stops the copy.
+again; `foxden backup offsite clear` stops the copy; `foxden backup offsite sync` points an app that has no
+destination (one added later, for example) at the one already set. `--region` gives a region, `--dry-run` runs the
+check and changes nothing, and `--no-check` saves the destination without listing the bucket. A destination you set
+by hand in an app's `.env` is kept unless you add `--force`. The folder is a path of up to 8 names made of letters,
+digits, dots, hyphens and underscores.
+
+In Admin, once a destination is saved the card offers **Change** and **Stop the copy**; stopping leaves what is already
+in the bucket as it is. The **Region** field is optional.
 
 In a script, pipe the key pair in as one JSON object with `--keys-stdin` and add `--yes`; for B2 the key ID is the
 `keyID` and the secret is the `applicationKey`:
@@ -170,8 +177,9 @@ Nothing checks Vulpes' off-site files on a schedule: the nightly backup checks t
 rclone cryptcheck /opt/library/backups/files/blobs library-files:/blobs --one-way
 ```
 
-Admin sets Cape's two under Server, Products, Cape (Recordings folder and Off-server copy of recordings). It does not
-set `LIBRARY_FILES_REMOTE`: set that one with the CLI on the server.
+Admin can set Cape's **Recordings folder** under **Server** › **Products** › **Cape**. It shows **Off-server copy of
+recordings** but never sets it, and never sets `LIBRARY_FILES_REMOTE`: any setting that names a remote is set with the
+CLI on the server.
 
 ## Back up now and check a backup
 
@@ -243,9 +251,9 @@ Then:
 2. Run `foxden init` with the same apps, the same domain and the same Owner email address. Run on the server without
    questions, it needs `FOXDEN_LOCAL=1`; see [Install Foxden](/self-host/install).
 3. Put each old passphrase file back in `/etc/foxden`, replacing the new one of the same name. A new passphrase does
-   not open old backups. Keep the new server's own `box.key`, `control.key` and `suite.env` there: the installer
-   wired this server's apps to each other and to Admin's control service from them, and the old ones would not
-   match.
+   not open old backups. Keep the new server's own `box.key` and `suite.env` there: the installer wired this
+   server's apps to each other from them, and the old ones would not match. (Admin's control service needs no file:
+   both ends work its key out from Admin's `APP_SECRET`, which step 4 puts back.)
 4. As root, edit each of these apps' `.env` and put back the old `APP_SECRET` from your copy, then restart the app
    with `foxden restart --product <app>` (in a script, add `--yes`). `foxden config` refuses to set it, because the
    installer makes it.

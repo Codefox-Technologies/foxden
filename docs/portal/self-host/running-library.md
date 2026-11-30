@@ -21,8 +21,7 @@ files too, its PDF renderer, and how its backup proves itself.
 | Services | `app`, `collab` (live editing), `extractor` (reads the text out of files), `renderer` (makes PDFs), `db`, `migrate`, `updater` |
 | Settings | [Vulpes settings](/reference/settings/library) |
 
-In some `foxden` output and on Admin's **Products** page, Vulpes is shown under an older name. `--product library`
-names it in every command.
+In `foxden` commands Vulpes is `library`: `--product library` names it in every command.
 
 ## The file store
 
@@ -99,7 +98,7 @@ file store as the app, so it needs the app's settings, which the `app` service a
 The flags:
 
 - `--as` is the email address of the person the import acts as. It is required, and that person has to be active in
-  Vulpes and **can manage** it. Anyone else gets `Only a manager imports.`, and nothing is written.
+  Vulpes and **can manage** it. Anyone else gets `Only a manager imports.` (`Only a manager imports an archive.` for the archive), and nothing is written.
 - `--from` is the Notion or Confluence export, and `--space` is the Vulpes space it goes into, by its slug or its
   name. The space is made when none matches. `--type` is the space type for a new space, and `--visibility` is
   `org`, `admins` or `private`; both default to what the space type says.

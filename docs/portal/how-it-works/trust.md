@@ -13,7 +13,7 @@ document, so you can judge what Foxden protects and what is left to you.
 
 Most of these safeguards are written once in shared code that every app uses, so the apps cannot drift apart. What
 stays with you is the server itself: who can log in to it, its firewall, and copies of its keys. See
-[Secure your server](/self-host/secure).
+[Keys, secrets and access](/self-host/secure).
 
 ## On the server
 
@@ -74,7 +74,7 @@ When a person imports an existing recording into Arctic, three safeguards apply:
 - **Each app keeps its own activity log**: who did what, to which record, and when.
 - **Admin shows them together.** Admin reads each app's log a page at a time and keeps a copy under **Workspace** ›
   **Activity**. The copy holds ids and the name of the action, never what a record said, so the people who may read
-  a record are still decided in the app. See [The activity log](/run-your-company/activity).
+  a record are still decided in the app. See [Read the activity log](/run-your-company/activity).
 - **Admin logs its own changes**, including every server action: who asked, and how it ended.
 - **Assistant calls are recorded twice**: by the app that ran the tool, and by Admin under **Workspace** ›
   **Assistants**.
@@ -97,7 +97,7 @@ destinations), each delivery:
 
 Admin's events carry ids and a few facts, never content: no transcript, note, email body, document text or name. A
 system that needs more reads it through the app with its own credentials, so the app's access rules apply. See
-[Send events to another system](/connect/events).
+[Receive suite events by webhook](/connect/events).
 
 ## The seal on signed documents
 
@@ -127,9 +127,9 @@ Anyone can check a sealed document, and Corsac checks timestamps from other auth
 - An operator can switch off the whole assistant gateway (`MCP_DISABLED`) or all AI (`LLM_GATEWAY_DISABLED`) in
   Admin's settings file.
 
-See [The AI gateway](/connect/gateway) and [Ask before acting](/connect/ask-before-acting).
+See [The AI gateway](/connect/gateway) and [Choose whether assistants ask before acting](/connect/ask-before-acting).
 
 ## Related
 
 - [Identity and access](/how-it-works/identity-and-access)
-- [Secure your server](/self-host/secure)
+- [Keys, secrets and access](/self-host/secure)

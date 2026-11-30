@@ -193,12 +193,12 @@ const IN_CONTRACT_NOT_PASSED: Record<string, Record<string, string>> = {
   management: { DATABASE_URL: "the owner's URL; compose builds each service's own inline" },
   pampas: {
     DATABASE_URL: "the owner's URL; compose builds each service's own inline",
-    PAMPAS_PUBLIC_FORMS: "set only by the public demo suite's own compose (products/cloud/playground)",
+    PAMPAS_PUBLIC_FORMS: "set only by the public demo suite's own compose",
   },
   cape: { CAPE_RECORDINGS_REMOTE: "read by deploy/backup.sh --recordings on the box" },
   library: {
     LIBRARY_FILES_REMOTE: "read by the box's backup script",
-    LIBRARY_PUBLIC_LINKS: "set only by the public demo suite's own compose (products/cloud/playground)",
+    LIBRARY_PUBLIC_LINKS: "set only by the public demo suite's own compose",
   },
   pulse: { GITHUB_APP_PRIVATE_KEY_PATH: "a host path the container cannot see; GITHUB_APP_PRIVATE_KEY carries the key inline" },
 };
@@ -346,7 +346,7 @@ describe("cape.yaml specifics (stage 11)", () => {
   test("never regenerates APP_SECRET on restore — it seals stored documents and the saved phone account", () => {
     const m = loadManifest("cape");
     expect(m.restore.regenerateSecrets).not.toContain("APP_SECRET");
-    expect([...m.restore.regenerateSecrets].sort()).toEqual(["CAPE_DB_APP_PASSWORD", "CAPE_ENGINE_SECRET", "UPDATER_SECRET"]);
+    expect(m.restore.regenerateSecrets).toEqual([]);
   });
   test("D33 is the founder's: nothing pins the phone network", () => {
     const m = loadManifest("cape");
@@ -542,10 +542,10 @@ describe("corsac.yaml specifics", () => {
   test("never regenerates APP_SECRET on restore — it wraps the seal key at rest", () => {
     // Pampas regenerates APP_SECRET on eject; Corsac must not — the seal certificate's
     // private half is ciphertext under it, so a new one unsigns every sealed artifact.
-    // A new box re-mints only the updater's pairing secret and the runtime login's
-    // password (migrate sets it again on the restored database).
+    // The updater's secret and the runtime login's password are this box's own and
+    // kept too (the restore-wide test below says why).
     const manifest = loadManifest("corsac");
-    expect([...manifest.restore.regenerateSecrets].sort()).toEqual(["CORSAC_DB_APP_PASSWORD", "UPDATER_SECRET"]);
+    expect(manifest.restore.regenerateSecrets).toEqual([]);
     expect(manifest.env.find((r) => r.key === "APP_SECRET")).toMatchObject({ kind: "generated", secret: true });
   });
 
@@ -584,11 +584,11 @@ describe("legacyInstallDirs", () => {
 describe("fennec.yaml specifics", () => {
   test("never regenerates APP_SECRET on restore — the database it restores is keyed by it", () => {
     // Stored Google tokens are encrypted under it and MCP keys hashed with it, so a
-    // restore under a new one would lock every user out of both. Only the worker's
-    // and the updater's pairings, and the runtime login's password (a cluster
-    // role the migrate one-shot remakes), are re-minted on a new box.
+    // restore under a new one would lock every user out of both. The worker's and
+    // the updater's pairings and the runtime login's password are this box's own and
+    // kept too (the restore-wide test below says why).
     const manifest = loadManifest("fennec");
-    expect(manifest.restore.regenerateSecrets).toEqual(["ACQUISITION_WORKER_SECRET", "UPDATER_SECRET", "FENNEC_DB_APP_PASSWORD"]);
+    expect(manifest.restore.regenerateSecrets).toEqual([]);
     expect(manifest.restore.providerHandoff.map((h) => h.key)).toContain("APP_SECRET");
   });
 
@@ -599,6 +599,18 @@ describe("fennec.yaml specifics", () => {
       upstreamPort: 3010,
       routes: [{ pathPrefix: "/mcp", upstreamPort: 3011 }],
     });
+  });
+});
+
+describe("restore keeps what the running stack holds", () => {
+  // Recovery drill: the re-key ran after restore.sh had started the stack, so
+  // every product's updater kept the old UPDATER_SECRET (doctor: "the updater did not
+  // answer") and the database role the old password, until a restart by hand. These
+  // values are this box's own, minted by `foxden init`, and no archive carries them.
+  test("no product re-keys its updater's secret, a runtime login's password or any other value", () => {
+    for (const id of MANIFEST_IDS) {
+      expect([id, loadManifest(id).restore.regenerateSecrets]).toEqual([id, []]);
+    }
   });
 });
 

@@ -81,14 +81,23 @@ When a check is red, open its log, fix the cause, and push again. The checks run
 
 The public repository is published from Foxden's source repository: every few hours on weekdays, an export copies
 the source's `main` into it. A pull request is not merged in the public repository itself. A maintainer reviews it
-and brings the change into the source repository, where it is checked again before it lands; the next export
-publishes it here.
+and brings it into the source repository with a command that applies your change on a branch there, with you as the
+commit's author under your GitHub noreply address (`<id>+<login>@users.noreply.github.com`), never the address on
+your commits. Everyone else who authored or co-authored a commit in your pull request is credited the same way when
+their GitHub account is known: a `Co-authored-by` line with a GitHub noreply address names it. It is checked again there before it lands, and the next export publishes it and credits you on its
+commit.
+
+A few files in the public copy are not exactly what the source holds: the export takes working dates out of code
+comments and rewrites a few other words, mostly in comments. A pull request
+that changes one of those files cannot be applied as it is; the maintainer makes the change in the source by hand.
+Files the public copy does not carry (`.foxden-export.json`, `.foxden-source.json`) cannot be changed by a pull
+request.
 
 ### New files need a rule
 
 The export publishes only files it has a rule for: a file is either included, or excluded with a reason (for example,
-because it might name a client or an internal host). When your pull request adds a file, name it in the description
-and say whether it belongs in the public copy, so the maintainer can add the rule.
+because it might name a client or an internal host). A file your pull request adds is included when the maintainer
+brings it in. If a new file should not be public, say so in the description.
 
 ## Licence
 

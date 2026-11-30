@@ -17,7 +17,7 @@ import { addField } from "@/lib/documents/fields";
 import { editRecipient } from "@/lib/documents/recipients";
 import { addRecipient } from "@/lib/documents/recipients";
 import { createDocument, getDocument, sendDocument } from "@/lib/documents/service";
-import { templatize } from "@/lib/documents/templates";
+import { templatize, updateTemplateRole } from "@/lib/documents/templates";
 import { newId } from "@/lib/ids";
 import { runTerminalSeal, runTimestamp } from "@/lib/seal/pipeline";
 import { getInstanceSettings } from "@/lib/settings";
@@ -120,7 +120,7 @@ beforeAll(async () => {
   draftId = await makeDoc(`Draft Memo ${MARK}`);
   testModeId = await makeDoc(`Test Rehearsal ${MARK}`, { testMode: true });
 
-  // A template via templatize: roleName = source recipient name.
+  // A template via templatize, its roles then named by the sender (templatize calls them "Signer" and "CC").
   const sourceId = await makeDoc(`Template Source ${MARK}`);
   const client = await addRecipient(db, sourceId, {
     name: "Client",
@@ -143,6 +143,8 @@ beforeAll(async () => {
     required: true,
   });
   ({ templateId } = await templatize(db, sourceId, { title: `Engagement Letter ${MARK}` }));
+  await updateTemplateRole(db, templateId, { roleName: "Signer" }, { newRoleName: "Client" });
+  await updateTemplateRole(db, templateId, { roleName: "CC" }, { newRoleName: "Observer" });
 });
 
 // Leave `users` as found (the auth suite bootstraps against an empty table)
@@ -1139,9 +1141,7 @@ describe("save_as_template", () => {
     expect(saved.title).toBe(`SOW (house) ${MARK}`);
     const roles = saved.roles as { role: string; type: string }[];
     expect(roles).toHaveLength(2); // signer AND cc both survive capture
-    expect(roles.map((r) => r.role)).toEqual(
-      expect.arrayContaining(["Alice Signer", "Carol CC"]),
-    );
+    expect(roles.map((r) => r.role)).toEqual(expect.arrayContaining(["Signer", "CC"]));
     expect(saved.fieldCount).toBe(2);
 
     // The capture is a template the other tools can see.
@@ -1187,7 +1187,7 @@ describe("set_template_role", () => {
     const renamed = payloadOf(
       await callTool(key, "set_template_role", {
         template_id: tplId,
-        role: "Ellis Carver",
+        role: "Signer",
         new_role: "Codefox Signatory",
       }),
     );
@@ -1255,7 +1255,7 @@ describe("set_template_role", () => {
 });
 
 describe("review fixes: capture fidelity, prefill, ordering, role addressing", () => {
-  it("save_as_template de-duplicates namesake roles and copies the reminder policy", async () => {
+  it("save_as_template names namesakes' roles apart and copies the reminder policy", async () => {
     const srcId = await makeDoc(`Namesakes ${MARK}`);
     await db
       .update(documents)
@@ -1274,16 +1274,16 @@ describe("review fixes: capture fidelity, prefill, ordering, role addressing", (
     const saved = payloadOf(await callTool(key, "save_as_template", { document_id: srcId }));
     const tplId = saved.templateId as string;
     const roles = (saved.roles as { role: string }[]).map((r) => r.role);
-    expect(roles).toEqual(expect.arrayContaining(["John Smith", "John Smith (2)"]));
+    expect(roles).toEqual(expect.arrayContaining(["Signer", "CC"]));
 
-    // The de-duplicated capture instantiates, and the instance carries the
+    // The capture instantiates, and the instance carries the
     // source's reminder policy and template lineage settings.
     const doc = payloadOf(
       await callTool(key, "create_document_from_template", {
         template_id: tplId,
         roles: [
-          { role: "John Smith", name: "J One", email: `j1-${MARK}@test.local` },
-          { role: "John Smith (2)", name: "J Two", email: `j2-${MARK}@test.local` },
+          { role: "Signer", name: "J One", email: `j1-${MARK}@test.local` },
+          { role: "CC", name: "J Two", email: `j2-${MARK}@test.local` },
         ],
       }),
     );

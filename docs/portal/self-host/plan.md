@@ -23,7 +23,7 @@ anything, and stops with the reason if the server does not fit.
 | Access | root, or a user with passwordless sudo. When you install from your own computer, SSH with a key. |
 | Docker | Engine 24.0 or newer, with the Compose plugin 2.20 or newer. On Ubuntu and Debian the installer adds Docker for you when it is missing. |
 | Inbound ports | 22 (or your SSH port), 80 and 443. Nothing else may already listen on 80 or 443. |
-| Outbound | HTTPS to `ghcr.io` (the app images), `download.docker.com` (Docker, when it is missing), Let's Encrypt (certificates), and any service you connect later, such as Resend for email. `checkip.amazonaws.com` once, to learn the server's public IP when DNS needs checking (skip it with `--no-ip-lookup`), and `admin.codefox.ai` from the machine that runs `foxden`. |
+| Outbound | HTTPS to `ghcr.io` (the app images), `download.docker.com` (Docker, when it is missing), Let's Encrypt (certificates), and any service you connect later, such as Resend for email. `checkip.amazonaws.com` once, to learn the server's public IP when DNS needs checking (skip it with `--no-ip-lookup`), and `github.com` and `api.github.com` from the machine that installs `foxden` and runs `foxden self-update`. |
 
 How much CPU, memory and disk depends on which apps you install. The smallest size of each app is on
 [Server sizes](/reference/sizing). Apps on the same server add up, disk included: three apps of 2 vCPU, 4 GB of

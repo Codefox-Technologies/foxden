@@ -34,6 +34,20 @@ export interface OauthState {
    */
   purpose?: "photo";
   identityId?: string;
+  /**
+   * The token of the invitation whose page started this sign-in. The callback refuses an account that is not the
+   * address it was issued to (`modules/signin/invitation-address.ts`). Not secret from this browser: it came from
+   * the address bar.
+   */
+  invite?: string;
+}
+
+/** An invitation token as this console mints them (base64url), and nothing longer than a token could be. */
+const INVITE_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** The `invite` a start route was given, when it is shaped like a token; anything else is no invitation. */
+export function inviteToken(value: unknown): string | undefined {
+  return typeof value === "string" && INVITE_TOKEN.test(value) ? value : undefined;
 }
 
 export function packOauthState(value: OauthState): string {
@@ -51,7 +65,7 @@ export function packOauthState(value: OauthState): string {
 export function unpackOauthState(raw: string | undefined): OauthState | null {
   const base = unpackState(raw, ["state", "nonce"]);
   if (!base) return null;
-  const { verifier, next, purpose, identityId } = JSON.parse(raw!) as Record<string, unknown>;
+  const { verifier, next, purpose, identityId, invite } = JSON.parse(raw!) as Record<string, unknown>;
   // Absent is fine (Google); present but not a non-empty string is not.
   if (verifier !== undefined && (typeof verifier !== "string" || !verifier)) return null;
   // A photo import names whose photo it is; anything else that claims to be one is refused whole.
@@ -61,6 +75,7 @@ export function unpackOauthState(raw: string | undefined): OauthState | null {
     ...(verifier ? { verifier } : {}),
     next: safeReturnPath(next),
     ...(purpose === "photo" ? { purpose: "photo" as const, identityId: identityId as string } : {}),
+    ...(inviteToken(invite) ? { invite: invite as string } : {}),
   };
 }
 

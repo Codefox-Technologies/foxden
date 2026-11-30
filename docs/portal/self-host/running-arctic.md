@@ -71,11 +71,11 @@ means Arctic could not do it alone: sign it in again on the same page.
   account. Once everyone can sign in, set `ARCTIC_BASIC_AUTH_GATE` to `off` to remove
   the gate.
 - **Your own single sign-on** (OpenID Connect, set with the `AUTH_OIDC_*` keys) adds a door beside the others. Set
-  `AUTH_OIDC_AUTO_START` to `on` and the sign-in page starts that door by itself, so someone already signed in to
+  `AUTH_OIDC_AUTO_START` to `on` in the `.env` file and the sign-in page starts that door by itself, so someone already signed in to
   your identity provider comes straight back signed in. It does nothing until the single sign-on is set, and a
   refusal is shown, not retried.
 - **To hide the Microsoft door** while the Microsoft client stays set for the calendar connection, set
-  `AUTH_MICROSOFT_SIGNIN` to `off`. Only the exact word `off` hides it; any other value leaves it as it was.
+  `AUTH_MICROSOFT_SIGNIN` to `off` in the `.env` file. Only the exact word `off` hides it; any other value leaves it as it was.
 
 After the install, open `<Arctic's address>/onboarding` to finish setting Arctic up and check your first transcript.
 See [Set up Arctic for your team](/apps/arctic/set-up-for-your-team).

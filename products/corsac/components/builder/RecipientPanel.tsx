@@ -4,7 +4,7 @@ import { addressWith, personLabel } from "@/lib/guest-label";
 import { useState, type FormEvent } from "react";
 import type { FieldRow, FieldType } from "@/lib/documents/fields";
 import type { AddRecipientInput, RecipientRow } from "@/lib/documents/recipients";
-import { isParticipantRole, RECIPIENT_ROLES, ROLE_LABELS, type RecipientRole } from "@/lib/documents/roles";
+import { isParticipantRole, nextRoleName, RECIPIENT_ROLES, ROLE_LABELS, type RecipientRole } from "@/lib/documents/roles";
 import { Person } from "@/packages/brand/react/Avatar";
 import { CardBody, CardHeader, SubHead } from "@/packages/brand/react/Card";
 import { Button, Card, Chip, IconButton, Select } from "@/packages/brand/react/controls";
@@ -24,6 +24,11 @@ import { TYPE_ICONS, TYPE_LABELS } from "./FieldPalette";
  * A signer with no fields is the one draft state that passes every control
  * here and then fails at send, so their card says so while the fix — pick
  * them under Placing for, click the page — is one click away.
+ *
+ * On a template a recipient is a role: its card leads with the role name
+ * ("Counterparty signatory"), which is what a draft made from it asks to be
+ * filled, and the add and edit forms name it (#1049). The contact is only
+ * the role's example.
  */
 export default function RecipientPanel({
   recipients,
@@ -35,6 +40,7 @@ export default function RecipientPanel({
   onEdit,
   onRemove,
   currentUser,
+  isTemplate = false,
 }: {
   recipients: RecipientRow[];
   hueOf: (email: string) => PersonHue | undefined;
@@ -44,15 +50,21 @@ export default function RecipientPanel({
   adding: boolean;
   onAddingChange: (open: boolean) => void;
   onAdd: (input: AddRecipientInput) => Promise<boolean>;
-  onEdit: (id: string, patch: { name: string; email: string }) => Promise<boolean>;
+  onEdit: (id: string, patch: { name: string; email: string; roleName?: string }) => Promise<boolean>;
   onRemove: (id: string) => void;
   /** The sender, offered as a one-click signer; null on templates, where a
    *  recipient is a role placeholder rather than a real person. */
   currentUser: { name: string; email: string } | null;
+  /** A template's recipients are roles: named, and renamed, here. */
+  isTemplate?: boolean;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [addingSelf, setAddingSelf] = useState(false);
+  // A template's add form: the role kind, and the role name it suggests until the sender types their own.
+  const [newRole, setNewRole] = useState<RecipientRole>("signer");
+  const [roleNameTyped, setRoleNameTyped] = useState<string | null>(null);
+  const suggestedRoleName = nextRoleName(newRole, recipients.map((r) => r.roleName));
 
   const signers = recipients.filter((r) => r.role === "signer");
   // Everyone with a turn, in list order: the cards the sender reads as "who goes when".
@@ -79,9 +91,14 @@ export default function RecipientPanel({
       name: String(fd.get("name") ?? "").trim(),
       email: String(fd.get("email") ?? "").trim(),
       role: RECIPIENT_ROLES.find((role) => role === fd.get("role")) ?? "signer",
+      ...(isTemplate ? { roleName: String(fd.get("roleName") ?? "").trim() || undefined } : {}),
     });
     setBusy(false);
-    if (ok) onAddingChange(false);
+    if (ok) {
+      onAddingChange(false);
+      setNewRole("signer");
+      setRoleNameTyped(null);
+    }
   }
 
   async function submitEdit(e: FormEvent<HTMLFormElement>, id: string) {
@@ -91,6 +108,7 @@ export default function RecipientPanel({
     const ok = await onEdit(id, {
       name: String(fd.get("name") ?? "").trim(),
       email: String(fd.get("email") ?? "").trim(),
+      ...(isTemplate ? { roleName: String(fd.get("roleName") ?? "").trim() } : {}),
     });
     setBusy(false);
     if (ok) setEditingId(null);
@@ -102,8 +120,13 @@ export default function RecipientPanel({
         <Card key={r.id}>
           <CardBody size="sm">
             <form className={styles.form} onSubmit={(e) => void submitEdit(e, r.id)}>
+              {isTemplate && (
+                <Field label="Role name" required hint="What a draft made from this template asks to be filled.">
+                  <Input name="roleName" defaultValue={r.roleName ?? r.name} required pattern=".*\S.*" title="Give the role a name" autoFocus />
+                </Field>
+              )}
               <Field label="Name" required>
-                <Input name="name" defaultValue={r.name} autoFocus />
+                <Input name="name" defaultValue={r.name} autoFocus={!isTemplate} />
               </Field>
               <Field label="Email" required>
                 <Input name="email" type="email" defaultValue={r.email} />
@@ -123,16 +146,17 @@ export default function RecipientPanel({
     }
     const placed = r.role === "signer" ? fieldsFor(r.id) : [];
     const role = r.role === "approver" || r.role === "viewer" ? ROLE_LABELS[r.role as RecipientRole] : null;
+    const who = isTemplate && r.roleName ? r.roleName : personLabel(r.name, r.email);
     return (
       <Card key={r.id}>
         <CardHeader
-          title={<Person name={personLabel(r.name, r.email)} size="lg" detail={addressWith(r.email, role)} hue={hueOf(r.email)} />}
+          title={<Person name={who} size="lg" detail={addressWith(r.email, role)} hue={hueOf(r.email)} />}
           actions={
             <>
-              <IconButton aria-label={`Edit ${r.name}`} onClick={() => setEditingId(r.id)}>
+              <IconButton aria-label={`Edit ${who}`} onClick={() => setEditingId(r.id)}>
                 <Icon name="pencil" />
               </IconButton>
-              <IconButton aria-label={`Remove ${r.name}`} onClick={() => onRemove(r.id)}>
+              <IconButton aria-label={`Remove ${who}`} onClick={() => onRemove(r.id)}>
                 <Icon name="x" />
               </IconButton>
             </>
@@ -166,14 +190,31 @@ export default function RecipientPanel({
           <CardHeader title={signers.length === 0 ? "Who signs this?" : "New recipient"} />
           <CardBody size="sm">
             <form className={styles.form} onSubmit={(e) => void submitAdd(e)}>
+              {isTemplate && (
+                <Field label="Role name" required hint="What a draft made from this template asks to be filled, e.g. Counterparty signatory.">
+                  <Input
+                    name="roleName"
+                    required
+                    pattern=".*\S.*"
+                    title="Give the role a name"
+                    autoFocus
+                    value={roleNameTyped ?? suggestedRoleName}
+                    onChange={(e) => setRoleNameTyped(e.target.value)}
+                  />
+                </Field>
+              )}
               <Field label="Name" required>
-                <Input name="name" autoFocus />
+                <Input name="name" autoFocus={!isTemplate} />
               </Field>
               <Field label="Email" required>
                 <Input name="email" type="email" placeholder="name@company.com" />
               </Field>
               <Field label="Role">
-                <Select name="role" defaultValue="signer">
+                <Select
+                  name="role"
+                  value={newRole}
+                  onChange={(e) => setNewRole(RECIPIENT_ROLES.find((role) => role === e.target.value) ?? "signer")}
+                >
                   <option value="signer">Signer, fills and signs</option>
                   <option value="approver">Approver, approves or declines (no fields)</option>
                   <option value="viewer">Viewer, must confirm they have read it (no fields)</option>

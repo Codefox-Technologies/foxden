@@ -164,6 +164,8 @@ export default function BuilderCanvas({
   const selectedField = flds.find((f) => f.id === selectedFieldId) ?? null;
   const detectedCount = flds.filter((f) => f.detectedSource).length;
   const isTemplate = doc.kind === "template";
+  // On a template a recipient is a role, and every surface here calls it by its role name (#1049).
+  const shown = (r: RecipientRow) => (isTemplate && r.roleName) || r.name;
   const pages = doc.pageCount ?? pagesSeen;
 
   // One surface, one hue per person (canon 7.9), in order of prominence: the
@@ -195,7 +197,7 @@ export default function BuilderCanvas({
 
   async function handleAddRecipient(input: AddRecipientInput): Promise<boolean> {
     const res = await attempt(
-      `Could not add ${input.name || input.email}`,
+      `Could not add ${input.roleName || input.name || input.email}`,
       () => addRecipientAction(doc.id, input),
       failed(),
     );
@@ -229,10 +231,10 @@ export default function BuilderCanvas({
 
   async function handleEditRecipient(
     id: string,
-    patch: { name: string; email: string },
+    patch: { name: string; email: string; roleName?: string },
   ): Promise<boolean> {
     const res = await attempt(
-      `Could not update ${patch.name || patch.email}`,
+      `Could not update ${patch.roleName || patch.name || patch.email}`,
       () => editRecipientAction(doc.id, id, patch),
       failed(),
     );
@@ -243,7 +245,8 @@ export default function BuilderCanvas({
 
   async function handleRemoveRecipient(id: string) {
     const theirs = fieldsFor(id).length;
-    const name = recips.find((r) => r.id === id)?.name ?? "this recipient";
+    const gone = recips.find((r) => r.id === id);
+    const name = gone ? shown(gone) : "this recipient";
     if (
       theirs > 0 &&
       !(await confirm({
@@ -285,7 +288,8 @@ export default function BuilderCanvas({
   function handlePlaceFieldsFor(id: string) {
     setSendOpen(false);
     setSelectedRecipientId(id);
-    const name = recips.find((r) => r.id === id)?.name ?? "this signer";
+    const who = recips.find((r) => r.id === id);
+    const name = who ? shown(who) : "this signer";
     showNotice(`Placing for ${name}. Pick a field type under Fields, then click the page.`);
   }
 
@@ -462,7 +466,10 @@ export default function BuilderCanvas({
   }, []);
 
   const required = flds.filter((f) => f.required).length;
-  const nameOf = (id: string) => recips.find((r) => r.id === id)?.name ?? "";
+  const nameOf = (id: string) => {
+    const r = recips.find((x) => x.id === id);
+    return r ? shown(r) : "";
+  };
   const readiness =
     signers.length === 0
       ? { title: "Add a signer to send", sub: "Every field belongs to someone." }
@@ -470,7 +477,7 @@ export default function BuilderCanvas({
         ? {
             title:
               signersWithoutFields.length === 1
-                ? `${signersWithoutFields[0].name} has nothing to fill`
+                ? `${shown(signersWithoutFields[0])} has nothing to fill`
                 : `${signersWithoutFields.length} signers have nothing to fill`,
             sub: "Pick them under Placing for, then place a field, or make one of theirs required.",
           }
@@ -481,10 +488,10 @@ export default function BuilderCanvas({
                 {plural(flds.length, "field")}, {required} required
                 <br />
                 {participants.length === 1
-                  ? `To ${participants[0].name}`
+                  ? `To ${shown(participants[0])}`
                   : ordering === "sequential"
-                    ? `To ${participants.map((p) => p.name).join(", then ")}`
-                    : `To ${participants.slice(0, -1).map((p) => p.name).join(", ")} and ${participants.at(-1)!.name}, in parallel`}
+                    ? `To ${participants.map(shown).join(", then ")}`
+                    : `To ${participants.slice(0, -1).map(shown).join(", ")} and ${shown(participants.at(-1)!)}, in parallel`}
               </>
             ),
           };
@@ -501,7 +508,11 @@ export default function BuilderCanvas({
     <main className={page.main}>
       <HeadBand composition="workspace" className={page.band}>
         <PageHeader
-          back={{ href: `/documents/${doc.id}`, label: isTemplate ? "Template details" : "Document details" }}
+          back={
+            isTemplate
+              ? { href: `/documents/${doc.id}?kind=template`, label: "Template details" }
+              : { href: `/documents/${doc.id}`, label: "Document details" }
+          }
           title={doc.title}
           state={
             isTemplate ? (
@@ -550,7 +561,7 @@ export default function BuilderCanvas({
           <div className={styles.pane}>
             <FieldInspector
               field={selectedField}
-              signers={signers}
+              signers={signers.map((s) => ({ ...s, name: shown(s) }))}
               isTemplate={isTemplate}
               onPatch={(patch) => void handlePatch(patch)}
             />
@@ -578,8 +589,8 @@ export default function BuilderCanvas({
                   onValueChange={setSelectedRecipientId}
                   items={signers.map((s) => ({
                     value: s.id,
-                    label: s.name,
-                    icon: <Avatar name={s.name} size="sm" hue={hueOf(s.email)} />,
+                    label: shown(s),
+                    icon: <Avatar name={shown(s)} size="sm" hue={hueOf(s.email)} />,
                     hint: plural(fieldsFor(s.id).length, "field"),
                   }))}
                 />
@@ -666,6 +677,7 @@ export default function BuilderCanvas({
               onEdit={handleEditRecipient}
               onRemove={(id) => void handleRemoveRecipient(id)}
               currentUser={isTemplate ? null : currentUser}
+              isTemplate={isTemplate}
             />
             {/* Templates excepted: there a recipient is a role placeholder,
                 and a real person's address is the wrong thing to offer, and

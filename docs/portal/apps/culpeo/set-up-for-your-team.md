@@ -116,7 +116,7 @@ Your server cannot send email yet. Ask whoever runs it to switch email on; see [
 
 ### The temporary password is refused
 
-Culpeo needs at least 12 characters, even though the form's hint says eight.
+Culpeo needs at least 12 characters. Select **Generate** to make one.
 
 ### A colleague's queue is empty
 

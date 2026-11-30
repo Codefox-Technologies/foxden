@@ -31,7 +31,7 @@ const PLAYGROUND = {
   PLAYGROUND_MODE: "on",
   PLAYGROUND_RETENTION_DAYS: "14",
   PLAYGROUND_AI_DAILY_LIMIT: "20",
-  CODEFOX_AUTH_ISSUER: "https://cloud.codefox.ai/sso/playground",
+  CODEFOX_AUTH_ISSUER: "https://cloud.example.test/sso/playground",
   SEED_OWNER_EMAIL: "operator@codefox.ai",
 };
 const on = () => (fakeEnv.value = parseEnv(PLAYGROUND) as unknown as Record<string, unknown>);

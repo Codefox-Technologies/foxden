@@ -95,4 +95,4 @@ that keep files in it, and keep Vulpes' retention period longer than the number 
 
 - [The parts of Foxden](/how-it-works/big-picture)
 - [Where your data lives](/how-it-works/data)
-- [Vulpes](/apps/library/)
+- [Vulpes, documents and pages](/apps/library/)

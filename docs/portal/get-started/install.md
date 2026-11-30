@@ -14,7 +14,7 @@ choice the installer offers, and for installing from your own computer instead o
 
 ## Before you start
 
-- A server running Ubuntu or Debian, that you can open a terminal on over SSH as root or as a user who can use `sudo`.
+- A 64-bit server (x86_64 or aarch64) running Ubuntu or Debian, that you can open a terminal on over SSH as root or as a user who can use `sudo`.
 - Ports 80 and 443 free on the server and reachable from the internet.
 - Enough processors, memory and disk for the apps you want. The apps on one server add up; [Server sizes](/reference/sizing)
   lists what each needs, and the installer checks the server before it installs anything.
@@ -30,8 +30,9 @@ choice the installer offers, and for installing from your own computer instead o
    curl -fsSL https://admin.codefox.ai/cli | bash
    ```
 
-   The script downloads the latest release, checks it against its published checksum (and its signature, when
-   `cosign` is installed), and puts `foxden` in `/usr/local/bin`.
+   The script downloads the latest release from the public Foxden repository on GitHub with no sign-in, checks it
+   against its published checksum (and its signature, when `cosign` is installed), and puts `foxden` in
+   `/usr/local/bin`. It does not start an install.
 
 2. Become root:
 
@@ -49,8 +50,9 @@ choice the installer offers, and for installing from your own computer instead o
    `foxden init` alone: it asks whether to install here, and you answer yes.
 
 4. At **Which products go on this box?**, select the apps you want with the space bar, then press Enter. The bars
-   under the list show how much of the server they use. When you pick two or more apps, or one app other than Arctic,
-   the installer adds Foxden Admin to them.
+   under the list show how much of the server they use. When you pick two or more apps, the installer adds Foxden
+   Admin to them. It does the same for one app other than Arctic when the server has room for both; when it does not,
+   the line under the bars says the app goes on alone.
 
 5. Type your domain alone, such as `yourcompany.com` and not `admin.yourcompany.com`, when the installer asks **Your
    domain**. Foxden runs on your own domain, and every app takes its name under it.
@@ -63,10 +65,12 @@ choice the installer offers, and for installing from your own computer instead o
    certificates.
 
 8. When the installer asks whether to add the optional settings now, answer no. You set sign-in, email and AI in
-   Admin on your first day.
+   Admin on your first day. The registry login is one of them: leave it out, because the app images are public and
+   the server pulls them without signing in.
 
-9. Read the review screen, then confirm it. The installer sets up the firewall and Docker, installs the apps, gets
-   their certificates, starts them and schedules their nightly backups.
+9. Read the plan, then answer yes at **Apply this plan to ...?**. The installer sets up the firewall, installs Docker
+   when it is missing, installs the apps, gets their certificates, starts them and schedules their nightly backups.
+   Each new app also starts with automatic updates on, except Arctic and Cape.
 
 ## Sign in as the Owner
 

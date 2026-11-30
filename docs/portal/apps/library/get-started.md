@@ -38,7 +38,9 @@ A page in **Personal** is yours alone. To let your team read it, move it into a 
 2. Select **Move**.
 3. Select **Move to another space**.
 4. Under **Move it to**, choose the space.
-5. Select **Move**. The page goes last among the space's top-level pages, and everyone who can open that space can now
+5. If the page has earlier versions, choose **Bring its history too** or **Move the latest version only**. The second
+   deletes the earlier versions for good, and Vulpes asks you to confirm it.
+6. Select **Move**. The page goes last among the space's top-level pages, and everyone who can open that space can now
    read it.
 
 ## Find it again

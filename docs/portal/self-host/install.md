@@ -31,7 +31,7 @@ itself.
    curl -fsSL https://admin.codefox.ai/cli | bash
    ```
 
-   It downloads the newest release, checks its SHA-256 checksum (and its signature when `cosign` is installed),
+   It downloads the newest release from the public Foxden repository on GitHub, with no sign-in, checks its SHA-256 checksum (and its signature when `cosign` is installed),
    prints the checked digest, and puts `foxden` in `/usr/local/bin`. It asks for your password when that folder
    needs `sudo`. It does not start an install.
 2. Check it: `foxden --version`.
@@ -66,6 +66,10 @@ Pick one way.
    own domain, and each app gets its own name under it. For Arctic on its own, the question is **Web address for it**:
    type the one name it uses, such as `meet.example.com`.
 
+   Where Codefox is giving out free addresses when you install, a question comes first: **Which web address should it
+   have?**, with **A free address from Codefox** or **My own domain**. Choose your own domain: a free address ends in
+   `hosted.codefox.ai` and cannot send email.
+
    If the DNS record is missing, `foxden` shows the exact record to make and asks **DNS is not ready. What now?**:
    **wait** (it checks every 10 seconds for up to 10 minutes), **continue anyway**, or **quit**. Your answers so far
    are kept when you quit or press Ctrl-C while it waits. Once the record is live, run `foxden init --resume`: it
@@ -75,7 +79,8 @@ Pick one way.
 6. Answer the question that starts **Add ... now? Not needed to start**. Answer no to install now and set these up
    later in Admin. Answer yes to give them now: how people sign in (email link, Google, Microsoft, or decide later in
    Admin), the Resend sender and key, the Google or Microsoft client, the AI key, the registry login, and an off-site
-   backup destination. Secrets are typed at a hidden prompt.
+   backup destination. Secrets are typed at a hidden prompt. The registry login is only for private images: the
+   public app images are pulled without signing in, so leave it out.
 7. Read the plan `foxden` shows. Nothing has been written yet.
 8. Answer yes at **Apply this plan to ...?**
 
@@ -83,7 +88,8 @@ Pick one way.
    rather than lock you out when it cannot tell your SSH port), system packages, Docker when it is missing, log size
    limits, each app's files and `.env` with its secrets made fresh, nightly backups with their passphrase file, the
    images, the databases, each app started and checked, then the shared web server and the links between apps. The
-   first install takes several minutes, most of it downloading images.
+   first install takes several minutes, most of it downloading images. A new install starts with automatic updates on
+   for each app except Arctic and Cape; see [Update and restart the apps](/self-host/update).
 
 If a step fails, or you press Ctrl-C while it installs, run `foxden init --resume` once the cause is fixed. It keeps
 the steps already done and your answers, and the hand-over is the same as for an install that never stopped. Its
@@ -144,7 +150,7 @@ For a script, give every answer as a flag and add `--yes`:
 foxden init --non-interactive --products fennec,corsac --domain example.com --admin-email you@example.com --yes
 ```
 
-Run on the server itself, a no-questions install needs `FOXDEN_LOCAL=1`, because it never asks **Install here?**:
+Without `--products`, a no-questions install installs Arctic alone. Run on the server itself, a no-questions install needs `FOXDEN_LOCAL=1`, because it never asks **Install here?**:
 `sudo FOXDEN_LOCAL=1 foxden init --non-interactive ...`. Once the apps are installed, later commands on that server
 find it without it.
 

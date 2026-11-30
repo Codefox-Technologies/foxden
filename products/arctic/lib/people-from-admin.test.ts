@@ -42,7 +42,7 @@ describe("peopleManagedBy", () => {
   });
 
   it("refuses admin beside Foxden Cloud's issuer or invite-only admission", () => {
-    const cloud = { ...ADMIN, CODEFOX_AUTH_ISSUER: "https://cloud.codefox.ai/sso/inst_123", PEOPLE_MANAGED_BY: "admin" };
+    const cloud = { ...ADMIN, CODEFOX_AUTH_ISSUER: "https://cloud.example.test/sso/inst_123", PEOPLE_MANAGED_BY: "admin" };
     expect(peopleManagedBy(cloud)).toBe("arctic");
     expect(peopleFromAdminIssue(cloud)).toContain("Foxden Cloud");
     const inviteOnly = { ...ADMIN, ARCTIC_ADMISSION: "members", PEOPLE_MANAGED_BY: "admin" };
@@ -66,9 +66,13 @@ describe("peopleManagedBy", () => {
 
 describe("isCloudIssuer", () => {
   it("knows Foxden Cloud's per-instance issuer and nothing else", () => {
-    expect(isCloudIssuer("https://cloud.codefox.ai/sso/inst_1")).toBe(true);
+    expect(isCloudIssuer("https://id.example.test/sso/inst_1")).toBe(true);
     expect(isCloudIssuer("https://cloud.example.test/sso/inst_1/")).toBe(true);
+    expect(isCloudIssuer("https://cloud.example.test/sso/0b6f3f9e-1c2d-4e5f-8a9b-0123456789ab")).toBe(true);
     expect(isCloudIssuer("https://admin.example.com")).toBe(false);
+    expect(isCloudIssuer("https://admin.example.com/")).toBe(false);
+    // Cloud's bare origin was never an issuer Cloud hands out; only its /sso/ paths are.
+    expect(isCloudIssuer("https://cloud.example.test")).toBe(false);
     expect(isCloudIssuer(undefined)).toBe(false);
     expect(isCloudIssuer("not a url")).toBe(false);
   });

@@ -11,10 +11,13 @@ import { themeConfig } from "@/lib/theme";
 
 /**
  * What every signed-out page carries around its card: a Back button (the page
- * you came from, else the sign-in), the theme switch, and the suite dock
- * (every app on this server, or only `dock` when a page names them).
+ * you came from, else `fallback`, else the sign-in), the theme switch, and the
+ * suite dock (every app on this server, or only `dock` when a page names them).
+ * `fallback` is the product a profile was opened from (`?from=`): a person with
+ * no level in Admin who arrived from it in a new tab goes back to it, not to
+ * the console that would refuse them.
  */
-export function AuthChrome({ dock }: { dock?: readonly SuiteLink[] } = {}) {
+export function AuthChrome({ dock, fallback }: { dock?: readonly SuiteLink[]; fallback?: string } = {}) {
   const router = useRouter();
   const { resolved: live, setPref } = useTheme(themeConfig);
   // The server cannot know the resolved theme: draw the dark control until mounted, so hydration matches.
@@ -24,6 +27,7 @@ export function AuthChrome({ dock }: { dock?: readonly SuiteLink[] } = {}) {
   const goBack = () => {
     const here = window.location.origin;
     if (window.history.length > 1 && document.referrer.startsWith(here)) router.back();
+    else if (fallback) window.location.assign(fallback);
     else router.push("/");
   };
   const next = resolved === "dark" ? "light" : "dark";

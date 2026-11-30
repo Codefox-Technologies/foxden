@@ -25,7 +25,7 @@ const PLAYGROUND_ENV = {
   PLAYGROUND_RETENTION_DAYS: "14",
   PLAYGROUND_MAX_MEETING_MINUTES: "45",
   PLAYGROUND_AI_DAILY_LIMIT: "3",
-  CODEFOX_AUTH_ISSUER: "https://cloud.codefox.ai/sso/playground",
+  CODEFOX_AUTH_ISSUER: "https://cloud.example.test/sso/playground",
   ADMIN_EMAILS: "operator@codefox.ai",
 };
 const saved: Record<string, string | undefined> = {};

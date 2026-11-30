@@ -202,8 +202,8 @@ export function grantedLinks<L extends { id: string; current: boolean }>(links: 
 }
 
 /**
- * Where Codefox Cloud's playground issuer answers, under Cloud's origin (`products/cloud/lib/playground.ts`,
- * `playgroundIssuer`). A product whose `CODEFOX_AUTH_ISSUER` is `<origin>/sso/playground` is a playground app:
+ * Where Codefox Cloud's playground issuer answers, under Cloud's origin (Cloud's own `playgroundIssuer`).
+ * A product whose `CODEFOX_AUTH_ISSUER` is `<origin>/sso/playground` is a playground app:
  * Cloud signs into it only the visitors of its free playground.
  */
 export const PLAYGROUND_ISSUER_PATH = "/sso/playground";

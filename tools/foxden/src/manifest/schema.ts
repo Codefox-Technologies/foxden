@@ -217,7 +217,10 @@ const restoreSchema = z
     /** Runs INSIDE the box, given the archive path: backup.sh's argv contract. */
     script: z.string().min(1),
     /** `kind: generated` keys (refine below) that a new host cannot re-wrap, so
-     * they are regenerated: losing whatever the old value opened. */
+     * they are regenerated: losing whatever the old value opened. Written after
+     * restore.sh has started the stack, so never a key a running container reads
+     * (the updater's secret, a runtime login's password): this box's own
+     * already, minted by `foxden init`, and a new one parts .env from what runs. */
     regenerateSecrets: z.array(envKey).default([]),
     /** Upstream credentials about the OLD host the operator must transfer by
      * hand; `key` is the env row when there is one (an OAuth redirect URI has

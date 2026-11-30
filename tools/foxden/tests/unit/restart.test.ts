@@ -13,7 +13,9 @@ const up = (...services: string[]): ScriptEntry => ({ match: recreate(...service
 /** "The whole stack" is what compose defines, minus the updater sidecar. */
 const CONFIG_SERVICES: ScriptEntry = { match: [...COMPOSE_ARGV, "config", "--services"], result: ok("app\ncaddy\nupdater\n") };
 const UP_STACK = recreate("app", "caddy");
-const WHOLE = [CONFIG_SERVICES, up("app", "caddy")];
+/** Then the updater, brought up to `.env` without --force-recreate: compose recreates it only if its settings changed. */
+const UP_UPDATER = [...COMPOSE_ARGV, "up", "-d", "--no-deps", "updater"];
+const WHOLE = [CONFIG_SERVICES, up("app", "caddy"), { match: UP_UPDATER, result: ok() }];
 const anything: ScriptEntry = { match: () => true, result: ok() };
 const box = (env = "APP_URL=https://meet.example.com\nCOMPOSE_PROFILES=tls,updater\n") => installedFs(env, { compose: false });
 
@@ -45,6 +47,7 @@ describe("foxden restart", () => {
     const runner = new FakeRunner([
       { match: [...COMPOSE_ARGV, "config", "--services"], result: ok("app\nupdater\n") },
       up("app"),
+      { match: UP_UPDATER, result: ok() },
     ]);
     const { code } = await restart(["--yes", "--no-wait"], runner, { fs: box(record) });
     expect(code).toBe(0);
@@ -59,8 +62,9 @@ describe("foxden restart", () => {
     // 6s, not 3s: the gate now ends on TWO answers in a row (audit 13 F8): fail(0s) → ok(3s) → ok(6s).
     expect(out).toMatch(/is back, healthy after 6s/);
     expect(out).toContain("serving abc123");
-    expect(runner.calls.map((c) => c.argv)).toEqual([[...COMPOSE_ARGV, "config", "--services"], UP_STACK]);
+    expect(runner.calls.map((c) => c.argv)).toEqual([[...COMPOSE_ARGV, "config", "--services"], UP_STACK, UP_UPDATER]);
     expect(runner.calls[1]?.env).toEqual(PROFILES);
+    expect(runner.calls[2]?.env).toEqual(PROFILES);
   });
 
   test("one service: validated against `ps --services` before it reaches an argv", async () => {
@@ -303,5 +307,62 @@ describe("foxden restart and the updater sidecar", () => {
     const { code, doc } = await restart(["--dry-run", "--json"], [ps("app\ncaddy\nupdater\n")], { interactive: false });
     expect(code).toBe(0);
     expect(doc.services).toEqual(["app", "caddy"]);
+  });
+
+  // Recovery drill: a restore had changed UPDATER_SECRET, and `foxden restart` recreated the app on the
+  // new value while the updater kept the old one, so the two stopped understanding each other.
+  test("the whole stack: the updater is then brought up to .env, never force-recreated, once it is idle", async () => {
+    const { code, runner } = await restart(["--yes", "--no-wait"], [statusSays({ state: "succeeded", tag: TAG }), ...WHOLE], {
+      fs: withSecret(),
+      interactive: false,
+    });
+    expect(code).toBe(0);
+    const argvs = runner.calls.map((c) => c.argv);
+    expect(argvs.filter((a) => a.includes("up"))).toEqual([UP_STACK, UP_UPDATER]);
+    // The journal is asked again just before the updater is touched, not only before the stack.
+    const at = (argv: string[]) => argvs.findIndex((a) => a.join(" ") === argv.join(" "));
+    const statusAt = argvs.map((a, i) => (a[1] === "exec" ? i : -1)).filter((i) => i >= 0);
+    expect(statusAt.length).toBe(2);
+    expect(statusAt[1]).toBeGreaterThan(at(UP_STACK));
+    expect(statusAt[1]).toBeLessThan(at(UP_UPDATER));
+  });
+
+  test("an update that started meanwhile: the updater is left as it was, and the run says so and how to apply it", async () => {
+    let asked = 0;
+    const isStatus = (a: readonly string[]) => a[0] === "docker" && a[1] === "exec";
+    const { code, err, runner } = await restart(
+      ["--yes", "--no-wait"],
+      [
+        { match: (a) => isStatus(a) && asked++ >= 1, result: ok(JSON.stringify({ state: "applying", tag: TAG })) },
+        statusSays({ state: "succeeded", tag: TAG }),
+        CONFIG_SERVICES,
+        up("app", "caddy"),
+      ],
+      { fs: withSecret(), interactive: false },
+    );
+    expect(code).toBe(0);
+    expect(runner.calls.some((c) => c.argv.includes("--no-deps"))).toBe(false);
+    expect(err).toContain("updater was left as it was, an update started meanwhile (applying)");
+    expect(err).toMatch(/foxden restart updater --product [a-z]+ {3}once/);
+  });
+
+  test("docker refuses the updater: the stack's restart still stands, and --json says what was left", async () => {
+    const { code, doc } = await restart(
+      ["--yes", "--no-wait", "--json"],
+      [statusSays({ state: "succeeded", tag: TAG }), CONFIG_SERVICES, up("app", "caddy"), { match: UP_UPDATER, result: { code: 1, stdout: "", stderr: "pull access denied" } }],
+      { fs: withSecret(), interactive: false },
+    );
+    expect(code).toBe(0);
+    expect(doc).toMatchObject({ ok: true, healthy: null, updaterLeft: "docker could not bring it up on the current .env (exit 1)" });
+  });
+
+  test("a stack whose updater is not switched on is not given one", async () => {
+    const { code, runner } = await restart(
+      ["--yes", "--no-wait"],
+      [{ match: [...COMPOSE_ARGV, "config", "--services"], result: ok("app\ncaddy\n") }, up("app", "caddy")],
+      { interactive: false },
+    );
+    expect(code).toBe(0);
+    expect(runner.calls.map((c) => c.argv)).toEqual([[...COMPOSE_ARGV, "config", "--services"], UP_STACK]);
   });
 });

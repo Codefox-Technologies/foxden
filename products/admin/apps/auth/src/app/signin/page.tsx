@@ -9,12 +9,14 @@ import { safeReturnPath } from "@codefox/shared/auth/return-path.ts";
 import { env } from "@/config/env";
 import { db } from "@/db/client";
 import { orgs } from "@/db/schema";
-import { getCurrentAdmin } from "@/lib/session";
+import { getCurrentAdmin, getCurrentIdentity } from "@/lib/session";
 import { consoleLinks } from "@/lib/console-apps";
+import { isIdentitySignInNext } from "@/lib/signin-next";
+import { grantsForIdentity } from "@/modules/grants/service";
+import type { AuthIdentitySession } from "@/modules/sessions/service";
 import { signInDoors } from "@/modules/signin/doors";
 import { REFUSAL_COPY, type SignInRefusal } from "@/modules/signin/service";
 import { setupLinkStillOpen } from "@/modules/signin/setup-link";
-import { isProductSignIn } from "@/modules/email/send";
 import { demoDoorEmail, demoPersonas } from "@/modules/signin/demo-door";
 
 export const metadata = { title: "Sign in" };
@@ -54,6 +56,12 @@ export default async function SignInPage({
   // `reauth=1`: a product asked for a fresh sign-in (amendment S4), so a live session is not waved through.
   const reauth = single(params.reauth) === "1";
   if (!reauth && (await getCurrentAdmin())) redirect(next ?? "/");
+  // Signed in with no level in Admin (back from a product, or just refused the console): the card names them, opens
+  // the products they can use and offers a sign-out, never the sign-in doors again. A flow any identity may finish
+  // (a product's sign-in, their profile) goes straight on.
+  const person = reauth ? null : await getCurrentIdentity();
+  if (person && next && isIdentitySignInNext(next)) redirect(next);
+  if (person) return signedInWithoutConsole(person, single(params.refused));
   // Each provider shows when it is set up on Connections and the Owner switched it on (Sign-in → Ways to sign in).
   const doors = await signInDoors(db);
   const googleConfigured = doors.google;
@@ -66,28 +74,19 @@ export default async function SignInPage({
   // Read only to say so below. A database that does not answer must not take the sign-in page down with it.
   const setupLinkOpen = await setupLinkStillOpen(db).catch(() => false);
   const nextQuery = [reauth ? "reauth=1" : "", next ? `next=${encodeURIComponent(next)}` : ""].filter(Boolean).join("&");
-  const forProduct = isProductSignIn(next);
+  const forProduct = isIdentitySignInNext(next);
   const refusal = single(params.refused);
   const error = single(params.error);
   const signedOut = single(params.signed_out) === "1";
   const sent = single(params.sent) === "1";
 
   const message = refusal ? REFUSAL_COPY[refusal as SignInRefusal] : errorCopy(error);
-  // Refused the console, a person is pointed at the apps this server runs: starting there signs them in.
-  const apps = refusal === "no_console_access" ? consoleLinks().filter((link) => link.href && !link.current) : [];
-  // The card names the company running this console, as its sign-in mail does (`api/auth/email/start`), once
-  // the Owner has named it. A database that does not answer must not take the sign-in page down with it.
-  const [home] = await db
-    .select({ name: orgs.name })
-    .from(orgs)
-    .where(eq(orgs.id, env().HOME_ORG_ID))
-    .limit(1)
-    .catch(() => []);
+  const home = await homeName();
 
   return (
     <SignInScreen
       brand={<ProductLockup app="management" height={28} ground="light" />}
-      title={home?.name ? `Welcome to ${home.name}` : "Welcome to your Foxden"}
+      title={home ? `Welcome to ${home}` : "Welcome to your Foxden"}
       intro={forProduct ? "Sign in once for all of your company's apps." : "Your products, people and workspace settings, together."}
       fox
       footer={forProduct
@@ -107,16 +106,6 @@ export default async function SignInPage({
         <Alert tone="danger" live="assertive" className="mt-6 text-left" title={message.title}>
           {message.body}
         </Alert>
-      )}
-
-      {apps.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {apps.map((app) => (
-            <a key={app.id} href={app.href} className={buttonClass({ className: "flex-1" })}>
-              Open {app.name}
-            </a>
-          ))}
-        </div>
       )}
 
       {demoDoor && (
@@ -213,8 +202,8 @@ export default async function SignInPage({
             </Button>
           </form>
           <p className="mt-3 text-left text-xs leading-relaxed text-faint-fg">
-            For accounts that already exist here. The link works once and expires in ten
-            minutes.
+            For people who were invited or already have an account. The link works once and
+            expires in ten minutes.
           </p>
         </>
       )}
@@ -245,6 +234,72 @@ export default async function SignInPage({
       )}
     </SignInScreen>
   );
+}
+
+/**
+ * The card for a person who is signed in and holds no level in Admin: who they are, the products they can open
+ * (their own live grants, on this server, never every product installed), and a sign-out. No sign-in doors: they
+ * are already in, and a second sign-in would only refuse them again.
+ */
+async function signedInWithoutConsole(person: AuthIdentitySession, refusal: string | null) {
+  const message =
+    refusal && refusal in REFUSAL_COPY ? REFUSAL_COPY[refusal as SignInRefusal] : REFUSAL_COPY.no_console_access;
+  const granted = new Set(
+    (await grantsForIdentity(db, person.identityId).catch(() => [])).map((grant) => grant.app),
+  );
+  const apps = consoleLinks().filter((link) => link.href && !link.current && granted.has(link.id));
+  const home = await homeName();
+
+  return (
+    <SignInScreen
+      brand={<ProductLockup app="management" height={28} ground="light" />}
+      title={home ? `Welcome to ${home}` : "Welcome to your Foxden"}
+      fox
+    >
+      <Alert tone="danger" live="assertive" className="mt-6 text-left" title={message.title}>
+        {message.body}
+      </Alert>
+
+      {apps.length > 0 ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {apps.map((app) => (
+            <a key={app.id} href={app.href} className={buttonClass({ className: "grow whitespace-nowrap" })}>
+              Open {app.name}
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-4 text-left text-sm leading-relaxed text-muted-fg">
+          You have no apps yet. Ask an Owner of your company for access.
+        </p>
+      )}
+
+      <div className="mt-7 rounded-lg border border-line bg-surface px-4 py-3 text-left">
+        <p className="text-xs text-faint-fg">Signed in as</p>
+        <p className="mt-0.5 truncate text-sm font-medium text-fg">{person.name ?? person.email}</p>
+        {person.name && <p className="truncate text-xs text-muted-fg">{person.email}</p>}
+      </div>
+      <form action="/api/auth/signout" method="post" className="mt-3">
+        <Button type="submit" variant="secondary" className="w-full">
+          Sign out
+        </Button>
+      </form>
+    </SignInScreen>
+  );
+}
+
+/**
+ * The company running this console, as its sign-in mail names it (`api/auth/email/start`), once the Owner has
+ * named it. A database that does not answer must not take the sign-in page down with it.
+ */
+async function homeName(): Promise<string | null> {
+  const [home] = await db
+    .select({ name: orgs.name })
+    .from(orgs)
+    .where(eq(orgs.id, env().HOME_ORG_ID))
+    .limit(1)
+    .catch(() => []);
+  return home?.name ?? null;
 }
 
 function single(value: string | string[] | undefined): string | null {

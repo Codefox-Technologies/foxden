@@ -7,6 +7,7 @@ import { createDocument } from "./service";
 import { addField } from "./fields";
 import { addRecipient, editRecipient, getRecipient, removeRecipient } from "./recipients";
 import { listEvents } from "./test-helpers";
+import { nextRoleName } from "./roles";
 
 async function pdfBytes(pages = 2): Promise<Buffer> {
   const doc = await PDFDocument.create();
@@ -150,5 +151,66 @@ describe("recipients service", () => {
     await removeRecipient(db, rcp.id);
     expect(await getRecipient(db, rcp.id)).toBeNull();
     expect(await db.select().from(fields).where(eq(fields.recipientId, rcp.id))).toHaveLength(0);
+  });
+});
+
+// #1049: a template role's name is edited with its contact, in one transaction, from the builder.
+describe("editing a template role's name", () => {
+  async function makeTemplate(): Promise<string> {
+    const { id } = await createDocument(db, {
+      ownerId: null,
+      kind: "template",
+      title: "NDA template",
+      pdf: { bytes: await pdfBytes(), filename: "nda.pdf" },
+    });
+    return id;
+  }
+
+  it("renames a role alone without an audit event, and with its contact in one write", async () => {
+    const tpl = await makeTemplate();
+    const r = await addRecipient(db, tpl, { name: "Ada", email: "a@x.com", role: "signer", roleName: "Signer" });
+    const before = (await listEvents(db, tpl)).length;
+    const renamed = await editRecipient(db, r.id, { roleName: "  Counterparty signatory " });
+    expect(renamed.roleName).toBe("Counterparty signatory");
+    expect(renamed.name).toBe("Ada");
+    expect((await listEvents(db, tpl)).length).toBe(before);
+
+    const both = await editRecipient(db, r.id, { name: "Bea", email: "b@x.com", roleName: "Client" });
+    expect(both).toMatchObject({ name: "Bea", email: "b@x.com", roleName: "Client" });
+    expect((await listEvents(db, tpl)).at(-1)!.type).toBe("recipient_updated");
+  });
+
+  it("refuses a blank or taken role name and changes nothing, contact included", async () => {
+    const tpl = await makeTemplate();
+    const a = await addRecipient(db, tpl, { name: "Ada", email: "a@x.com", role: "signer", roleName: "Signer 1" });
+    await addRecipient(db, tpl, { name: "Bo", email: "b@x.com", role: "signer", roleName: "Signer 2" });
+    await expect(editRecipient(db, a.id, { name: "Changed", roleName: "   " })).rejects.toThrow(/A role needs a name/);
+    await expect(editRecipient(db, a.id, { name: "Changed", roleName: "Signer 2" })).rejects.toThrow(
+      /already has a role "Signer 2"/,
+    );
+    expect(await getRecipient(db, a.id)).toMatchObject({ name: "Ada", roleName: "Signer 1" });
+  });
+
+  it("keeps a role name given with a rename, where the name-follow rule would have collided", async () => {
+    // A template from before #1049: role names mirror people's names.
+    const tpl = await makeTemplate();
+    const ada = await addRecipient(db, tpl, { name: "Ada", email: "a@x.com", role: "signer" });
+    await addRecipient(db, tpl, { name: "Bo", email: "b@x.com", role: "signer" });
+    expect(ada.roleName).toBe("Ada");
+    const edited = await editRecipient(db, ada.id, { name: "Bo", roleName: "Ada" });
+    expect(edited).toMatchObject({ name: "Bo", roleName: "Ada" });
+  });
+
+  it("refuses a role name on a document's recipient", async () => {
+    const docId = await makeDraft();
+    const r = await addRecipient(db, docId, { name: "Ada", email: "a@x.com", role: "signer" });
+    await expect(editRecipient(db, r.id, { roleName: "Signer" })).rejects.toThrow(/template roles only/);
+  });
+
+  it("suggests what a new role does, numbered past the names taken", () => {
+    expect(nextRoleName("signer", [])).toBe("Signer");
+    expect(nextRoleName("signer", ["Signer", null, "CC"])).toBe("Signer 2");
+    expect(nextRoleName("signer", ["Signer", "Signer 2", "Signer 3"])).toBe("Signer 4");
+    expect(nextRoleName("cc", ["Signer"])).toBe("CC");
   });
 });

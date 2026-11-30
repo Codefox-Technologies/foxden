@@ -112,7 +112,7 @@ describe("syncPeopleFromAdmin", () => {
     grants.set("u_member", grant("admin"));
     setEnv({ PEOPLE_MANAGED_BY: "" });
     expect(await syncPeopleFromAdmin()).toEqual({ changed: 0, refused: 0, reactivated: 0 });
-    setEnv({ PEOPLE_MANAGED_BY: "admin", CODEFOX_AUTH_ISSUER: "https://cloud.codefox.ai/sso/inst_1", ARCTIC_ADMISSION: "members" });
+    setEnv({ PEOPLE_MANAGED_BY: "admin", CODEFOX_AUTH_ISSUER: "https://cloud.example.test/sso/inst_1", ARCTIC_ADMISSION: "members" });
     expect(await syncPeopleFromAdmin()).toEqual({ changed: 0, refused: 0, reactivated: 0 });
     expect((await roleOf(ACME, "u_member"))?.role).toBe("member");
   });
@@ -131,7 +131,7 @@ describe("foldSignInRoleFromAdmin", () => {
   });
 
   it("does nothing under Foxden Cloud's issuer, whatever the assertion says", async () => {
-    setEnv({ CODEFOX_AUTH_ISSUER: "https://cloud.codefox.ai/sso/inst_1" });
+    setEnv({ CODEFOX_AUTH_ISSUER: "https://cloud.example.test/sso/inst_1" });
     expect(await foldSignInRoleFromAdmin("u_member", "admin")).toBeNull();
     expect((await roleOf(ACME, "u_member"))?.role).toBe("member");
   });

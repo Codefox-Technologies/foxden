@@ -40,6 +40,12 @@ describe("updater-auto", () => {
     expect(checkUpdaterAuto(facts(ON, { journal: null, imageTag: null }), fennec)!.observed).toContain("did not answer");
   });
 
+  test("no answer: the fix restarts the updater, since an update never recreates it", () => {
+    const row = checkUpdaterAuto(facts(ON, { journal: null, imageTag: null }), fennec)!;
+    expect(row.fix).toContain(`foxden restart ${fennec.updater!.container} --product fennec`);
+    expect(row.fix).not.toContain("`foxden update`");
+  });
+
   test("on, but the updater predates the loop: warns, → foxden update", () => {
     const row = checkUpdaterAuto(facts(ON, { journal: { state: "idle" }, imageTag: TAG }), fennec)!;
     expect(row.status).toBe("warn");

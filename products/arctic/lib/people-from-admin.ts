@@ -20,7 +20,7 @@ import { MEMBERSHIP_ADMIN_URL_KEY } from "./directory";
  * what it says (`peopleFromAdminIssue`, named at boot by `collectConfigIssues`):
  *
  *  - Admin is not connected (the shared `peopleFromAdminIssues`);
- *  - the issuer is Foxden Cloud's (`https://cloud.codefox.ai/sso/<id>`), or
+ *  - the issuer is Foxden Cloud's (`<cloud origin>/sso/<id>`), or
  *    admission is invite only (`ARCTIC_ADMISSION=members`, which Cloud sets on
  *    every instance). Cloud holds no grants and confirms only who somebody is;
  *    reading a role off its assertion would let the issuer, not the
@@ -38,13 +38,16 @@ export type PeopleManagedBy = "admin" | "arctic";
 
 type Env = Record<string, string | undefined>;
 
-/** Is this issuer Foxden Cloud's per-instance one (`<cloud>/sso/<installationId>`)? */
+/**
+ * Is this issuer Foxden Cloud's per-instance one (`<cloud origin>/sso/<installationId>`)? Read from the path, the
+ * one shape Cloud hands every instance, so no Cloud address is written here. Admin's issuer is a bare origin.
+ */
 export function isCloudIssuer(issuer: string | undefined): boolean {
   const raw = issuer?.trim();
   if (!raw) return false;
   try {
     const url = new URL(raw);
-    return url.hostname === "cloud.codefox.ai" || /^\/sso\//.test(url.pathname);
+    return /^\/sso\//.test(url.pathname);
   } catch {
     return false;
   }
