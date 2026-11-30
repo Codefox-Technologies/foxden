@@ -20,7 +20,7 @@ export const strip = (s: string): string => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g,
 
 export const pipe = (...argv: string[]): Capabilities => resolveCapabilities({ argv, env: {}, isTTY: false });
 export const tty = (...argv: string[]): Capabilities => resolveCapabilities({ argv, env: {}, isTTY: true, columns: 100 });
-export const OFF = () => fakeHosted({ claim: { status: 503, body: { error: "not_configured", message: "Hosted names are not configured here." } } }).fetch;
+export const OFF = () => fakeHosted({ giving: false, claim: { status: 503, body: { error: "not_configured", message: "Hosted names are not configured here." } } }).fetch;
 
 export interface Call {
   argv: string[];

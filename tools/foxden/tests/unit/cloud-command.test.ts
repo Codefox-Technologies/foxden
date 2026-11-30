@@ -397,7 +397,9 @@ describe("what the review found: running it again, and the files it is handed", 
     // Scaleway: the keys come from the shell, only the Project ID is typed.
     const env = { ...ENV, SCW_ACCESS_KEY: `SCW${"A".repeat(17)}`, SCW_SECRET_KEY: "11111111-2222-3333-4444-555555555555" };
     const ask = scriptedAsk([["fennec"], "66666666-7777-8888-9999-000000000000", true, "address", "rent"]);
-    const got = await cloud(["create", "--provider", "scaleway"], { fs, runner: machine(fs).runner, env, ask, caps: tty("create", "--provider", "scaleway"), init: async () => 0 });
+    // A Codefox that gives names out, so the plan draws the free address to switch to, then refuses the claim.
+    const fetch = fakeHosted({ claim: { status: 503, body: { error: "not_configured", message: "Hosted names are not configured here." } } }).fetch;
+    const got = await cloud(["create", "--provider", "scaleway"], { fs, runner: machine(fs).runner, env, ask, caps: tty("create", "--provider", "scaleway"), init: async () => 0, fetch });
     expect(got.code).toBe(0);
     const saved = await fs.readFile(`${CLOUD}/credentials/scaleway.env`);
     expect(saved).toContain("SCW_DEFAULT_PROJECT_ID=66666666-7777-8888-9999-000000000000");
@@ -531,6 +533,40 @@ describe("a free address from Codefox", () => {
     // The plan names the free one as the other choice, and what that costs: the eight a week, and the IP sent.
     const dry = await cloud([...base, "--dry-run", "--json"], { fs: new FakeFs(), fetch: svc.fetch });
     expect(dry.doc).toMatchObject({ dryRun: true, plan: { address: "own" } });
+    expect(svc.calls).toEqual([]);
+  });
+
+  test("the plan offers the free address only where Codefox gives names out, so a public build never rents into a failed address", async () => {
+    const base = HOSTED.slice(0, -2);
+    const plan = async (over: { env?: Record<string, string>; giving?: boolean }) => {
+      const svc = fakeHosted({ giving: over.giving });
+      const ask = scriptedAsk(["cancel"]);
+      const fs = new FakeFs();
+      const m = machine(fs);
+      const got = await cloud(base, { fs, runner: m.runner, env: over.env ?? env, ask, caps: tty(...base), fetch: svc.fetch });
+      expect(got.code).toBe(0);
+      expect(tofu(m)).toEqual([]);
+      return { options: ask.asked.at(-1)?.options ?? [], calls: svc.calls };
+    };
+    // Codefox's own build, while Codefox gives names out: the choice is drawn, after one question to the service.
+    const giving = await plan({ giving: true });
+    expect(giving.options).toContain("address");
+    expect(giving.calls).toEqual([expect.objectContaining({ method: "GET", path: "/api/cli/hosted-names" })]);
+    // The same build while it gives none: no such choice.
+    expect((await plan({ giving: false })).options).not.toContain("address");
+    // A build from the public copy names no Codefox console (FL-33): no choice, and nobody is asked.
+    const { FOXDEN_ISSUER: _named, ...unnamed } = env;
+    const publicBuild = await plan({ env: unnamed });
+    expect(publicBuild.options).not.toContain("address");
+    expect(publicBuild.calls).toEqual([]);
+
+    // A server up with no address is not asked "Its web address?" either: the run says what it has, and asks nothing.
+    const fs = new FakeFs();
+    await writeServer(fs, CLOUD, record());
+    const svc = fakeHosted();
+    const again = await cloud(["create", "--name", "foxden-fennec"], { fs, runner: machine(fs).runner, env: unnamed, ask: scriptedAsk([]), caps: tty("create", "--name", "foxden-fennec"), fetch: svc.fetch });
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("foxden-fennec is already up at 203.0.113.7; nothing to rent.");
     expect(svc.calls).toEqual([]);
   });
 

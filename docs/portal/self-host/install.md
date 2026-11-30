@@ -62,10 +62,9 @@ Pick one way.
    `foxden` checks the server before it asks anything else: root access, the operating system, the processor, that
    ports 80 and 443 are free, the size, that `ghcr.io` can be reached, and the Docker version. A server that fails a
    check costs you no more answers; the message says what to fix. See [Fix server problems](/self-host/troubleshoot).
-4. If `foxden` asks **Which web address should it have?**, choose **My own domain**. A free address from Codefox works
-   without a domain, but sends the server's IP address to Codefox and cannot send email. Then type your domain alone
-   at **Your domain**, for example `example.com`, not `admin.example.com`. Each app gets its own name under it. For
-   Arctic on its own, the question is **Web address for it**: type the one name it uses, such as `meet.example.com`.
+4. Type your domain alone at **Your domain**, for example `example.com`, not `admin.example.com`. Foxden runs on your
+   own domain, and each app gets its own name under it. For Arctic on its own, the question is **Web address for it**:
+   type the one name it uses, such as `meet.example.com`.
 
    If the DNS record is missing, `foxden` shows the exact record to make and asks **DNS is not ready. What now?**:
    **wait** (it checks every 10 seconds for up to 10 minutes), **continue anyway**, or **quit**. Your answers so far

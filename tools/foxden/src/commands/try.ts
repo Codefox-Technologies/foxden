@@ -1,9 +1,12 @@
 /**
- * `foxden try`: the free Foxden playground, before installing anything: Arctic
- * and Corsac on Codefox's own server, each person in a space of their own,
- * signed in with Google through Cloud.
- * It prints the address and, with a desktop, opens it. Nothing is sent, saved or
- * installed; it needs no box, no sign-in and no network of its own.
+ * `foxden try`: the free Foxden playground, before installing anything: every
+ * app, connected, on Codefox's own server, running one made-up company
+ * (Larkmoor Supply Co.) that every visitor shares. "Enter the demo" lets you
+ * in with no sign-up, and the whole company is wiped and seeded again every
+ * night.
+ * It prints the address and the line that connects an agent and, with a
+ * desktop, opens the page. Nothing is sent, saved or installed; it needs no
+ * box, no sign-in and no network of its own.
  */
 import type { CommandRunner } from "../ports/runner.ts";
 import { LocalRunner } from "../adapters/local-runner.ts";
@@ -17,6 +20,15 @@ import { defaultStreams } from "../term/streams.ts";
 /** Where the playground answers. */
 export const PLAYGROUND_URL = "https://playground.codefox.ai";
 
+/** Where an agent connects to it: the playground's own Admin gateway. */
+export const PLAYGROUND_MCP_URL = "https://admin.playground.codefox.ai/api/suite/mcp";
+
+/** The line that connects Claude Code, cut where a shell takes it back together. */
+const AGENT_LINES = [
+  "claude mcp add --transport http foxden-playground \\",
+  `  ${PLAYGROUND_MCP_URL}`,
+];
+
 const USAGE = "foxden try: usage: foxden try [--no-browser] [--json]";
 
 const HELP = [
@@ -24,19 +36,28 @@ const HELP = [
   "",
   "Options",
   "  --no-browser   print the address instead of opening it",
-  "  --json         one JSON document on stdout: {\"url\": ...}",
+  "  --json         one JSON document on stdout: {\"url\": ..., \"mcp\": ...}",
   "",
   "Examples",
   "  foxden try                open the playground in your browser",
   "  foxden try --no-browser   just print its address",
   "",
   "What it does",
-  "  Opens the Foxden playground: Arctic (meeting notes) and Corsac",
-  "  (signatures), free, on Codefox's own server. Sign in with Google and",
-  "  you get a space of your own; nobody else sees what you make there.",
-  "  Everything in it is deleted after 14 days, Corsac sends signing",
-  "  requests only to your own address, and there is one notetaker at a",
-  "  time and a daily limit on AI. Nothing is installed or saved here.",
+  "  Opens the Foxden playground: every app, connected, free, on Codefox's",
+  "  own server. Press Enter the demo, with no sign-up, and you are inside",
+  "  Larkmoor Supply Co., a made-up company whose deals, calls, contracts,",
+  "  forms, support chats, handbook and phone lines are already in. Arctic",
+  "  joins Meet, Zoom and Teams calls and writes them up; here a week of",
+  "  Larkmoor's calls is waiting.",
+  "",
+  "  Break anything: no email leaves the demo. Everyone shares the same",
+  "  company, so keep anything real out of it. It is wiped and seeded again",
+  "  every night. Nothing is installed or saved on this machine.",
+  "",
+  "  Your agent works there too. Connect it, press Enter the demo, then",
+  "  Allow access:",
+  ...AGENT_LINES.map((line) => `    ${line}`),
+  "  Connect again after the nightly wipe.",
   "",
   "  For your own team, on your own server: `foxden init`.",
 ].join("\n");
@@ -63,17 +84,23 @@ export async function run(args: string[], deps: TryDeps = {}): Promise<number> {
         "  → foxden try   the same, without --host", { caps });
   }
   if (json) {
-    emitJson({ url: PLAYGROUND_URL });
+    emitJson({ url: PLAYGROUND_URL, mcp: PLAYGROUND_MCP_URL });
     return 0;
   }
   write(
     [
-      "The Foxden playground: Arctic and Corsac, free, in a space of your own.",
+      "The Foxden playground: every app, one made-up company, free.",
       "",
       `  ${paint(caps, PLAYGROUND_URL, "accent")}`,
       "",
-      "Sign in with Google. Everything there is deleted after 14 days, and",
-      "Corsac sends signing requests only to your own address.",
+      "Press Enter the demo. No sign-up: you are inside Larkmoor Supply Co.,",
+      "with its deals, calls, contracts, forms and support chats already in.",
+      "Break anything: no email leaves the demo. It is shared by everyone and",
+      "fresh every night, so keep anything real out of it.",
+      "",
+      "Connect your agent, then press Enter the demo and Allow access:",
+      "",
+      ...AGENT_LINES.map((line) => `  ${line}`),
       "",
     ].join("\n"),
   );

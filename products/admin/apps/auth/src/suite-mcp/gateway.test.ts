@@ -822,6 +822,50 @@ describe("the server's instructions", () => {
     expect(await instructions({})).not.toMatch(/runs without asking/);
     expect(await instructions({ runWithoutAsking: async () => true })).toMatch(/runs without asking first/);
   });
+
+  it("name only the apps this Foxden has, never one it lacks", async () => {
+    const { impl } = fakeFetch({});
+    const modern = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+    const apps = SUITE_PRODUCTS.filter((p) => p.app !== "management").map((p) => p.app);
+    const opened = async (reach: () => Promise<Reach>) => {
+      const d = deps({ fetchImpl: impl, reach });
+      const init = (await handleSuiteMessage({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }, d)) as { result: { instructions: string } };
+      const found = (await handleSuiteMessage({ jsonrpc: "2.0", id: 2, method: "server/discover", params: { _meta: modern } }, d)) as { result: { instructions: string } };
+      expect(found.result.instructions).toBe(init.result.instructions);
+      return init.result.instructions;
+    };
+    /** Every app the reach names is in the text, and no other. */
+    const namesExactly = (text: string, here: Reach) => {
+      const has = new Set([...here.upstreams, ...here.skipped].map((r) => r.app));
+      for (const app of apps) {
+        if (has.has(app)) expect(text, app).toContain(productName(app));
+        else expect(text, app).not.toContain(productName(app));
+      }
+    };
+
+    // The public release: three apps here, reached or only explained; the rest are not installed, so never named.
+    const publicBox: Reach = {
+      upstreams: [{ app: "fennec", prefix: "fennec", url: FENNEC }, { app: "corsac", prefix: "corsac", url: CORSAC }],
+      skipped: [{ app: "pampas", prefix: "pampas", reason: "no_grant" }],
+      admin: null,
+    };
+    const text = await opened(async () => publicBox);
+    expect(text).toContain("in each app: Fennec (CRM), Corsac (signatures), Pampas (forms) and, for Owners, Admin. ");
+    namesExactly(text, publicBox);
+
+    // An installation with more apps names each one it has, whether this person can reach it or not.
+    namesExactly(await opened(async () => reachAll()), reachAll());
+
+    // Nothing here but Admin.
+    expect(await opened(async () => ({ upstreams: [], skipped: [], admin: null }))).toContain("in each app: Admin, for Owners. ");
+
+    // The reach cannot be read: no app is named rather than a guess, and the connection still opens.
+    const unread = await opened(async () => {
+      throw new Error("database unavailable");
+    });
+    expect(unread).toContain("with exactly the access they hold in each app. Tools are named");
+    namesExactly(unread, { upstreams: [], skipped: [], admin: null });
+  });
 });
 
 describe("hidden tools", () => {
@@ -1154,11 +1198,12 @@ describe("Library through the gateway (build phase release 4, item 6)", () => {
     expect(text).toMatch(/forgot itself\.\n\(The rest of this guide is cut here/);
   });
 
-  it("names every app it reaches in its own instructions, which fit Claude Code's 4,096 characters", () => {
+  it("can name every app in its own instructions, which fit Claude Code's 4,096 characters", () => {
     const everyApp = { prefixes: new Set(SUITE_PRODUCTS.map((p) => p.prefix)), label: "every app" };
+    const installed = new Set(SUITE_PRODUCTS.map((p) => p.app));
     for (const runWithoutAsking of [true, false]) {
       for (const [filter, compact] of [[null, false], [everyApp, false], [null, true], [everyApp, true]] as const) {
-        const text = suiteInstructions(runWithoutAsking, filter, compact);
+        const text = suiteInstructions(runWithoutAsking, filter, compact, installed);
         for (const p of SUITE_PRODUCTS) expect(text, p.app).toContain(productName(p.app));
         expect(text.length).toBeLessThan(4096);
         expect(text).not.toMatch(/[\u2013\u2014]/);

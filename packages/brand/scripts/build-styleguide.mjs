@@ -63,8 +63,8 @@ const architecture = `
         <p class="dom">DOMAIN · codefox.ai</p>
         <div class="chips">${machineProducts.map(lockupChip).join('')}
           <div class="chip"><img src="${fox}" width="28" height="28" alt=""><span>CODEFOX.AI</span></div>
-          <div class="chip"><img src="${fox}" width="28" height="28" alt=""><span>DOCUMENTS · PRINT VOICE</span><i class="vd" style="background:${M.printTeal}"></i></div></div>
-        <div class="voice"><i class="vd" style="background:${M.accent}"></i><i class="vd" style="background:${M.printTeal}"></i><i class="vd" style="background:${M.foreground}"></i><span>${core.type.display} · ${core.type.body} · ${core.type.mono}</span></div>
+          <div class="chip"><img src="${fox}" width="28" height="28" alt=""><span>DOCUMENTS · PRINT VOICE</span><i class="vd" style="background:${M.accentInk}"></i></div></div>
+        <div class="voice"><i class="vd" style="background:${M.accent}"></i><i class="vd" style="background:${M.foreground}"></i><span>${core.type.display} · ${core.type.body} · ${core.type.mono}</span></div>
       </div>
       <div class="branch b-den">
         <p class="tag">The fox den</p>
@@ -127,13 +127,14 @@ const color = `
 <section id="color">
   <p class="eyebrow">Tokens · color</p>
   <h2>Color</h2>
-  <p class="lede">One orange, owned by the parent. Species pick den palettes. Documents are teal because color varies by <b>medium</b>, never by brand.</p>
+  <p class="lede">One orange, owned by the parent. Species pick den palettes. Documents print ink on white, the orange only as a mark: color varies by <b>medium</b>, never by brand.</p>
   <h3>Machine</h3><div class="swatches">
     ${sw(M.ink, 'ink', 'site + console grounds')}
     ${sw(M.tile, 'tile', 'app-icon tiles')}
     ${sw(M.accent, 'accent', 'THE Codefox orange - the parent’s')}
     ${sw(M.line, 'line', 'borders on ink')}
-    ${sw(M.printTeal, 'printTeal', 'document headings (print)')}
+    ${sw(M.accentInk, 'accentInk', 'orange as text on light grounds: document labels, links')}
+    ${sw(M.printTeal, 'printTeal', 'diagram lines and secondary tints')}
     ${sw(M.foreground, 'foreground', 'text on ink')}</div>
   <div class="callout"><b>The den rule:</b> every den product gets its own species color and mark - everything else (type, components, spacing, chassis) stays the machine&rsquo;s design system. A den product is Codefox design wearing its species colors.</div>
   <h3>Den chassis <span class="soft">shared with the standalone family - blessed, deliberate</span></h3>
@@ -206,7 +207,7 @@ const type = `
   </div>
   <h3>The working scale <span class="soft">machine + den - Tonecast&rsquo;s scale lives in its repos</span></h3>
   <div class="tscale">${SCALE.map(scaleRow).join('')}</div>
-  <div class="callout">Reference scale v1 - proven on this page and the product mocks; scale tokenization ships with the product migrations. The print register differs by design: document headings are ${core.type.display} <b>never bold</b>, in ${M.printTeal} teal (<code>tools/codefox-docs</code>).</div>
+  <div class="callout">Reference scale v1 - proven on this page and the product mocks; scale tokenization ships with the product migrations. Documents keep the same faces on paper: ${core.type.display} 700 headings set tight in ink, ${core.type.body} for reading, ${core.type.mono} for labels and code (<code>tools/codefox-docs</code>).</div>
   <h3>The register map <span class="soft">what&rsquo;s shared, what&rsquo;s sovereign</span></h3>
   <table class="regmap">
     <tr><th></th><th>THE MACHINE</th><th>THE FOX DEN</th><th>STANDALONE · TONECAST</th></tr>
@@ -337,9 +338,9 @@ const dodont = `
       `<div class="mini-ink" style="box-shadow:0 12px 26px rgba(5,5,5,.4)"><div class="mini-flat">REF · CFX-114</div></div>`,
       `Machine surfaces are flat - hierarchy is borders and ground shifts, never shadows.`)}
     ${pair(
-      `<div class="mini-doc"><span class="mini-teal">4 · Delivery gates</span><span class="mini-line"></span></div>`,
-      `<button class="mini-btn" style="background:${M.printTeal}">Open console</button>`,
-      `Teal ${M.printTeal} is the print voice - it never appears in a screen UI <b>(law 03)</b>.`)}
+      `<div class="mini-doc"><span class="mini-bar"></span><span class="mini-head">4 · Delivery gates</span><span class="mini-line"></span></div>`,
+      `<div class="mini-doc"><span class="mini-head mini-fill">4 · Delivery gates</span><span class="mini-line"></span></div>`,
+      `On paper the orange is a mark (a bar, a bullet, a label), never a fill <b>(law 03)</b>.`)}
     ${pair(
       `<span class="m-eyebrow-x">PHASE 3 · HARDENING</span>`,
       `<b style="font-size:15px">Phase 3 - Hardening</b>`,
@@ -356,29 +357,31 @@ const print = `
 <section id="print">
   <p class="eyebrow">The medium register</p>
   <h2>Documents · the print voice</h2>
-  <p class="lede">Color varies by <b>medium</b>, never by brand. On paper the system speaks white + teal ${M.printTeal}: headings ${core.type.display} <b>never bold</b>, the fox and the faces unchanged. Branded PDFs ship from <code>tools/codefox-docs</code> - a token consumer, not a second brand.</p>
+  <p class="lede">Color varies by <b>medium</b>, never by brand. On paper the system speaks ink on white: ${core.type.display} headings set tight and heavy, ${core.type.body} for reading, ${core.type.mono} for labels and code, and the orange only as a mark: a bar over a section, a bullet, a label. A4 by default. Branded PDFs ship from <code>tools/codefox-docs</code> - a token consumer, not a second brand.</p>
   <div class="pages">
     <figure class="pagefig"><div class="page cover">
-      <img src="${fox}" width="34" height="34" alt="">
-      <span class="doc-kicker" title="kicker treatment provisional - kicker ruling OPEN">STATEMENT OF WORK · CFX-2026-114</span>
-      <span class="doc-title">Pulse rollout,<br>phase three</span>
+      <span class="doc-head"><img src="${inline('codefox/wordmark-on-light.svg')}" height="11" alt="Codefox"><span>STATEMENT OF WORK</span></span>
       <span class="doc-rule"></span>
-      <span class="doc-meta">Prepared for Perfume Co · August 2026</span>
-      <span class="doc-foot"><img src="${inline('codefox/wordmark-on-light.svg')}" height="11" alt="Codefox"><span>PAGE 1</span></span>
-    </div><figcaption>COVER · WHITE GROUND · TEAL VOICE</figcaption></figure>
+      <span class="doc-kicker">AUGUST 2026</span>
+      <span class="doc-title">Pulse rollout,<br>phase three</span>
+      <span class="doc-meta">Prepared for Perfume Co</span>
+      <span class="doc-foot"><span>CODEFOX L.L.C-FZ · CODEFOX.AI</span><span>1 / 6</span></span>
+    </div><figcaption>COVER · TYPE AND THE WORDMARK · NO ART</figcaption></figure>
     <figure class="pagefig"><div class="page">
-      <span class="doc-h1">3 · Hardening sprints</span>
+      <span class="doc-head"><img src="${inline('codefox/wordmark-on-light.svg')}" height="11" alt="Codefox"><span>STATEMENT OF WORK</span></span>
+      <span class="doc-bar"></span>
+      <span class="doc-h1">Hardening sprints</span>
       <p class="doc-p">Two-week cycles with a fixed review gate. Every item leaves with tests, documentation, and a named owner.</p>
-      <span class="doc-h2">3.1 · SCOPE</span>
+      <span class="doc-h2">Scope</span>
       <p class="doc-p">The console, the API surface, and the deploy path. Nothing enters mid-sprint.</p>
       <div class="doc-table"><span>ITEM</span><span>OWNER</span><span>GATE</span></div>
       <div class="doc-tr"><span>Auth hardening</span><span>SR</span><span>review</span></div>
       <div class="doc-tr"><span>Deploy dry-run</span><span>AC</span><span>sign-off</span></div>
-      <span class="doc-foot"><span>CODEFOX · CFX-2026-114</span><span>PAGE 4</span></span>
-    </div><figcaption>BODY · HEADINGS NEVER BOLD · ${core.type.body.toUpperCase()} FOR READING</figcaption></figure>
+      <span class="doc-foot"><span>CODEFOX L.L.C-FZ · CODEFOX.AI</span><span>4 / 6</span></span>
+    </div><figcaption>BODY · ${core.type.display.toUpperCase()} 700 HEADINGS · ${core.type.body.toUpperCase()} FOR READING</figcaption></figure>
     <div class="print-rules">
       <div class="rulecard"><h3>The constants</h3><p>The fox mark and the three faces. Only the color register changes on paper.</p></div>
-      <div class="rulecard"><h3>Teal is print-only</h3><p>${M.printTeal} never appears in a screen UI - see Do / Don&rsquo;t.</p></div>
+      <div class="rulecard"><h3>Orange is a mark</h3><p>${M.accent} draws a bar, a bullet or the fox; ${M.accentInk} carries orange text. Never a fill or a ground.</p></div>
       <div class="rulecard"><h3>One pipeline</h3><p>PDFs come from <code>tools/codefox-docs</code>. No hand-set documents.</p></div>
     </div>
   </div>
@@ -653,7 +656,7 @@ const rules = `
   <div class="rulegrid laws">
     <div class="rulecard"><h3>01</h3><p>${M.accent} is the parent&rsquo;s. Den products never wear it as an accent.</p></div>
     <div class="rulecard"><h3>02</h3><p>The species picks the den product&rsquo;s name, mark, and palette; everything else stays the machine&rsquo;s design system.</p></div>
-    <div class="rulecard"><h3>03</h3><p>Color varies by medium, never by brand: screen is ink + orange, print is white + teal. The fox and the type are the constants.</p></div>
+    <div class="rulecard"><h3>03</h3><p>Color varies by medium, never by brand: screen is ink + orange, print is ink on white with the orange only as a mark. The fox and the type are the constants.</p></div>
     <div class="rulecard"><h3>04</h3><p>Tokens win over prose. If any document disagrees with <code>tokens/*.json</code>, fix the document.</p></div>
     <div class="rulecard"><h3>05</h3><p>Independence scales with audience independence. The dial only turns outward.</p></div>
     <div class="rulecard"><h3>06</h3><p>Nothing ships hand-copied. Assets and values flow from this package or not at all.</p></div>
@@ -960,7 +963,9 @@ footer{max-width:1140px;margin:0 auto;padding:28px 40px 44px;font-family:var(--b
 .mini-ink img{display:block}
 .mini-flat{border:1px solid var(--brand-machine-line);border-radius:7px;padding:7px 11px;color:#A1A1AA;font-family:var(--brand-font-mono),monospace;font-size:9.5px;letter-spacing:.1em;background:#111}
 .mini-doc{background:var(--brand-den-surface-light);border:1px solid var(--brand-den-border-light);border-radius:8px;padding:12px 14px;width:100%;display:flex;flex-direction:column;gap:7px}
-.mini-teal{font-family:var(--brand-font-display),sans-serif;font-weight:500;font-size:14px;color:var(--brand-machine-print-teal)}
+.mini-head{font-family:var(--brand-font-display),sans-serif;font-weight:700;font-size:14px;letter-spacing:-.02em;color:var(--brand-machine-ink)}
+.mini-bar{height:2px;width:18px;background:var(--brand-machine-accent)}
+.mini-fill{background:var(--brand-machine-accent);color:#fff;padding:3px 8px;border-radius:3px}
 .mini-line{height:1px;background:var(--brand-den-border-light);width:80%}
 .m-eyebrow-x{font-family:var(--brand-font-mono),monospace;font-size:10px;letter-spacing:.16em;color:var(--brand-machine-accent-ink)}
 .byline.lg{font-size:14px}
@@ -970,17 +975,21 @@ footer{max-width:1140px;margin:0 auto;padding:28px 40px 44px;font-family:var(--b
 .page{aspect-ratio:1/1.414;background:var(--brand-den-surface-light);border:1px solid var(--brand-den-border-light);border-radius:6px;box-shadow:0 1px 2px rgba(34,31,26,.06);padding:26px 24px;display:flex;flex-direction:column;gap:9px;align-items:flex-start}
 .page .doc-foot,.page .doc-table,.page .doc-tr{align-self:stretch}
 .page.cover{gap:13px}
-.doc-kicker{font-family:var(--brand-font-mono),monospace;font-size:7.5px;letter-spacing:.18em;color:#726D67;margin-top:12px}
-.doc-title{font-family:var(--brand-font-display),sans-serif;font-weight:500;font-size:24px;line-height:1.15;color:var(--brand-machine-print-teal)}
-.doc-rule{height:2px;width:52px;background:var(--brand-machine-print-teal)}
-.doc-meta{font-size:10px;color:#5E584F}
-.doc-h1{font-family:var(--brand-font-display),sans-serif;font-weight:500;font-size:15px;color:var(--brand-machine-print-teal)}
-.doc-h2{font-family:var(--brand-font-display),sans-serif;font-weight:500;font-size:10.5px;letter-spacing:.06em;color:var(--brand-machine-print-teal);margin-top:5px}
-.doc-p{font-size:9.5px;line-height:1.5;color:#3F3A33;margin:0}
-.doc-table{display:grid;grid-template-columns:2fr 1fr 1fr;font-family:var(--brand-font-mono),monospace;font-size:7px;letter-spacing:.12em;color:#726D67;border-bottom:1px solid var(--brand-den-border-light);padding:4px 0;margin-top:5px}
-.doc-tr{display:grid;grid-template-columns:2fr 1fr 1fr;font-size:9px;color:#3F3A33;padding:5px 0;border-bottom:1px solid var(--brand-den-border-light)}
-.doc-foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-family:var(--brand-font-mono),monospace;font-size:7px;letter-spacing:.12em;color:#726D67}
-.doc-foot img{display:block}
+.doc-head{align-self:stretch;display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:5px;border-bottom:1px solid var(--brand-den-border-light);font-family:var(--brand-font-mono),monospace;font-size:6px;letter-spacing:.12em;color:#8A8378}
+.doc-head img{display:block}
+.page.cover .doc-rule{margin-top:auto}
+.doc-rule{height:2px;width:30px;background:var(--brand-machine-accent)}
+.doc-kicker{font-family:var(--brand-font-mono),monospace;font-size:7.5px;letter-spacing:.14em;color:var(--brand-machine-accent-ink)}
+.doc-title{font-family:var(--brand-font-display),sans-serif;font-weight:700;font-size:25px;line-height:1.05;letter-spacing:-.04em;color:var(--brand-machine-ink)}
+.doc-meta{font-size:10px;color:#6B645A;margin-bottom:10px}
+.doc-bar{height:2px;width:16px;background:var(--brand-machine-accent);margin-top:8px}
+.doc-h1{font-family:var(--brand-font-display),sans-serif;font-weight:700;font-size:15px;letter-spacing:-.025em;color:var(--brand-machine-ink)}
+.doc-h2{font-family:var(--brand-font-display),sans-serif;font-weight:600;font-size:11px;letter-spacing:-.01em;color:var(--brand-machine-ink);margin-top:5px}
+.doc-p{font-size:9.5px;line-height:1.5;color:var(--brand-den-ink-light);margin:0}
+.doc-table{display:grid;grid-template-columns:2fr 1fr 1fr;font-family:var(--brand-font-mono),monospace;font-size:6.5px;letter-spacing:.1em;color:#6B645A;border-bottom:1px solid var(--brand-machine-ink);padding:4px 0;margin-top:5px}
+.doc-tr{display:grid;grid-template-columns:2fr 1fr 1fr;font-size:9px;color:var(--brand-den-ink-light);padding:5px 0;border-bottom:1px solid var(--brand-den-border-light)}
+.doc-tr span:first-child{font-weight:600;color:var(--brand-machine-ink)}
+.doc-foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;font-family:var(--brand-font-mono),monospace;font-size:6px;letter-spacing:.1em;color:#8A8378}
 .pagefig figcaption{font-family:var(--brand-font-mono),monospace;font-size:9.5px;letter-spacing:.16em;color:var(--pg-muted);text-align:center;margin-top:10px}
 .print-rules{display:flex;flex-direction:column;gap:12px}
 /* asset vault */

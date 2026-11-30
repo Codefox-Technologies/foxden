@@ -2,10 +2,10 @@
   "version": 1,
   "source_repository": "Codefox-Technologies/foxden-private",
   "destination_repository": "Codefox-Technologies/foxden",
-  "source_commit": "f86d9b8e1234030387a2f444fdda49b846821544",
+  "source_commit": "f10187c1e34110c12da887b3636e8591eaa36c88",
   "files": {
     ".foxden-source.json": {
-      "sha256": "660802fda0aaf2265fa9fc13acf9a38b90cd6d92481faf66becf09fdfdb08d9f",
+      "sha256": "e6fa3c66a2f6822216836d75980d9ca008b6f03174be73539db32c1be7633d3b",
       "mode": "file"
     },
     ".github/ISSUE_TEMPLATE/bug.yml": {
@@ -669,7 +669,7 @@
       "mode": "file"
     },
     "docs/portal/get-started/install.md": {
-      "sha256": "70446bc53af023663fe2cab7cc047135e51143ed6fb942f954d060457915c000",
+      "sha256": "4c16a9d0c571aadb319e9c5b04a40ba9a71b5ea8d4afd4f573e825fc09d4df87",
       "mode": "file"
     },
     "docs/portal/get-started/what-is-foxden.md": {
@@ -696,12 +696,16 @@
       "sha256": "ee9fee2230b6687a7990a160ba8dee989aa9e49377b227c6557adb8f440cefef",
       "mode": "file"
     },
+    "docs/portal/how-it-works/how-foxden-is-built.md": {
+      "sha256": "f6002c302343a510b853135d89d1dd74f0222c7a0115a435fd1c6fe9cd391bed",
+      "mode": "file"
+    },
     "docs/portal/how-it-works/identity-and-access.md": {
       "sha256": "a636efca2d179a9cd2a324f86b10520ed632609fe23a499c683927bc0a2c0efd",
       "mode": "file"
     },
     "docs/portal/how-it-works/index.md": {
-      "sha256": "ccd450097798f8d832029ae679733d091cf193a29e5ef22b775fc71319f2092b",
+      "sha256": "2374c8cee845a67be90a03cc810311519089fc724d3e680b5503aa266a3fcf64",
       "mode": "file"
     },
     "docs/portal/how-it-works/trust.md": {
@@ -905,7 +909,7 @@
       "mode": "file"
     },
     "docs/portal/self-host/install.md": {
-      "sha256": "ef37b3b3bb71d7f5a540bba15ef71c34aa4ca11be692cc8cc79c4b9d75fa9884",
+      "sha256": "396909d73fc610c4214bcf0e974f80af0695ee7aa4801d6b469e420849254733",
       "mode": "file"
     },
     "docs/portal/self-host/plan.md": {
@@ -2397,7 +2401,7 @@
       "mode": "file"
     },
     "packages/brand/scripts/build-styleguide.mjs": {
-      "sha256": "116217091ce4f52141e127cb1d3813c4e0da3d0f132df21083516f0731cb4ca9",
+      "sha256": "0aadf06448405575d107c184bf5626b78088aa18b3ae30a07e4c80ea997b446c",
       "mode": "file"
     },
     "packages/brand/scripts/compose.py": {
@@ -6745,15 +6749,15 @@
       "mode": "file"
     },
     "products/admin/apps/auth/src/suite-mcp/gateway-tools.ts": {
-      "sha256": "e230610a1e4bbd239ee8dc2104a1d01f40674d80eca789b0763716c6ebb96e3d",
+      "sha256": "70c6ea60876f42a2e3f222821ad1d32866e112ecb3ba7be668f64e23d871ec14",
       "mode": "file"
     },
     "products/admin/apps/auth/src/suite-mcp/gateway.test.ts": {
-      "sha256": "ae411e0fad922446bad0ec78980f3b413bd6ac1812d748c29caeb2097e93757c",
+      "sha256": "614e2528961253a29be04bb7ebe40df94e82f90abf6b522224c4daa1a545ca26",
       "mode": "file"
     },
     "products/admin/apps/auth/src/suite-mcp/gateway.ts": {
-      "sha256": "cc160c199ffea8f5abd5f22b3e3899e5335d474eccb8085ada3545b2557a8665",
+      "sha256": "a32b734cb58dec7707d5498bd6dd101047e7601115114610e9fca008b80a2975",
       "mode": "file"
     },
     "products/admin/apps/auth/src/suite-mcp/hidden.test.ts": {
@@ -36741,7 +36745,7 @@
       "mode": "file"
     },
     "tools/foxden/src/commands/cloud.ts": {
-      "sha256": "d57d83f08cee31a382d4ab83ae9f615c98bad3d53894caf2b1b09b4c762d385e",
+      "sha256": "ae807b472c36bf332176826d19f596c1a155ff4e9d11d3c050da3a07a4a1534a",
       "mode": "file"
     },
     "tools/foxden/src/commands/completion.ts": {
@@ -36953,7 +36957,7 @@
       "mode": "file"
     },
     "tools/foxden/src/commands/try.ts": {
-      "sha256": "aafb6ec2687fc67ef7b4af6a73354934e962af6917a0f5d07cd7dcbc5777c5d6",
+      "sha256": "6512d41a14a8f5d39bc32bb13b0ae992810e45e3bd03bcd587adf0ed72b414c1",
       "mode": "file"
     },
     "tools/foxden/src/commands/update-all.ts": {
@@ -37545,7 +37549,7 @@
       "mode": "file"
     },
     "tools/foxden/tests/support/cloud-harness.ts": {
-      "sha256": "cf9d6efa398ad8676104dca890c2e7aabee60d7ae26304b0849c438ade041bcc",
+      "sha256": "3bc90cda1d778e20487694da0315f027dbc715f805f3b9deef95f5ef9b88bbd2",
       "mode": "file"
     },
     "tools/foxden/tests/support/cloud-zip.ts": {
@@ -37569,7 +37573,7 @@
       "mode": "file"
     },
     "tools/foxden/tests/support/fake-hosted.ts": {
-      "sha256": "84f762769dc52366672415ae7444e70fc0a0e288eab461e5757066503f4e4c30",
+      "sha256": "a4fa4d684bb282d48e86a6dd2237cfd772c150e94e536fd01c33c94eee8ca1b2",
       "mode": "file"
     },
     "tools/foxden/tests/support/fake-runner.ts": {
@@ -37693,7 +37697,7 @@
       "mode": "file"
     },
     "tools/foxden/tests/unit/cloud-command.test.ts": {
-      "sha256": "262de809eb84fefe4e61b4c0044d838e8558534836734c491006d5dbebc62cb6",
+      "sha256": "022bea67fad59d6a668596aee9f57292c8758855ab306a8383727bbb0a2c6c7f",
       "mode": "file"
     },
     "tools/foxden/tests/unit/cloud-create.test.ts": {
@@ -38086,6 +38090,10 @@
     },
     "tools/foxden/tests/unit/support-bundle.test.ts": {
       "sha256": "8aa9801c0e80a76eba008d3f2933ae6ccb8b792ba655fdde0c4809f5feea93db",
+      "mode": "file"
+    },
+    "tools/foxden/tests/unit/try.test.ts": {
+      "sha256": "aa550c1f36935bb8416a31232c57c10ec0b7aee65d1e77db5b34f729849cf4b7",
       "mode": "file"
     },
     "tools/foxden/tests/unit/untrusted-output.test.ts": {

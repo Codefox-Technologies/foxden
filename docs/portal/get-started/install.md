@@ -53,8 +53,7 @@ choice the installer offers, and for installing from your own computer instead o
    the installer adds Foxden Admin to them.
 
 5. Type your domain alone, such as `yourcompany.com` and not `admin.yourcompany.com`, when the installer asks **Your
-   domain**. If it first asks **Which web address should it have?**, choose **My own domain**. A free address from Codefox works without a domain, but sends the server's IP
-   address to Codefox and cannot send email.
+   domain**. Foxden runs on your own domain, and every app takes its name under it.
 
 6. If your domain does not point at the server yet, the installer shows the record to create where you manage the
    domain: an `A` record with the server's address, such as one for `*.yourcompany.com`. Create it, then choose

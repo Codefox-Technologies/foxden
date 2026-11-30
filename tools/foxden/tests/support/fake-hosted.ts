@@ -29,8 +29,9 @@ export interface FakeHosted {
 }
 
 /** A service that gives `<name>-k7qa.hosted.codefox.ai` for whatever it is asked, unless a route is scripted
- * otherwise; `unreachable` makes every request throw, as a dead network does. */
-export function fakeHosted(script: { claim?: Answer; verify?: Answer; release?: Answer | Answer[]; unreachable?: boolean } = {}): FakeHosted {
+ * otherwise; `unreachable` makes every request throw, as a dead network does. `giving` is what it answers when asked
+ * whether it gives names out (`GET /api/cli/hosted-names`, Admin's `{ giving }`): yes unless scripted. */
+export function fakeHosted(script: { claim?: Answer; verify?: Answer; release?: Answer | Answer[]; unreachable?: boolean; giving?: boolean } = {}): FakeHosted {
   const calls: HostedCall[] = [];
   const releases = Array.isArray(script.release) ? [...script.release] : script.release ? [script.release] : [];
   const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -42,6 +43,9 @@ export function fakeHosted(script: { claim?: Answer; verify?: Answer; release?: 
     const reply = (a: Answer) => new Response(a.body === undefined ? "" : typeof a.body === "string" ? a.body : JSON.stringify(a.body), { status: a.status, headers: { "Content-Type": "application/json" } });
     const ask = (sent ?? {}) as { name?: string; ipv4?: string };
     const label = `${ask.name ?? "foxden-server"}-k7qa`;
+    if ((init?.method ?? "GET") === "GET" && url.pathname === "/api/cli/hosted-names") {
+      return reply({ status: 200, body: { giving: script.giving ?? true } });
+    }
     if (init?.method === "POST" && url.pathname === "/api/cli/hosted-names") {
       return reply(
         script.claim ?? {

@@ -63,7 +63,7 @@ export const STATUS_TOOL: UpstreamTool = {
     "Get which Foxden apps this connection reaches right now: how many tools each lists, " +
     "your role there and that app's own guide (call order, where ids come from, conventions); " +
     "and, for every app it does not reach, why and how to fix it. Call it before your first call " +
-    "into an app, and when a tool you expect (pulse_..., corsac_...) is missing or a call says " +
+    "into an app, and when a tool you expect (fennec_..., corsac_...) is missing or a call says " +
     "an app is unavailable. Takes no arguments and changes nothing.",
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
   outputSchema: {
@@ -140,7 +140,7 @@ export const BATCH_TOOL: UpstreamTool = {
         items: {
           type: "object",
           properties: {
-            tool: { type: "string", description: "A tool name from this server's list, e.g. pulse_get_work_items" },
+            tool: { type: "string", description: "A tool name from this server's list, e.g. fennec_get_deal" },
             arguments: { type: "object", description: "That tool's arguments, exactly as you would pass them alone" },
           },
           required: ["tool"],
@@ -190,7 +190,7 @@ export const FIND_TOOLS_TOOL: UpstreamTool = {
     type: "object",
     properties: {
       query: { type: "string", description: "What you want to do, in a few words, or an exact tool name" },
-      app: { type: "string", description: "One app's prefix (fennec, corsac, pulse, ...) to search within" },
+      app: { type: "string", description: "One app's prefix (fennec, corsac, arctic, ...) to search within" },
       effect: { type: "string", enum: ["read", "write"], description: "read: only tools that change nothing; write: only tools that do" },
       limit: { type: "integer", minimum: 1, maximum: FIND_MAX_LIMIT, description: `How many matches (default ${FIND_DEFAULT_LIMIT})` },
       tools: {

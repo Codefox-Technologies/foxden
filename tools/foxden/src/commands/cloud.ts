@@ -59,6 +59,7 @@ import { columns, paint, wrap } from "../term/render.ts";
 import { stripEscapes } from "../term/untrusted.ts";
 import { emitHelp, flagFailure, GLOBAL_FLAGS, truncateArg, wantsHelp } from "../term/usage.ts";
 import { splitTarget } from "../target.ts";
+import { freeAddressGiven } from "./init/address.ts";
 import { productHost } from "./init/plan.ts";
 import { resolveProducts } from "./init/select-products.ts";
 import { sleep as defaultSleep } from "../term/sleep.ts";
@@ -989,6 +990,13 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
   const interactive = caps.interactive && !json;
   const offline = isOffline(ctx.args, ctx.env);
   const wanted = addressMode(parsed.flags["--address"], offline);
+  // The free address is a choice only where Codefox says it is giving names out, as `init` offers it (FL-51): a build
+  // that names no Codefox console (the public copy's, FL-33) or a console giving none never draws a choice that rents
+  // a server and then fails at its address. Asked once, and only when the choice would be drawn; `--address hosted`
+  // still asks the service, and gets its own answer.
+  let giving: Promise<boolean> | null = null;
+  const freeOffered = (): Promise<boolean> =>
+    (giving ??= freeAddressGiven({ localFs: ctx.fs, env: ctx.env, caps, fetch: deps.fetch ?? fetch }));
   if (offline) {
     // Two contradicting asks is the command that was wrong; offline alone is this machine's state.
     if ("problem" in wanted) return failJson(json, `foxden cloud: ${wanted.problem.text}`, { caps, code: wanted.problem.code });
@@ -1170,7 +1178,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
       // without the free address it was meant to get, that address: the one thing the first run did not finish.
       const up = record!;
       let mode = "mode" in wanted ? wanted.mode : "own";
-      if (up.address === undefined && parsed.flags["--address"] === undefined && interactive && !parsed.dryRun) {
+      if (up.address === undefined && parsed.flags["--address"] === undefined && interactive && !parsed.dryRun && (await freeOffered())) {
         const picked = await askAddress(ctx, up.name);
         if (cancelled(picked)) return bye(caps);
         mode = picked;
@@ -1273,6 +1281,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
         { caps, code: 2, extra: { needsConfirmation: true, plan: planFor() } },
       );
     }
+    const offerAddress = switchable && (await freeOffered());
     type Choice = "rent" | "where" | "address" | "preset" | "cancel";
     const picked = await ctx.ask.select<Choice>({
       message: `Rent it (${formatUsd(size.estimateMonthlyUsd)}, billed by ${p.name})?`,
@@ -1285,7 +1294,7 @@ async function create(parsed: Parsed, ctx: Ctx, deps: CloudCommandDeps, opts: { 
         },
         ...(preset !== undefined && resuming === null && presetWord === undefined ? [{ value: "preset" as Choice, label: "change Arctic capacity", hint: "Standard, Team or dedicated CPU; eight meetings are advanced" }] : []),
         ...(regions.length > 1 ? [{ value: "where" as Choice, label: "change where it lives", hint: `now ${regionLine(p, where)}` }] : []),
-        ...(switchable
+        ...(offerAddress
           ? [
               address === "hosted"
                 ? { value: "address" as Choice, label: "use my own domain instead", hint: "you point its DNS yourself · nothing is sent to Codefox" }

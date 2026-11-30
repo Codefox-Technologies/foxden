@@ -24,3 +24,5 @@ what keeps it safe. Read it to evaluate Foxden, to run it with confidence, or be
 - [Foxden Admin, the console](/how-it-works/admin): Home, Workspace and Server, the control service, and what it means
   for an app to be connected.
 - [Vulpes as the file store](/how-it-works/file-store): which apps keep their files in Vulpes, and how.
+- [How Foxden is built](/how-it-works/how-foxden-is-built): who writes the code, the checks it passes, signed
+  releases, updates that roll back, and how the public repository is made.
